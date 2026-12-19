@@ -149,6 +149,22 @@ kèm `wc3_fields.json` và `assets\fonts`; bỏ các module Qt không dùng, tra
 Ghim PySide6 6.8.3 vì Qt ≥ 6.9 cần `icuuc.dll` của Windows 10 1903+ (không có trên Wine/Windows cũ); 6.8.3 chạy được cả hai. Kết quả: `exe_out\WC3_RPG_Analyzer.exe`.
 Lệnh tương đương: `python -m PyInstaller --clean --noconfirm --distpath exe_out --workpath exe_work WC3_RPG_Analyzer.spec`.
 
+**`assets/wc3_builtin.zip` là tuỳ chọn khi build.** Clone sạch từ GitHub **không có** file này (gói chứa icon + dữ liệu gốc của game,
+không đưa vào repo; `*.zip` nằm trong `.gitignore`). `WC3_RPG_Analyzer.spec` kiểm tra file trước khi đóng gói:
+
+- **Không có** → build vẫn chạy bình thường; PyInstaller in cảnh báo
+  `[spec] CANH BAO: khong co assets/wc3_builtin.zip (tuy chon) -> build tiep KHONG co goi icon goc ...` kèm lệnh tạo gói.
+  Exe tạo ra vẫn chạy; icon gốc của game hiện bằng chữ cái, GUI ghi *không có gói icon gốc đi kèm (tùy chọn)* ở thanh icon.
+- **Có** → gói được đóng gói vào exe như trước, spec in `[spec] assets/wc3_builtin.zip: co -> dong goi ...`.
+
+Muốn exe có icon gốc: tự tạo gói từ bản Warcraft III 1.31.1 **của bạn** (xem mục *Gói icon + dữ liệu gốc đi kèm*):
+
+```
+python tools/build_builtin_pack.py "D:\Games\Warcraft 1.31.1" assets/wc3_builtin.zip
+```
+
+rồi build lại. **Không** commit / đưa gói này lên repo.
+
 ## Cài đặt (Windows) — chạy từ mã nguồn Python
 
 1. Cài Python 3.9+ từ <https://www.python.org/downloads/> (tick **Add python.exe to PATH**).
@@ -281,9 +297,24 @@ giữ nguyên số và placeholder kiểu `<A001,DataA1>`. Mục không có cả
 └─ report.json          báo cáo dạng máy đọc
 ```
 
-Mỗi lần phân tích, thư mục `<tên_map>_data` của **riêng map đó** được xoá sạch rồi ghi lại, nên không còn file cũ lẫn vào
+Mỗi lần phân tích, trong thư mục kết quả của **riêng map đó** chỉ những file do tool ghi ở lần trước mà lần này không còn ghi
+mới bị xoá (theo danh sách ẩn `.wc3_generated.json`), nên không còn file cũ lẫn vào
 (các thư mục/map khác trong `wc3_output` không bị đụng). Tên thư mục lấy từ tên file map (ký tự lạ → `_`);
 `wc3_output` tính theo thư mục hiện hành, giống v2.
+
+**File bạn tự thêm được giữ nguyên (v4.25):** file bạn tự bỏ vào thư mục kết quả (ghi chú, bản xuất riêng…), `craft_recipes.json`
+(công thức sửa tay) và mọi file không phải do tool ghi **không bao giờ bị xoá** khi phân tích lại. Thư mục kết quả tạo bởi bản cũ
+(chưa có `.wc3_generated.json`) thì lần phân tích đầu bằng bản mới không xoá gì cả.
+
+**Hai map cùng tên file (v4.25):** trước đây `A\MyMap.w3x` và `B\MyMap.w3x` cùng ghi vào `wc3_output/MyMap_data/`, map phân tích sau
+xoá/ghi đè kết quả của map trước. Nay mỗi map có **một thư mục kết quả ổn định riêng**:
+
+- Map đầu tiên được phân tích (hoặc thư mục cũ chưa có dấu chủ sở hữu) dùng `wc3_output/<tên_map>_data/` như trước, nên cache /
+  `craft_recipes.json` cũ vẫn được dùng lại.
+- Nếu `<tên_map>_data/` đã thuộc **map khác** (ghi trong file ẩn `.wc3_map_source.json` = đường dẫn đầy đủ của map), map thứ hai dùng
+  `wc3_output/<tên_map>__<mã băm đường dẫn>_data/` (8 ký tự đầu của SHA-1 đường dẫn tuyệt đối; dài hơn nếu hiếm khi trùng).
+- Cùng một map (cùng đường dẫn) luôn ra cùng một thư mục, dù phân tích bao nhiêu lần hay theo thứ tự nào. Tab Ghép đồ và các tab khác
+  cũng dùng chung quy tắc này.
 
 ## Ghép đồ (v4.6)
 * **Backend tĩnh** (`wc3_craft.py`): map JASS kiểu GUI/Dota — dựng cây if/loop, gỡ hàm điều kiện, gom khối "cho item" + "xoá item"
@@ -332,7 +363,17 @@ Cảnh báo: sai mã màu `|c…|r`/placeholder/khoảng trắng đầu-cuối (
 **Thuật ngữ** (glossary) sửa trực tiếp, *Nhập/Xuất CSV*; sửa thuật ngữ thì nút *Dịch lại N chuỗi* cho biết có bao nhiêu chuỗi liên quan. Dòng bạn tự sửa không bị dịch lại ghi đè.
 Trạng thái duyệt + cache + glossary lưu **theo từng map** (`%APPDATA%\WC3RPGAnalyzer\translate\<map>-<mã>\`), mở lại map là làm tiếp được.
 
-**Bước 4 — Kiểm tra & lưu**: kiểm tra mã/placeholder, JASS 1.27 DZ + 1.31.1, danh sách file, rồi ghi `<map>_VI.w3x` (cạnh map gốc, đổi được; hỏi trước khi ghi đè bản _VI cũ) và **đọc lại** để so sánh từng chuỗi.
+**Bước 4 — Kiểm tra & lưu**: kiểm tra mã/placeholder, JASS 1.27 DZ + 1.31.1, danh sách file, rồi ghi file xuất (cạnh map gốc, đổi được; hỏi trước khi ghi đè bản cũ) và **đọc lại** để so sánh từng chuỗi.
+Từ v4.25 có **hai nút xuất tách bạch**:
+
+| Nút | Ghi gì | File mặc định |
+|---|---|---|
+| **⬇ Chỉ xuất dòng đã duyệt** | Chỉ các dòng **đã duyệt** (✓). Dòng đã dịch nhưng **chưa duyệt** giữ nguyên chữ gốc. | `<map>_VI.w3x` (ô *File xuất*) |
+| **📝 Xuất bản nháp** | Dòng đã duyệt **và** dòng đã dịch nhưng chưa duyệt — để xem trước bản dịch. | `<map>_VI_nhap.w3x` (tên trong ô *File xuất* + `_nhap`), luôn là file riêng, không đè bản `_VI` |
+
+- Dòng bị ✕ bỏ, dòng chưa dịch, dòng sai mã và dòng bị khoá đều giữ chữ gốc ở cả hai chế độ.
+- Ở chế độ *Chỉ xuất dòng đã duyệt*, lỗi mã của dòng chưa duyệt không chặn việc lưu (vì dòng đó không được ghi).
+- **Cả hai chế độ không bao giờ sửa hay ghi đè map gốc**; không cho chọn map gốc làm file xuất, và bản đã duyệt không được đặt tên kết thúc bằng `_nhap`.
 Ghi ra file tạm `.partial`, chỉ đổi tên khi mọi kiểm tra đạt. Tuỳ chọn xuất báo cáo CSV (`_bao_cao.csv`).
 
 *Phạm vi*: chữ trong `war3map.wts`, `war3map.j`/`.lua`, object data (`w3u/w3t/w3a/w3h/w3q/w3b/w3d`), `war3map.w3i`, `war3mapSkin.txt`, `war3mapMisc.txt`, `Units\*Strings.txt`.
@@ -496,7 +537,8 @@ giải mã 100%); 953 object còn lại dùng icon gốc của game (106 file) �
   object gốc không dùng tới **không** bị thêm vào danh sách.
 - Ví dụ The Sacrifice: `Abdl` Blight Dispel Large, `Abds` Blight Dispel Small, `Amic` Call To Arms, `Argl` Return Gold and Lumber
   (trước đây không có tên). Một số ability gốc (vd. `AInv`, `Abdl`, `Argl`) không khai báo icon trong dữ liệu game → vẫn hiện chữ cái.
-- Không có file `wc3_builtin.zip` (vd. chạy mã nguồn đã xoá file này) → tool vẫn chạy như v4.1.
+- Không có file `wc3_builtin.zip` (vd. clone sạch từ GitHub, hoặc chạy mã nguồn đã xoá file này) → tool vẫn chạy như v4.1.
+  Gói là **tuỳ chọn** cả khi chạy lẫn khi build exe (v4.25, xem mục *Tự build lại exe trên Windows*).
 - **Tạo lại gói** (bản 1.31.1 dùng **CASC**, không có `War3.mpq`): giải nén game rồi chạy
   ```
   python tools/build_builtin_pack.py "D:\Games\Warcraft 1.31.1" assets/wc3_builtin.zip

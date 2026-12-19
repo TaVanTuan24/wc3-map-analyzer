@@ -19,7 +19,7 @@ import io
 import json
 import os
 import re
-import shutil
+import hashlib
 import sys
 import time
 
@@ -114,6 +114,53 @@ def _orphan_script_rank(kind, data):
 def safe_name(path):
     base = os.path.splitext(os.path.basename(path))[0]
     return "".join(c if c.isalnum() or c in "._- " else "_" for c in base).strip() or "map"
+
+
+SOURCE_MARKER = ".wc3_map_source.json"      # ghi duong dan map so huu thu muc _data (de tach map trung ten)
+GENERATED_MANIFEST = ".wc3_generated.json"   # danh sach file do tool ghi lan truoc (chi xoa nhung file nay)
+
+
+def canonical_map_path(path):
+    """Duong dan tuyet doi, giai symlink; Windows: khong phan biet hoa/thuong."""
+    return os.path.normcase(os.path.realpath(os.path.abspath(path)))
+
+
+def map_path_hash(path, n=8):
+    return hashlib.sha1(canonical_map_path(path).encode("utf-8", "surrogateescape")).hexdigest()[:n]
+
+
+def _read_marker(d):
+    try:
+        with open(os.path.join(d, SOURCE_MARKER), encoding="utf-8") as fh:
+            v = json.load(fh)
+        return v.get("map") if isinstance(v, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def output_dir_for(map_path, output_root="wc3_output"):
+    """Thu muc ket qua ON DINH cho 1 map.
+    - Thu muc cu <ten>_data (ban truoc v4.25): dung lai neu da duoc danh dau la cua CHINH map nay, hoac chua co
+      dau va chua bi map khac cung ten chiem (tuong thich nguoc: giu cache / craft_recipes.json cu).
+    - Neu <ten>_data thuoc map khac (2 map cung ten file o 2 thu muc) -> <ten>__<hash duong dan>_data.
+    Cung 1 map (cung duong dan) luon ra cung 1 thu muc; 2 map khac duong dan khong bao gio dung chung."""
+    name = safe_name(map_path)
+    me = canonical_map_path(map_path)
+    legacy = os.path.join(output_root, "%s_data" % name)
+    if not os.path.exists(legacy):
+        return legacy
+    if os.path.isdir(legacy):
+        owner = _read_marker(legacy)
+        if owner is None or owner == me:
+            return legacy
+    for n in (8, 12, 16, 40):
+        cand = os.path.join(output_root, "%s__%s_data" % (name, map_path_hash(map_path, n)))
+        if not os.path.isdir(cand):
+            return cand
+        owner = _read_marker(cand)
+        if owner is None or owner == me:
+            return cand
+    return cand
 
 
 class FileResult:
@@ -219,8 +266,7 @@ def _analyze(map_path, output_root, log, extract_all, deep, fields_json, use_mpy
             log(msg)
 
     t0 = time.time()
-    name = safe_name(map_path)
-    out_dir = os.path.join(output_root, "%s_data" % name)
+    out_dir = output_dir_for(map_path, output_root)
     res.output_dir = out_dir
     L("[*] Phan tich: %s" % os.path.basename(map_path))
 
@@ -642,19 +688,68 @@ def _write_csv(path, header, rows):
         w.writerows(rows)
 
 
-def _safe_clear(out_dir, output_root):
-    """Xoa thu muc output cua RIENG map nay (chi khi ten ket thuc _data va nam trong output_root)."""
-    out_abs = os.path.abspath(out_dir)
-    root_abs = os.path.abspath(output_root)
-    if (os.path.isdir(out_abs) and out_abs.endswith("_data")
-            and os.path.dirname(out_abs) == root_abs):
-        shutil.rmtree(out_abs)
+def _load_manifest(out):
+    try:
+        with open(os.path.join(out, GENERATED_MANIFEST), encoding="utf-8") as fh:
+            v = json.load(fh)
+        fs = v.get("files") if isinstance(v, dict) else None
+        return [f for f in fs if isinstance(f, str)] if isinstance(fs, list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _inside(out_abs, rel):
+    p = os.path.abspath(os.path.join(out_abs, rel))
+    return p if p != out_abs and os.path.commonpath([p, out_abs]) == out_abs else None
+
+
+_remove_skip = (SOURCE_MARKER, GENERATED_MANIFEST)
+
+
+def _remove_stale_generated(out, previous, current):
+    """Xoa file tool da ghi o lan truoc nhung lan nay khong con ghi (vd. chay --all roi chay gon).
+    KHONG BAO GIO xoa file khac: file nguoi dung tu them, craft_recipes.json (sua tay), ... deu giu nguyen.
+    Thu muc cu khong co manifest (tao boi ban cu): khong xoa gi ca."""
+    if not previous:
+        return []
+    out_abs = os.path.abspath(out)
+    cur = {c.replace(os.sep, "/") for c in current}
+    removed, dirs = [], set()
+    for rel in previous:
+        rel = rel.replace(chr(92), "/")
+        if rel in cur or rel in _remove_skip:
+            continue
+        p = _inside(out_abs, rel)
+        if p is None:
+            continue
+        try:
+            if os.path.islink(p) or os.path.isfile(p):
+                os.remove(p)
+                removed.append(rel)
+                d = os.path.dirname(p)
+                while d != out_abs and os.path.commonpath([d, out_abs]) == out_abs:
+                    dirs.add(d)
+                    d = os.path.dirname(d)
+        except OSError:
+            pass
+    for d in sorted(dirs, key=len, reverse=True):
+        try:
+            if os.path.isdir(d) and not os.listdir(d):
+                os.rmdir(d)          # chi xoa thu muc RONG
+        except OSError:
+            pass
+    return removed
 
 
 def write_outputs(res, fields, full=False, output_root=None):
     out = res.output_dir
-    _safe_clear(out, output_root or os.path.dirname(out))
+    previous = _load_manifest(out) if os.path.isdir(out) else None
     os.makedirs(out, exist_ok=True)
+    try:
+        with open(os.path.join(out, SOURCE_MARKER), "w", encoding="utf-8") as fh:
+            json.dump({"map": canonical_map_path(res.map_path)}, fh, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
     written = []
 
     def wbytes(rel, data):
@@ -769,6 +864,12 @@ def write_outputs(res, fields, full=False, output_root=None):
     # 4) summary ngan
     wtext("summary.txt", build_short_summary(res, cat_info, written + ["summary.txt"], full))
     res.written_files = sorted(written + ["summary.txt"])
+    _remove_stale_generated(out, previous, res.written_files)
+    try:
+        with open(os.path.join(out, GENERATED_MANIFEST), "w", encoding="utf-8") as fh:
+            json.dump({"files": [w.replace(os.sep, "/") for w in res.written_files]}, fh, ensure_ascii=False, indent=0)
+    except OSError:
+        pass
     return res.written_files
 
 

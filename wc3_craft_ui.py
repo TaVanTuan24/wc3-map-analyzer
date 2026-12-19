@@ -1149,8 +1149,10 @@ class CraftTab(QWidget):
         if not self.output_dir or not os.path.isdir(self.output_dir):
             try:
                 import wc3_extract as ex
-                stem = os.path.splitext(os.path.basename(map_path or "map"))[0]
-                self.output_dir = os.path.join(ex.default_output_root(), stem + "_data")
+                if map_path:
+                    self.output_dir = ex.output_dir_for(map_path, ex.default_output_root())
+                else:
+                    self.output_dir = os.path.join(ex.default_output_root(), "map_data")
             except Exception:  # noqa: BLE001
                 self.output_dir = None
         self.db = C.build(res, self.output_dir, log=log)

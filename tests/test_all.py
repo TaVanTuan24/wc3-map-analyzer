@@ -475,9 +475,10 @@ class TestEndToEnd(unittest.TestCase):
             self.assertEqual(res.w3i["name"], "My Map")
             od_ = res.output_dir
             # --- che do gon (mac dinh): chi script / unit / ability / item + summary
-            def tree(root):
-                return sorted(os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/")
-                              for dp, _, fs in os.walk(root) for f in fs)
+            def tree(root):   # bo qua 2 file sieu du lieu an cua tool (dau chu map + danh sach file da ghi, v4.25)
+                return sorted(x for x in (os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/")
+                                          for dp, _, fs in os.walk(root) for f in fs)
+                              if x not in (".wc3_generated.json", ".wc3_map_source.json"))
             self.assertEqual(tree(od_), [
                 "ability/abilities.csv", "ability/abilities.txt",
                 "script/war3map.j", "summary.txt",
@@ -494,12 +495,22 @@ class TestEndToEnd(unittest.TestCase):
             summ = open(os.path.join(od_, "summary.txt"), encoding="utf-8").read()
             self.assertIn("Unit", summ)
             self.assertEqual(sorted(res.lists), ["ability", "item", "unit"])
-            # --- file cu bi xoa, nhung chi trong thu muc _data cua map nay
+            # --- file cu do tool ghi bi xoa, nhung chi trong thu muc _data cua map nay;
+            #     v4.25: file nguoi dung tu them (stale.txt) KHONG bi xoa
+            os.makedirs(os.path.join(od_, "icons", "unit"), exist_ok=True)
+            open(os.path.join(od_, "icons", "unit", "old.png"), "wb").close()   # gia lap file tool ghi lan truoc
+            import json as _json
+            _mf = os.path.join(od_, ".wc3_generated.json")
+            _m = _json.load(open(_mf))
+            _m["files"].append("icons/unit/old.png")
+            _json.dump(_m, open(_mf, "w"))
             open(os.path.join(od_, "stale.txt"), "w").close()
             sibling = os.path.join(d, "out", "khac.txt")
             open(sibling, "w").close()
             res = ex.analyze(mp, output_root=os.path.join(d, "out"), log=None)
-            self.assertFalse(os.path.exists(os.path.join(od_, "stale.txt")))
+            self.assertFalse(os.path.exists(os.path.join(od_, "icons", "unit", "old.png")))
+            self.assertFalse(os.path.isdir(os.path.join(od_, "icons")))
+            self.assertTrue(os.path.exists(os.path.join(od_, "stale.txt")))
             self.assertTrue(os.path.exists(sibling))
             # --- che do day du
             res = ex.analyze(mp, output_root=os.path.join(d, "out"), log=None, extract_all=True)

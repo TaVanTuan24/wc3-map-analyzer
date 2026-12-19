@@ -7,7 +7,17 @@ fonts = os.path.join(here, "assets", "fonts")
 
 datas = [(os.path.join(here, "wc3_fields.json"), "."),
          (os.path.join(here, "assets", "wc3.ico"), "assets")]
-datas += [(os.path.join(here, "assets", "wc3_builtin.zip"), "assets")]   # icon + du lieu goc WC3 1.31.1 (xem README)
+# icon + du lieu goc WC3 1.31.1 (xem README) - TUY CHON: clone sach tu GitHub khong co file nay (khong dua tai san game
+# vao repo). Thieu -> van build duoc, chi bao cho nguoi build biet; co -> dong goi nhu truoc.
+builtin_pack = os.path.join(here, "assets", "wc3_builtin.zip")
+if os.path.isfile(builtin_pack):
+    datas += [(builtin_pack, "assets")]
+    print("[spec] assets/wc3_builtin.zip: co -> dong goi icon + du lieu goc WC3 1.31.1 vao exe.")
+else:
+    print("[spec] CANH BAO: khong co assets/wc3_builtin.zip (tuy chon) -> build tiep KHONG co goi icon goc. "
+          "Tool van chay; icon goc cua game se hien chu cai. Muon co icon goc: tao goi tu ban WC3 1.31.1 cua ban bang\n"
+          "       python tools/build_builtin_pack.py \"<thu muc Warcraft III 1.31.1>\" assets/wc3_builtin.zip\n"
+          "       roi build lai. Khong dua goi nay vao repo.")
 datas += [(os.path.join(fonts, f), os.path.join("assets", "fonts")) for f in os.listdir(fonts)]
 # v4.5 Dich AI: goi wc3tr + common.j / blizzard.j (1.27, 1.31.1) cho kiem tra JASS. KHONG dong goi file pjass (ELF Linux)
 # v4.6 Ghep do: wc3_craft (backend tinh), wc3_craft_ai (quet AI + doi chieu), wc3_craft_ui (tab Ghep do)

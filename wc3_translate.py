@@ -1053,6 +1053,43 @@ def vi_path(map_path, out_dir=None):
     return os.path.join(d, os.path.basename(root) + "_VI" + (ext or ".w3x"))
 
 
+# ---- 2 che do xuat tach bach (v4.25)
+EXPORT_APPROVED = "approved"     # "Chi xuat dong da duyet": chi dong da duyet (st == 'a'); dong chua duyet giu chu goc
+EXPORT_DRAFT = "draft"           # "Xuat ban nhap": dong da duyet + dong da dich nhung chua duyet
+EXPORT_MODES = (EXPORT_APPROVED, EXPORT_DRAFT)
+EXPORT_LABELS = {EXPORT_APPROVED: "Chỉ xuất dòng đã duyệt", EXPORT_DRAFT: "Xuất bản nháp"}
+
+
+def draft_path(map_path, out_dir=None):
+    """File ban nhap, tach khoi ban da duyet: <map>_VI_nhap.w3x"""
+    root, ext = os.path.splitext(os.path.abspath(map_path))
+    d = out_dir or os.path.dirname(root)
+    return os.path.join(d, os.path.basename(root) + "_VI_nhap" + (ext or ".w3x"))
+
+
+def draft_path_for(out_path):
+    """Duong dan nhap suy tu duong dan xuat nguoi dung chon: <ten>_nhap.<duoi> (khong bao gio trung file da duyet)."""
+    root, ext = os.path.splitext(out_path)
+    if root.endswith("_nhap"):
+        return out_path
+    return root + "_nhap" + ext
+
+
+def export_vi(mt, ents, project, mode, out_path=None, versions=JASS_VERSIONS, log=None, progress=None):
+    """Xuat map da dich theo che do. KHONG BAO GIO ghi de / sua map goc.
+    mode=EXPORT_APPROVED: chi dong da duyet -> <map>_VI.w3x (mac dinh)
+    mode=EXPORT_DRAFT   : da duyet + chua duyet (da dich) -> <map>_VI_nhap.w3x (mac dinh)
+    -> dict nhu save_vi, them 'mode'."""
+    if mode not in EXPORT_MODES:
+        raise ValueError("che do xuat khong hop le: %r" % mode)
+    if not out_path:
+        out_path = vi_path(mt.path) if mode == EXPORT_APPROVED else draft_path(mt.path)
+    r = save_vi(mt, ents, project, out_path, versions, log=log, progress=progress,
+                include_pending=(mode == EXPORT_DRAFT))
+    r["mode"] = mode
+    return r
+
+
 # ---- JASS
 _DECL = re.compile(r"^\s*(?:constant\s+)?(?:native|function)\s+(\w+)", re.M)
 _CALL = re.compile(r"\b(?:call\s+(\w+)|(\w+)\s*\()")
@@ -1224,13 +1261,15 @@ def verify_saved(mt, out_path, replace, tr, log=None):
     return probs, dict(blocks=nblocks, files=len(files2), segs=len(ut2.segs))
 
 
-def precheck(mt, ents, project, versions=JASS_VERSIONS):
+def precheck(mt, ents, project, versions=JASS_VERSIONS, include_pending=True):
     """Kiem tra truoc khi luu (khong ghi gi). -> (checks list (state, label, detail), tr, replace, stats)
     state: 'ok' | 'warn' | 'err'."""
-    tr, st = build_translation(mt, ents, project)
+    tr, st = build_translation(mt, ents, project, include_pending=include_pending)
     checks = []
     view = review_view(ents, project)
-    nerr = sum(1 for v in view if v["st"] != "r" and v["vi"] and any(w == "code" for w, _ in v["warn"]))
+    # che do "chi xuat dong da duyet": dong chua duyet khong duoc ghi -> loi ma cua no cung khong chan viec luu
+    nerr = sum(1 for v in view if v["st"] != "r" and v["vi"] and any(w == "code" for w, _ in v["warn"])
+               and (include_pending or v["st"] != "p"))
     checks.append(("ok" if not nerr else "err", "Mã màu · placeholder · khoảng trắng",
                    "tất cả bản dịch giữ đúng mã" if not nerr else "%d dòng sai mã (sửa hoặc bỏ trong bước Duyệt)" % nerr))
     nlock = sum(1 for e in ents.values() if e.status == "locked")
@@ -1250,7 +1289,7 @@ def precheck(mt, ents, project, versions=JASS_VERSIONS):
     return checks, tr, replace, st
 
 
-def save_vi(mt, ents, project, out_path, versions=JASS_VERSIONS, log=None, progress=None):
+def save_vi(mt, ents, project, out_path, versions=JASS_VERSIONS, log=None, progress=None, include_pending=True):
     """Ghi <map>_VI.w3x (KHONG BAO GIO ghi de map goc). Ghi ra file tam, kiem tra + doc lai, roi moi doi ten.
     -> dict(ok, out, checks, stats, problems)."""
     L = log or (lambda s: None)
@@ -1258,7 +1297,7 @@ def save_vi(mt, ents, project, out_path, versions=JASS_VERSIONS, log=None, progr
     if os.path.normcase(os.path.abspath(out_path)) == os.path.normcase(mt.path):
         raise mw.MPQWriteError("Không được ghi đè lên map gốc")
     P("Kiểm tra bản dịch…")
-    checks, tr, replace, st = precheck(mt, ents, project, versions)
+    checks, tr, replace, st = precheck(mt, ents, project, versions, include_pending=include_pending)
     if any(s == "err" for s, _, _ in checks):
         return dict(ok=False, out=None, checks=checks, stats=st, problems=[l + ": " + d for s, l, d in checks if s == "err"])
     if not replace:

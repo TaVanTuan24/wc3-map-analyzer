@@ -40,6 +40,14 @@ def available():
     return _zip() is not None
 
 
+def status_text():
+    """Thong bao ngan ve goi di kem (goi la TUY CHON): dung cho GUI / log."""
+    if available():
+        return "Gói icon gốc đi kèm: có (%d icon)" % icon_count()
+    return ("Gói icon gốc đi kèm (assets/wc3_builtin.zip) không có – tool vẫn chạy bình thường; "
+            "icon gốc của game hiện bằng chữ cái. Xem README để tự tạo gói bằng tools/build_builtin_pack.py.")
+
+
 def reset(path=None):
     """Dung cho test: dong zip, nap lai (co the tro toi file khac)."""
     with _lock:

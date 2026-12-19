@@ -3173,6 +3173,9 @@ class MainWindow(QMainWindow):
             t += " · %d từ gói đi kèm" % n_bun
         if n_miss:
             t += " · %d chưa có" % n_miss
+        if not wb.available():
+            t += " · không có gói icon gốc đi kèm (tùy chọn)"
+            self.ic_lbl.setToolTip(wb.status_text())
         self.ic_lbl.setText(t)
 
     def populate(self, res):
