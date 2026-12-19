@@ -1,0 +1,33 @@
+# Output / build artifacts
+wc3_output/
+exe/
+build/
+dist/
+*.exe
+*.whl
+*.zip
+*.w3x
+*.w3m
+*.mpq
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Backups / logs / databases
+*.pre_*
+*.bak
+*.orig
+*.log
+*.db
+*.sqlite*
+
+# Secrets / local config
+.env
+.env.*
+*secret*
+*token*
+*.key
+ai_keys/
+ai_settings.json

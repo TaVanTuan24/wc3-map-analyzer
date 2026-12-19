@@ -1,0 +1,5 @@
+mpyq>=0.2.5
+# Giao dien moi (Qt). Khong cai -> tu dung giao dien tkinter cu.
+PySide6-Essentials>=6.8
+# Doc/giai ma icon BLP/DDS cua unit/item/ability. Khong cai -> hien icon chu cai.
+Pillow>=11
