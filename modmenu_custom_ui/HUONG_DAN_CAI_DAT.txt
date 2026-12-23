@@ -31,7 +31,16 @@ SỬ DỤNG
 - Tab Item / Unit: lưới 8x5 = 40 icon/trang, ô Lọc theo tên hoặc rawcode,
   < Trước / Sau > để chuyển trang. Di chuột vào icon để xem tooltip bên phải,
   click icon để tạo tại vị trí unit đang chọn (chưa chọn: tâm camera khi chơi đơn).
-- Tab Unit: nút Chủ đổi chủ sở hữu (Người chơi / Neutral Hostile / Neutral Passive).
+- Tab Unit: nút Loại lọc Tất cả / Hero / Unit; nút Chủ đổi chủ sở hữu
+  (Người chơi / Neutral Hostile / Neutral Passive). Ô Hero có viền vàng sáng và chữ "H"
+  ở góc; tooltip ghi [HERO] / [UNIT] kèm chỉ số HP, MP, sát thương, tốc đánh, giáp,
+  tốc chạy (Hero thêm STR / AGI / INT).
+
+QUÉT ITEM / UNIT
+- Bộ quét chạy nền ngay khi vào map: item/unit gốc WC3 + item/unit custom
+  (I0..IZ, i0..i9, G0/GE/GQ/GR/GW, H/h/E/e/O/o/U/u/N/n + 0..9) - quét đủ từng mã, không bỏ quãng.
+- Tiêu đề menu hiện "Đang quét xx%"; xong sẽ báo "Đã quét xong: N item, M unit" (khoảng 6-10 giây).
+- Item/unit custom của map luôn xếp trước, item/unit gốc WC3 xếp sau.
 
 LỖI THƯỜNG GẶP
 - Hiện dòng "Không tải được UI\wc3mm.toc": chưa bật Allow Local Files hoặc chép

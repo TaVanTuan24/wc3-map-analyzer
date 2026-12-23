@@ -209,7 +209,7 @@ def rivet(img, cx, cy, r, plate=0):
 
 
 # ---------------------------------------------------------------- slots
-def slot_bg(size=128):
+def slot_bg(size=128, hero=False):
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     px = img.load()
     rnd = random.Random(21)
@@ -219,12 +219,17 @@ def slot_bg(size=128):
             if d < 3:
                 c = OUTLINE + (255,)
             elif d < 11:
-                c = lerp(GOLD_DARK, (0xB0, 0x8A, 0x45), bevel((d - 3) / 8.0)) + (255,)
+                if hero:
+                    c = lerp((0x8A, 0x5C, 0x10), (0xFF, 0xE2, 0x7A), bevel((d - 3) / 8.0)) + (255,)
+                else:
+                    c = lerp(GOLD_DARK, (0xB0, 0x8A, 0x45), bevel((d - 3) / 8.0)) + (255,)
             elif d < 13:
                 c = (0x1A, 0x12, 0x08, 255)
             else:
                 sh = max(0.0, 1 - (d - 13) / 18.0)
                 base = lerp((0x14, 0x10, 0x0B), (0x05, 0x04, 0x03), sh * 0.8)
+                if hero:
+                    base = lerp((0x3A, 0x2A, 0x0A), (0x08, 0x06, 0x03), sh * 0.8)
                 v = rnd.uniform(-2, 2)
                 c = tuple(max(0, int(ch + v)) for ch in base) + (255,)
             px[x, y] = c
@@ -297,6 +302,7 @@ def build(out_dir):
     tex["close_bg_pushed"] = vgrad(64, 64, (0x5A, 0x14, 0x0C), (0x8E, 0x26, 0x1A), 255, 3, 46)
     tex["edit_bg"] = vgrad(64, 64, (0x05, 0x04, 0x03), (0x10, 0x0D, 0x0A), 250, 2, 47)
     tex["slot_bg"] = slot_bg()
+    tex["slot_bg_hero"] = slot_bg(hero=True)
     tex["slot_hover"] = slot_hover()
     info = {}
     for name, img in tex.items():

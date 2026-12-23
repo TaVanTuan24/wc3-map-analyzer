@@ -7,6 +7,7 @@
 | `UI/wc3mm/*.tga` | Texture TGA 32-bit RGBA không nén, kích thước lũy thừa 2; `*_border.tga` = dải `BackdropEdgeFile` 8 ô N×N (Left, Right, Top, Bottom, TL, TR, BL, BR; Top/Bottom lưu xoay 90° ngược chiều kim đồng hồ) |
 | `gen_textures.py` | Sinh lại toàn bộ texture: `python3 gen_textures.py [thư_mục_ra]` |
 | `jass/wc3mm_globals.j`, `jass/wc3mm_custom_ui.j` | Biến toàn cục + hàm Mod Menu (scanner GetObjectName, 3 tab, lưới 8×5, tooltip hover) |
+| `gen_jass_tables.py` + `builtin_ids.json` | Sinh khối JASS tự động: 1124 rawcode item/unit gốc WC3 + 168 job quét (tiền tố, quét đủ 1296/936 mã, không dừng sớm) |
 | `build_package.py` | Chèn vào blizzard.j gốc (giữ nguyên mọi hàm khác), kiểm tra pjass, đóng zip |
 | `HUONG_DAN_CAI_DAT.txt` | Hướng dẫn cài đặt tiếng Việt (đi kèm zip) |
 

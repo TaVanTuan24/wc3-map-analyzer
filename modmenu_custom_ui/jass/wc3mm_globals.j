@@ -56,14 +56,32 @@
     trigger wc3mm_clickTrig = null
     trigger wc3mm_editTrig = null
     trigger wc3mm_hoverTrig = null
-    integer wc3mm_spN = 0
-    integer array wc3mm_spKind
-    integer array wc3mm_spB0
-    integer array wc3mm_spB1
-    string array wc3mm_spPre
-    integer wc3mm_scIdx = 0
-    integer wc3mm_scD2 = 0
-    integer wc3mm_scMiss = 0
+    // wc3mm_ catalog: muc custom o chi so 0..MAX_CUSTOM-1, muc goc WC3 o BI_BASE.. (JASS_MAX_ARRAY_SIZE = 32768 tren 1.31)
+    constant integer wc3mm_MAX_CUSTOM = 20000
+    constant integer wc3mm_BI_BASE = 20000
+    constant integer wc3mm_MAX_BUILTIN = 12000
+    constant integer wc3mm_SCAN_BUDGET = 360
+    integer wc3mm_iBN = 0
+    integer wc3mm_uBN = 0
+    boolean array wc3mm_uHero
+    integer wc3mm_uHeroN = 0
+    integer array wc3mm_utype
+    integer wc3mm_fType = 0
+    framehandle wc3mm_typeBtn = null
+    real wc3mm_probeX = 0.0
+    real wc3mm_probeY = 0.0
+    integer array wc3mm_blId
+    integer wc3mm_blN = 0
+    integer wc3mm_blItemN = 0
+    integer wc3mm_blPos = 0
+    integer wc3mm_jN = 0
+    integer array wc3mm_jKind
+    integer array wc3mm_jBase
+    integer array wc3mm_jMode
+    integer wc3mm_scJob = 0
+    integer wc3mm_scPos = 0
+    integer wc3mm_scProc = 0
+    integer wc3mm_scTotal = 0
     integer wc3mm_scTick = 0
     boolean wc3mm_scDone = false
     timer wc3mm_scTmr = null

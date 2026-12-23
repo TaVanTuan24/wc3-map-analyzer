@@ -279,10 +279,12 @@ Frame "GLUETEXTBUTTON" "WC3MM_IconSlot" {
     }
 
     ButtonText "WC3MM_IconSlotText",
+    // Huy hieu "H" (Hero) o goc tren-phai: JASS dat bang BlzFrameSetText(slot, "|cffffd700H|r")
     Frame "TEXT" "WC3MM_IconSlotText" {
-        FrameFont "MasterFont", 0.009, "",
+        FrameFont "MasterFont", 0.012, "",
         FontJustificationH JUSTIFYRIGHT,
-        FontJustificationV JUSTIFYBOTTOM,
+        FontJustificationV JUSTIFYTOP,
+        FontJustificationOffset -0.002 -0.001,
         FontColor 1.0 1.0 1.0 1.0,
         FontShadowColor 0.0 0.0 0.0 0.9,
         FontShadowOffset 0.001 -0.001,
