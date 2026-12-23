@@ -1,0 +1,386 @@
+// ===========================================================================
+//  wc3mm.fdf  -  Mod Menu Custom UI "Warcraft Classic RPG"  (Warcraft III 1.31.1)
+//  Nap bang:  BlzLoadTOCFile("UI\\wc3mm.toc")   (can Allow Local Files = 1)
+//  Texture:   UI\wc3mm\*.tga  (TGA 32-bit RGBA khong nen)
+//  BackdropEdgeFile = dai 8 o N x N: Left, Right, Top, Bottom, TL, TR, BL, BR
+//  Khong dung DecorateFileNames: moi duong dan texture la duong dan that.
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// Khung chinh (nen da toi lat gach + vien vang ren co dinh tan o goc)
+Frame "BACKDROP" "WC3MM_Panel" {
+    Width 0.50,
+    Height 0.44,
+    BackdropTileBackground,
+    BackdropBackground "UI\wc3mm\panel_bg.tga",
+    BackdropBackgroundSize 0.128,
+    BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+    BackdropCornerSize 0.024,
+    BackdropBackgroundInsets 0.008 0.008 0.008 0.008,
+    BackdropEdgeFile "UI\wc3mm\panel_border.tga",
+    BackdropBlendAll,
+}
+
+// ---------------------------------------------------------------------------
+// Thanh tieu de
+Frame "BACKDROP" "WC3MM_Header" {
+    Width 0.472,
+    Height 0.032,
+    BackdropBackground "UI\wc3mm\header.tga",
+    BackdropBlendAll,
+}
+
+// ---------------------------------------------------------------------------
+// Khung tooltip ben phai
+Frame "BACKDROP" "WC3MM_TooltipPanel" {
+    Width 0.24,
+    Height 0.12,
+    BackdropTileBackground,
+    BackdropBackground "UI\wc3mm\tooltip_bg.tga",
+    BackdropBackgroundSize 0.064,
+    BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+    BackdropCornerSize 0.012,
+    BackdropBackgroundInsets 0.004 0.004 0.004 0.004,
+    BackdropEdgeFile "UI\wc3mm\tooltip_border.tga",
+    BackdropBlendAll,
+}
+
+// ---------------------------------------------------------------------------
+// Nen o icon (vien dong dap noi + long o toi). Tao TRUOC WC3MM_IconSlot.
+Frame "BACKDROP" "WC3MM_SlotBackdrop" {
+    Width 0.042,
+    Height 0.042,
+    BackdropBackground "UI\wc3mm\slot_bg.tga",
+    BackdropBlendAll,
+}
+
+// ---------------------------------------------------------------------------
+Frame "GLUETEXTBUTTON" "WC3MM_TabButton" {
+    Width 0.12,
+    Height 0.03,
+    ControlStyle "AUTOTRACK|HIGHLIGHTONMOUSEOVER",
+    ButtonPushedTextOffset 0.001f -0.001f,
+
+    ControlBackdrop "WC3MM_TabButtonBackdrop",
+    Frame "BACKDROP" "WC3MM_TabButtonBackdrop" {
+        BackdropBackground "UI\wc3mm\tab_bg.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\btn_border.tga",
+        BackdropBlendAll,
+    }
+
+    ControlPushedBackdrop "WC3MM_TabButtonPushedBackdrop",
+    Frame "BACKDROP" "WC3MM_TabButtonPushedBackdrop" {
+        BackdropBackground "UI\wc3mm\btn_bg_pushed.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\btn_border.tga",
+        BackdropBlendAll,
+    }
+
+    ControlMouseOverHighlight "WC3MM_TabButtonHighlight",
+    Frame "HIGHLIGHT" "WC3MM_TabButtonHighlight" {
+        HighlightType "FILETEXTURE",
+        HighlightAlphaFile "UI\wc3mm\btn_hover.tga",
+        HighlightAlphaMode "ADD",
+    }
+
+    ButtonText "WC3MM_TabButtonText",
+    Frame "TEXT" "WC3MM_TabButtonText" {
+        FrameFont "MasterFont", 0.012, "",
+        FontJustificationH JUSTIFYCENTER,
+        FontJustificationV JUSTIFYMIDDLE,
+        FontJustificationOffset 0.0 0.0,
+        FontFlags "FIXEDSIZE",
+        FontColor 0.86 0.78 0.60 1.0,
+        FontHighlightColor 1.0 1.0 1.0 1.0,
+        FontDisabledColor 0.5 0.45 0.35 1.0,
+        FontShadowColor 0.0 0.0 0.0 0.9,
+        FontShadowOffset 0.001 -0.001,
+    }
+}
+
+// ---------------------------------------------------------------------------
+Frame "GLUETEXTBUTTON" "WC3MM_TabButtonActive" {
+    Width 0.12,
+    Height 0.03,
+    ControlStyle "AUTOTRACK|HIGHLIGHTONMOUSEOVER",
+    ButtonPushedTextOffset 0.001f -0.001f,
+
+    ControlBackdrop "WC3MM_TabButtonActiveBackdrop",
+    Frame "BACKDROP" "WC3MM_TabButtonActiveBackdrop" {
+        BackdropBackground "UI\wc3mm\tab_active_bg.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\tab_border_active.tga",
+        BackdropBlendAll,
+    }
+
+    ControlPushedBackdrop "WC3MM_TabButtonActivePushedBackdrop",
+    Frame "BACKDROP" "WC3MM_TabButtonActivePushedBackdrop" {
+        BackdropBackground "UI\wc3mm\btn_bg_pushed.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\tab_border_active.tga",
+        BackdropBlendAll,
+    }
+
+    ControlMouseOverHighlight "WC3MM_TabButtonActiveHighlight",
+    Frame "HIGHLIGHT" "WC3MM_TabButtonActiveHighlight" {
+        HighlightType "FILETEXTURE",
+        HighlightAlphaFile "UI\wc3mm\btn_hover.tga",
+        HighlightAlphaMode "ADD",
+    }
+
+    ButtonText "WC3MM_TabButtonActiveText",
+    Frame "TEXT" "WC3MM_TabButtonActiveText" {
+        FrameFont "MasterFont", 0.012, "",
+        FontJustificationH JUSTIFYCENTER,
+        FontJustificationV JUSTIFYMIDDLE,
+        FontJustificationOffset 0.0 0.0,
+        FontFlags "FIXEDSIZE",
+        FontColor 1.0 0.82 0.0 1.0,
+        FontHighlightColor 1.0 1.0 1.0 1.0,
+        FontDisabledColor 0.5 0.45 0.35 1.0,
+        FontShadowColor 0.0 0.0 0.0 0.9,
+        FontShadowOffset 0.001 -0.001,
+    }
+}
+
+// ---------------------------------------------------------------------------
+Frame "GLUETEXTBUTTON" "WC3MM_ActionButton" {
+    Width 0.12,
+    Height 0.03,
+    ControlStyle "AUTOTRACK|HIGHLIGHTONMOUSEOVER",
+    ButtonPushedTextOffset 0.001f -0.001f,
+
+    ControlBackdrop "WC3MM_ActionButtonBackdrop",
+    Frame "BACKDROP" "WC3MM_ActionButtonBackdrop" {
+        BackdropBackground "UI\wc3mm\btn_bg.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\btn_border.tga",
+        BackdropBlendAll,
+    }
+
+    ControlPushedBackdrop "WC3MM_ActionButtonPushedBackdrop",
+    Frame "BACKDROP" "WC3MM_ActionButtonPushedBackdrop" {
+        BackdropBackground "UI\wc3mm\btn_bg_pushed.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\btn_border.tga",
+        BackdropBlendAll,
+    }
+
+    ControlMouseOverHighlight "WC3MM_ActionButtonHighlight",
+    Frame "HIGHLIGHT" "WC3MM_ActionButtonHighlight" {
+        HighlightType "FILETEXTURE",
+        HighlightAlphaFile "UI\wc3mm\btn_hover.tga",
+        HighlightAlphaMode "ADD",
+    }
+
+    ButtonText "WC3MM_ActionButtonText",
+    Frame "TEXT" "WC3MM_ActionButtonText" {
+        FrameFont "MasterFont", 0.011, "",
+        FontJustificationH JUSTIFYCENTER,
+        FontJustificationV JUSTIFYMIDDLE,
+        FontJustificationOffset 0.0 0.0,
+        FontFlags "FIXEDSIZE",
+        FontColor 0.95 0.89 0.75 1.0,
+        FontHighlightColor 1.0 1.0 1.0 1.0,
+        FontDisabledColor 0.5 0.45 0.35 1.0,
+        FontShadowColor 0.0 0.0 0.0 0.9,
+        FontShadowOffset 0.001 -0.001,
+    }
+}
+
+// ---------------------------------------------------------------------------
+Frame "GLUETEXTBUTTON" "WC3MM_CloseButton" {
+    Width 0.12,
+    Height 0.03,
+    ControlStyle "AUTOTRACK|HIGHLIGHTONMOUSEOVER",
+    ButtonPushedTextOffset 0.001f -0.001f,
+
+    ControlBackdrop "WC3MM_CloseButtonBackdrop",
+    Frame "BACKDROP" "WC3MM_CloseButtonBackdrop" {
+        BackdropBackground "UI\wc3mm\close_bg.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\close_border.tga",
+        BackdropBlendAll,
+    }
+
+    ControlPushedBackdrop "WC3MM_CloseButtonPushedBackdrop",
+    Frame "BACKDROP" "WC3MM_CloseButtonPushedBackdrop" {
+        BackdropBackground "UI\wc3mm\close_bg_pushed.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\close_border.tga",
+        BackdropBlendAll,
+    }
+
+    ControlMouseOverHighlight "WC3MM_CloseButtonHighlight",
+    Frame "HIGHLIGHT" "WC3MM_CloseButtonHighlight" {
+        HighlightType "FILETEXTURE",
+        HighlightAlphaFile "UI\wc3mm\btn_hover.tga",
+        HighlightAlphaMode "ADD",
+    }
+
+    ButtonText "WC3MM_CloseButtonText",
+    Frame "TEXT" "WC3MM_CloseButtonText" {
+        FrameFont "MasterFont", 0.012, "",
+        FontJustificationH JUSTIFYCENTER,
+        FontJustificationV JUSTIFYMIDDLE,
+        FontJustificationOffset 0.0 0.0,
+        FontFlags "FIXEDSIZE",
+        FontColor 1.0 1.0 1.0 1.0,
+        FontHighlightColor 1.0 1.0 1.0 1.0,
+        FontDisabledColor 0.5 0.45 0.35 1.0,
+        FontShadowColor 0.0 0.0 0.0 0.9,
+        FontShadowOffset 0.001 -0.001,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// O icon 8x5: ControlBackdrop = chinh icon (JASS dat texture bang
+// BlzGetFrameByName("WC3MM_IconSlotIcon", ctx)); hover = vien vang phat sang.
+Frame "GLUETEXTBUTTON" "WC3MM_IconSlot" {
+    Width 0.036,
+    Height 0.036,
+    ControlStyle "AUTOTRACK|HIGHLIGHTONMOUSEOVER",
+
+    ControlBackdrop "WC3MM_IconSlotIcon",
+    Frame "BACKDROP" "WC3MM_IconSlotIcon" {
+        BackdropBackground "ReplaceableTextures\CommandButtons\BTNSelectHeroOn.blp",
+        BackdropBlendAll,
+    }
+
+    ControlPushedBackdrop "WC3MM_IconSlotIconPushed",
+    Frame "BACKDROP" "WC3MM_IconSlotIconPushed" {
+        BackdropBackground "ReplaceableTextures\CommandButtons\BTNSelectHeroOn.blp",
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropBlendAll,
+    }
+
+    ControlMouseOverHighlight "WC3MM_IconSlotHover",
+    Frame "HIGHLIGHT" "WC3MM_IconSlotHover" {
+        HighlightType "FILETEXTURE",
+        HighlightAlphaFile "UI\wc3mm\slot_hover.tga",
+        HighlightAlphaMode "BLEND",
+    }
+
+    ButtonText "WC3MM_IconSlotText",
+    Frame "TEXT" "WC3MM_IconSlotText" {
+        FrameFont "MasterFont", 0.009, "",
+        FontJustificationH JUSTIFYRIGHT,
+        FontJustificationV JUSTIFYBOTTOM,
+        FontColor 1.0 1.0 1.0 1.0,
+        FontShadowColor 0.0 0.0 0.0 0.9,
+        FontShadowOffset 0.001 -0.001,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// O nhap loc / nhap so
+Frame "EDITBOX" "WC3MM_EditBox" {
+    Width 0.15,
+    Height 0.028,
+    EditBorderSize 0.006,
+    EditCursorColor 1.0 0.85 0.4,
+    EditHighlightColor 0.78 0.61 0.24 0.5,
+
+    EditTextFrame "WC3MM_EditBoxText",
+    Frame "TEXT" "WC3MM_EditBoxText" {
+        FrameFont "MasterFont", 0.011, "",
+        FontJustificationH JUSTIFYLEFT,
+        FontJustificationV JUSTIFYMIDDLE,
+        FontColor 1.0 0.95 0.82 1.0,
+        FontShadowColor 0.0 0.0 0.0 0.9,
+        FontShadowOffset 0.001 -0.001,
+    }
+
+    ControlBackdrop "WC3MM_EditBoxBackdrop",
+    Frame "BACKDROP" "WC3MM_EditBoxBackdrop" {
+        BackdropBackground "UI\wc3mm\edit_bg.tga",
+        BackdropCornerFlags "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize 0.008,
+        BackdropBackgroundInsets 0.002 0.002 0.002 0.002,
+        BackdropEdgeFile "UI\wc3mm\btn_border.tga",
+        BackdropBlendAll,
+    }
+}
+
+// ---------------------------------------------------------------------------
+Frame "TEXT" "WC3MM_Label" {
+    FrameFont "MasterFont", 0.011, "",
+    FontJustificationH JUSTIFYLEFT,
+    FontJustificationV JUSTIFYMIDDLE,
+    FontFlags "FIXEDSIZE",
+    FontColor 0.95 0.89 0.75 1.0,
+    FontShadowColor 0.0 0.0 0.0 0.9,
+    FontShadowOffset 0.001 -0.001,
+}
+
+// ---------------------------------------------------------------------------
+Frame "TEXT" "WC3MM_LabelCenter" {
+    FrameFont "MasterFont", 0.011, "",
+    FontJustificationH JUSTIFYCENTER,
+    FontJustificationV JUSTIFYMIDDLE,
+    FontFlags "FIXEDSIZE",
+    FontColor 0.95 0.89 0.75 1.0,
+    FontShadowColor 0.0 0.0 0.0 0.9,
+    FontShadowOffset 0.001 -0.001,
+}
+
+// ---------------------------------------------------------------------------
+Frame "TEXT" "WC3MM_Value" {
+    FrameFont "MasterFont", 0.011, "",
+    FontJustificationH JUSTIFYRIGHT,
+    FontJustificationV JUSTIFYMIDDLE,
+    FontFlags "FIXEDSIZE",
+    FontColor 1.0 1.0 1.0 1.0,
+    FontShadowColor 0.0 0.0 0.0 0.9,
+    FontShadowOffset 0.001 -0.001,
+}
+
+// ---------------------------------------------------------------------------
+Frame "TEXT" "WC3MM_Title" {
+    FrameFont "MasterFont", 0.013, "",
+    FontJustificationH JUSTIFYLEFT,
+    FontJustificationV JUSTIFYMIDDLE,
+    FontFlags "FIXEDSIZE",
+    FontColor 1.0 0.95 0.85 1.0,
+    FontShadowColor 0.0 0.0 0.0 0.9,
+    FontShadowOffset 0.001 -0.001,
+}
+
+// ---------------------------------------------------------------------------
+Frame "TEXT" "WC3MM_TooltipTitle" {
+    FrameFont "MasterFont", 0.012, "",
+    FontJustificationH JUSTIFYLEFT,
+    FontJustificationV JUSTIFYMIDDLE,
+    FontFlags "FIXEDSIZE",
+    FontColor 1.0 0.8 0.0 1.0,
+    FontShadowColor 0.0 0.0 0.0 0.9,
+    FontShadowOffset 0.001 -0.001,
+}
+
+// ---------------------------------------------------------------------------
+Frame "TEXT" "WC3MM_TooltipBody" {
+    FrameFont "MasterFont", 0.0105, "",
+    FontJustificationH JUSTIFYLEFT,
+    FontJustificationV JUSTIFYTOP,
+    FontFlags "FIXEDSIZE",
+    FontColor 0.92 0.92 0.92 1.0,
+    FontShadowColor 0.0 0.0 0.0 0.9,
+    FontShadowOffset 0.001 -0.001,
+}
