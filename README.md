@@ -1,4 +1,4 @@
-# WC3 RPG Map Analyzer v4.24
+# WC3 RPG Map Analyzer v4.25
 
 
 Công cụ Python phân tích map Warcraft 3 tùy chỉnh (`.w3x` / `.w3m`, chủ yếu map RPG):
@@ -17,6 +17,8 @@ hiện ngay, không cần cài game — xem mục *Gói icon + dữ liệu gốc
 **v4.3.1:** sửa được chỉ số thật của item/kỹ năng ở map lưu object bằng SLK (kiểu w3x2lni, vd *The Sacrifice*),
 thẻ item/unit có mục **Chỉ số từ ability gắn kèm** (sửa ngay sát thương/hồi máu…), DataA…I của ability có tên thật theo
 AbilityMetaData, gợi ý khi giá trị được tính trong script, ô tìm kiếm lọc ngay khi gõ.
+
+**v4.25: Mod Menu trong game** — tab **🎮 Mod Menu** (và CLI `--mod-menu`) nhúng một menu vào **bản sao** của map (map gốc không bị sửa) để test map / chơi solo: sửa chỉ số unit đang chọn, tạo item / unit bất kỳ của map tại vị trí unit đang chọn. Hỗ trợ **Warcraft III 1.31.1** (cửa sổ Frame UI, phím tắt mặc định **F7**) và **1.27 DZ** (menu Dialog, mở bằng **ESC** hoặc chat `-mod`). Xem mục *Mod Menu (v4.25)*.
 
 **v4.24:** (1) **Ghép đồ: nhận ra bảng công thức đăng ký kiểu "thêm nguyên liệu"** (map *Masin RPG Newborn v1.53*, script đã bị W3x2lni rút gọn tên): công thức là dữ liệu đăng ký một lần trong hàm khởi tạo, `ud(kết_quả, nguyên_liệu)` (hàm void lưu hashtable: `SaveInteger(H,KEY(kq),0,n)` + `SaveInteger(H,KEY(kq),n,nl)`) và các hàm bọc `ue/uf/ug/uh/ui(kết_quả, n1..nk)`. Trước đây `registry_recipes` chỉ hiểu mẫu REG/ADD (hàm integer, có handle + số lượng) nên Masin ra 32 "công thức" rác; nay ra **295 công thức thật** (nhận theo HÌNH DẠNG hàm, không theo tên; nguyên liệu lặp lại = số lượng; lời gọi có tham số là biến bị bỏ qua, không đoán). Chống rác: chỉ nhận khi kết quả/nguyên liệu là ID item của map (bảng rơi, kho hàng, danh sách unit dùng cùng mẫu bị loại) và có ≥ 5 công thức. Dữ liệu này cũng được gửi cho **Quét AI** (`registry_chunks` nhận thêm mẫu này; trước đó AI không thấy bảng nào: Masin 6 → 9 lượt gửi). Có `tests/test_v424_append_registry.py` (9 test). Các map REG/ADD (The World RPG), YDWE, CSV… không đổi kết quả (đã so sánh 13 map). (2) Các thay đổi v4.24 đã có sẵn trong cây mã: nhà cung cấp OpenAI Codex CLI (đăng nhập ChatGPT, không key), giám sát treo cho Grok CLI theo lô, tìm key khối MPQ mã hóa không tên (map KKWE), kiểu dịch tên gốc tiếng Trung thuanviet | hanviet | english.
 
@@ -108,6 +110,31 @@ Sửa nhanh ability: khối “Áp dụng cho / Điền dần” xếp thẳng c
 **v4.4: trang sửa mới** (kết hợp 3 mock-up) — hero dạng "bảng nhân vật" (STR/AGI/INT, ô chỉ số), lưới cấp cho
 ability (field × cấp, sửa nhanh nhiều cấp, điền dần, biểu đồ), item hiện ability gắn kèm + tổng chỉ số + gợi ý sửa tooltip,
 bảng **Thay đổi** chung bên phải (cũ → mới, hoàn tác từng dòng, chặn lưu khi còn giá trị lỗi) — xem mục *Trang sửa (v4.4)*.
+
+
+## Mod Menu (v4.25)
+
+Nhúng một **Mod Menu** vào map (chỉ map JASS đọc được `war3map.j`; map Lua / map mã hóa nặng không có tên script sẽ báo lỗi rõ ràng). Map xuất ra là file mới, mặc định `wc3_output/<tên_map>_data/<tên_map>_MOD_1311.w3x` (hoặc `_MOD_127.w3x`); map gốc không bị ghi đè (tool kiểm tra SHA-1 trước/sau). Chỉ dành cho **chơi solo / test map** — map có trigger chống gian lận riêng vẫn có thể phát hiện.
+
+**Giao diện:** mở map → tab **🎮 Mod Menu** → chọn *Phiên bản WC3* (`1.31.1 (Frame UI)` / `1.27 DZ (Dialog)`), *Phím tắt* (1.31.1: F5–F12, INSERT, HOME, END, DELETE, PAGEUP, PAGEDOWN, TAB; mặc định F7), tùy chọn *Thêm item/unit gốc của WC3* (cần `assets/wc3_builtin.zip`) và *Chữ không dấu* (khi font game không hiện được tiếng Việt) → xem số item/unit → **Xuất map có Mod Menu**.
+
+**CLI:**
+
+```
+python wc3_modmenu.py MAP.w3x --version 1311 --hotkey F7 [--builtin] [--ascii-ui] [-o OUT.w3x]
+python wc3_rpg_analyzer.py --cli MAP.w3x --mod-menu 127 [--mod-builtin] [--mod-ascii] [--mod-out OUT.w3x]
+```
+
+| | 1.31.1 (Frame UI) | 1.27 DZ (Dialog) |
+|---|---|---|
+| Mở / đóng | phím tắt (mặc định F7) hoặc chat `-mod` | ESC hoặc chat `-mod` |
+| Chỉ số unit đang chọn | HP tối đa, Mana tối đa, Sát thương cơ bản, Tốc độ đánh (thời gian hồi đòn, ≥ 0,05 s), Giáp, Tốc độ chạy (0–522), STR/AGI/INT/Level (chỉ Hero). Nút `-`/`+` theo *Bước* (1/10/100/1000) hoặc nhập số rồi **Đặt**/Enter; giá trị hiện tại đọc lại ngay | STR/AGI/INT/Level (Hero), Tốc độ chạy (nút cộng/trừ theo Bước), Hồi đầy HP & Mana. HP/Mana tối đa, sát thương, tốc độ đánh, giáp **cần native Blz\* của 1.31.1** nên không có trên 1.27 |
+| Item / Unit | toàn bộ danh mục, 10 dòng/trang, ô lọc theo tên hoặc rawcode; bấm dòng = `CreateItem` / `CreateUnit` tại vị trí unit đang chọn; Unit có chọn chủ (Người chơi / Neutral Hostile / Neutral Passive) | 7 dòng/trang; lọc bằng chat `-mod item <từ khóa>` / `-mod unit <từ khóa>` |
+| Chat nhanh | `-mod stats`, `-mod item <từ>`, `-mod unit <từ>`, `-mod owner`, `-mod str/agi/int/lvl/ms <số>`, `-mod hp/mp <số>` (= HP/Mana tối đa), `-mod dmg/cd/armor <số>` | giống bên trái; `-mod hp/mp <số>` đặt HP/Mana **hiện tại** |
+
+**Kỹ thuật:** mọi biến/hàm sinh ra có tiền tố `wc3mm_`; globals chèn trước `endglobals`, các hàm chèn ngay trước `function main`, cuối `main()` thêm `call ExecuteFunc("wc3mm_Init")` (luồng mới, không dồn op-limit của main). Danh mục item/unit lấy từ object data `w3t`/`w3u` + SLK/txt của map (tên TRIGSTR giải bằng `wts`, bỏ mã màu `|c…|r`, escape `"`/`\`), chia thành các hàm 150 mục nạp bằng `ExecuteFunc`; lọc/tìm kiếm cũng chạy theo khối 100 mục → map 1.000–5.000 item/unit không chạm op-limit. Giới hạn mảng JASS: 1.27 tối đa 8.000 mục/loại, 1.31.1 tối đa 30.000. Bản 1.31.1 dựng toàn bộ giao diện bằng `BlzCreateFrameByType` (template có sẵn `EscMenuBackdrop`, `ScriptDialogButton`, `EscMenuEditBoxTemplate`) nên không cần file `.fdf`/`.toc`. Trên Linux, code sinh ra được kiểm tra bằng `pjass` (`wc3tr/data/pjass` + `common/blizzard` của 1.31.1 hoặc 1.27). Test: `tests/test_modmenu.py`.
+
+**Thử trong game:** (1) xuất map với phiên bản đúng với game đang chơi; (2) chép map vào `Maps\Download` (hoặc thư mục map của nền tảng DZ) rồi chơi solo / Test Map; (3) chọn 1 unit → 1.31.1 bấm **F7** (hoặc gõ `-mod`), 1.27 bấm **ESC** (hoặc gõ `-mod`); (4) thử sửa chỉ số, tạo item/unit, lọc danh sách.
 
 ## Dùng bản .exe (không cần cài Python)
 

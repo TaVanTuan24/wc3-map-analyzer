@@ -36,7 +36,7 @@ a = Analysis(
     [os.path.join(here, "wc3_rpg_analyzer.py")],
     pathex=[here],
     datas=datas,
-    hiddenimports=["wc3_craft_embed", "wc3_mpq", "wc3_objdata", "wc3_extract", "wc3_search", "wc3_slk", "wc3_lists", "wc3_qt_gui",
+    hiddenimports=["wc3_craft_embed", "wc3_modmenu", "wc3_modmenu_jass", "wc3_modmenu_ui", "wc3_mpq", "wc3_objdata", "wc3_extract", "wc3_search", "wc3_slk", "wc3_lists", "wc3_qt_gui",
                    "wc3_icons", "wc3_builtin", "wc3_objwriter", "wc3_mpq_writer", "wc3_edit", "wc3_edit_logic", "wc3_edit_ui", "wc3_slkwriter", "wc3_translate", "wc3_translate_ui", "wc3_craft", "wc3_craft_ai", "wc3_craft_ui", "wc3_lua", "wc3_campaign", "wc3_ai_settings", "wc3_ai_settings_ui", "wc3tr", "wc3tr.extract", "wc3tr.textfmt", "wc3tr.jassx", "wc3tr.objdata", "wc3tr.binspans", "wc3tr.wts", "wc3tr.glossary", "wc3tr.llm", "sqlite3", "ssl", "_ssl", "csv", "concurrent.futures", "mpyq", "PIL.Image", "PIL.BlpImagePlugin", "PIL.DdsImagePlugin", "PIL.JpegImagePlugin",
                    "PIL.PngImagePlugin", "PIL.TgaImagePlugin", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets"],
     # ban exe dung GUI Qt; GUI tkinter cu van co o dang .py (wc3_rpg_analyzer_tk.py) nhung khong dong goi
