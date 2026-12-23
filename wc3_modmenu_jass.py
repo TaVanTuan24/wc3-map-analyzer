@@ -886,7 +886,7 @@ function wc3mm_Place takes framehandle f, real x, real y, real w, real h returns
 endfunction
 
 function wc3mm_MkBtn takes framehandle parent, string txt, real x, real y, real w, real h, integer act returns framehandle
-    local framehandle f = BlzCreateFrameByType("GLUETEXTBUTTON", "wc3mmBtn", parent, "ScriptDialogButton", 0)
+    local framehandle f = BlzCreateFrameByType("GLUETEXTBUTTON", "wc3mmBtn", parent, "ScriptDialogButton", act)
     call wc3mm_Place(f, x, y, w, h)
     call BlzFrameSetText(f, txt)
     call BlzTriggerRegisterFrameEvent(wc3mm_clickTrig, f, FRAMEEVENT_CONTROL_CLICK)
@@ -904,7 +904,7 @@ function wc3mm_MkText takes framehandle parent, string txt, real x, real y, real
 endfunction
 
 function wc3mm_MkEdit takes framehandle parent, real x, real y, real w, real h, integer act returns framehandle
-    local framehandle f = BlzCreateFrameByType("EDITBOX", "wc3mmEdit", parent, "EscMenuEditBoxTemplate", 0)
+    local framehandle f = BlzCreateFrameByType("EDITBOX", "wc3mmEdit", parent, "EscMenuEditBoxTemplate", act)
     call wc3mm_Place(f, x, y, w, h)
     call BlzTriggerRegisterFrameEvent(wc3mm_editTrig, f, FRAMEEVENT_EDITBOX_TEXT_CHANGED)
     call BlzTriggerRegisterFrameEvent(wc3mm_editTrig, f, FRAMEEVENT_EDITBOX_ENTER)
@@ -914,12 +914,14 @@ endfunction
 
 function wc3mm_MkBox takes string name returns framehandle
     local framehandle f = BlzCreateFrameByType("FRAME", name, wc3mm_panel, "", 0)
-    call BlzFrameSetAllPoints(f, wc3mm_panel)
+    call wc3mm_Place(f, 0.0, -0.084, 0.50, 0.308)
+    call BlzFrameSetLevel(f, 1)
     return f
 endfunction
 
 function wc3mm_BuildUI takes nothing returns nothing
     local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
+    local framehandle closeBtn
     local integer r = 0
     local real y
     call DestroyTimer(GetExpiredTimer())
@@ -930,13 +932,18 @@ function wc3mm_BuildUI takes nothing returns nothing
     set wc3mm_panel = BlzCreateFrameByType("BACKDROP", "wc3mmPanel", g, "EscMenuBackdrop", 0)
     call BlzFrameSetAbsPoint(wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.15, 0.575)
     call BlzFrameSetSize(wc3mm_panel, 0.50, 0.44)
+    set wc3mm_statBox = wc3mm_MkBox("wc3mmStatBox")
+    set wc3mm_listBox = wc3mm_MkBox("wc3mmListBox")
     set wc3mm_title = wc3mm_MkText(wc3mm_panel, "Mod Menu", 0.025, -0.02, 0.41, 0.022)
-    call wc3mm_MkBtn(wc3mm_panel, "X", 0.445, -0.016, 0.035, 0.03, 1)
+    set closeBtn = wc3mm_MkBtn(wc3mm_panel, "X", 0.445, -0.016, 0.035, 0.03, 1)
+    call BlzFrameSetLevel(closeBtn, 2)
     set wc3mm_tabBtn[1] = wc3mm_MkBtn(wc3mm_panel, "@@T_TAB_STATS@@", 0.025, -0.048, 0.125, 0.032, 2)
     set wc3mm_tabBtn[2] = wc3mm_MkBtn(wc3mm_panel, "Item", 0.155, -0.048, 0.125, 0.032, 3)
     set wc3mm_tabBtn[3] = wc3mm_MkBtn(wc3mm_panel, "Unit", 0.285, -0.048, 0.125, 0.032, 4)
-    set wc3mm_statBox = wc3mm_MkBox("wc3mmStatBox")
-    set wc3mm_listBox = wc3mm_MkBox("wc3mmListBox")
+    call BlzFrameSetLevel(wc3mm_tabBtn[1], 2)
+    call BlzFrameSetLevel(wc3mm_tabBtn[2], 2)
+    call BlzFrameSetLevel(wc3mm_tabBtn[3], 2)
+    set closeBtn = null
     loop
         exitwhen r > 9
         set y = -0.088 - r * 0.0265
