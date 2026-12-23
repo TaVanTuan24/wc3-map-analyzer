@@ -60,7 +60,9 @@
     constant integer wc3mm_MAX_CUSTOM = 20000
     constant integer wc3mm_BI_BASE = 20000
     constant integer wc3mm_MAX_BUILTIN = 12000
-    constant integer wc3mm_SCAN_BUDGET = 360
+    constant integer wc3mm_SCAN_BUDGET = 72
+    constant real wc3mm_SCAN_PERIOD = 0.02
+    constant real wc3mm_SCAN_DELAY = 3.0
     integer wc3mm_iBN = 0
     integer wc3mm_uBN = 0
     boolean array wc3mm_uHero
@@ -77,11 +79,17 @@
     integer wc3mm_jN = 0
     integer array wc3mm_jKind
     integer array wc3mm_jBase
-    integer array wc3mm_jMode
+    boolean array wc3mm_jFull
+    integer array wc3mm_b36
+    integer array wc3mm_prb
+    boolean array wc3mm_isPrb
+    integer wc3mm_prbN = 0
+    integer wc3mm_scPhase = 0
+    integer wc3mm_scFound = 0
+    integer wc3mm_scLow = 0
+    boolean wc3mm_scStarted = false
     integer wc3mm_scJob = 0
     integer wc3mm_scPos = 0
-    integer wc3mm_scProc = 0
-    integer wc3mm_scTotal = 0
     integer wc3mm_scTick = 0
     boolean wc3mm_scDone = false
     timer wc3mm_scTmr = null

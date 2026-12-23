@@ -309,30 +309,26 @@ function wc3mm_AddU takes integer id, string rc, string name, boolean bi returns
     endif
 endfunction
 
-// Job quet: tien to 2 ky tu (b0,b1); mode 0 = ky tu 3/4 trong 0-9A-Z (1296 ma), mode 1 = ky tu 4 la a-z (936 ma)
-// kind: 0 item, 1 unit, 2 item can xac minh bang CreateItem (tien to khong chuan)
-function wc3mm_AddJob takes integer kind, integer b0, integer b1, integer mode returns nothing
+// Job quet: tien to 2 ky tu (b0,b1); kind 0 item, 1 unit, 2 item can xac minh CreateItem (chi khi co ten)
+// full = true: quet du 1296 ma; false: tham do wc3mm_prbN ma truoc, co doi tuong moi quet du
+function wc3mm_AddJob takes integer kind, integer b0, integer b1, boolean full returns nothing
     set wc3mm_jKind[wc3mm_jN] = kind
     set wc3mm_jBase[wc3mm_jN] = (b0 * 256 + b1) * 65536
-    set wc3mm_jMode[wc3mm_jN] = mode
-    if mode == 0 then
-        set wc3mm_scTotal = wc3mm_scTotal + 1296
-    else
-        set wc3mm_scTotal = wc3mm_scTotal + 936
-    endif
+    set wc3mm_jFull[wc3mm_jN] = full
     set wc3mm_jN = wc3mm_jN + 1
 endfunction
 
-function wc3mm_TryObj takes integer kind, integer raw, boolean bi returns boolean
+// -> 0: khong ton tai; 1: da them; 2: ton tai nhung bo qua (building / khong phai item)
+function wc3mm_TryObj takes integer kind, integer raw, boolean bi returns integer
     local string nm = GetObjectName(raw)
     local item it
     if nm == null or StringLength(nm) == 0 or nm == "Default string" then
-        return false
+        return 0
     endif
     if kind == 2 then
         set it = CreateItem(raw, wc3mm_probeX, wc3mm_probeY)
         if it == null then
-            return false
+            return 2
         endif
         call RemoveItem(it)
         set it = null
@@ -341,9 +337,12 @@ function wc3mm_TryObj takes integer kind, integer raw, boolean bi returns boolea
     if kind == 0 then
         call wc3mm_AddI(raw, wc3mm_Id2S(raw), nm, bi)
     else
+        if IsUnitIdType(raw, UNIT_TYPE_STRUCTURE) then
+            return 2
+        endif
         call wc3mm_AddU(raw, wc3mm_Id2S(raw), nm, bi)
     endif
-    return true
+    return 1
 endfunction
 
 function wc3mm_CatN takes integer mode returns integer
@@ -510,10 +509,10 @@ function wc3mm_ScanLabel takes nothing returns string
     if wc3mm_scDone then
         return "|cff7fd17fĐã quét xong|r"
     endif
-    if wc3mm_scTotal <= 0 then
-        return "|cff999999Đang quét...|r"
+    if not wc3mm_scStarted or wc3mm_blN + wc3mm_jN <= 0 then
+        return "|cff999999Chờ quét...|r"
     endif
-    return "|cff999999Đang quét " + I2S(wc3mm_scProc * 100 / wc3mm_scTotal) + "%|r"
+    return "|cff999999Đang quét " + I2S((wc3mm_blPos + wc3mm_scJob * 200) * 100 / (wc3mm_blN + wc3mm_jN * 200)) + "%|r"
 endfunction
 
 function wc3mm_RenderTitle takes integer pid returns nothing
@@ -752,16 +751,17 @@ function wc3mm_ScanDoneMsg takes nothing returns nothing
     endloop
 endfunction
 
-// Moi tick 0.01s quet wc3mm_SCAN_BUDGET ma: (1) danh sach item/unit goc WC3, (2) cac job tien to
-// quet DU 1296 (hoac 936) ma moi tien to, KHONG dung som.
+// Moi tick (wc3mm_SCAN_PERIOD) chi kiem tra wc3mm_SCAN_BUDGET ma -> <1 ms/khung hinh, khong giat.
+// Pha: 0 tham do | 1 quet du 1296 ma | 2 tham do ky tu 4 chu thuong (xx0a..xx9z) | 3 quet not chu thuong
 function wc3mm_ScanStep takes nothing returns nothing
     local integer budget = wc3mm_SCAN_BUDGET
     local integer j
     local integer pos
-    local integer raw
-    local integer n
     local integer kind
+    local integer r
+    local integer raw
     local boolean hit = false
+    local boolean nextJob
     loop
         exitwhen budget <= 0
         if wc3mm_blPos < wc3mm_blN then
@@ -769,7 +769,7 @@ function wc3mm_ScanStep takes nothing returns nothing
             if wc3mm_blPos < wc3mm_blItemN then
                 set kind = 0
             endif
-            if wc3mm_TryObj(kind, wc3mm_blId[wc3mm_blPos], true) then
+            if wc3mm_TryObj(kind, wc3mm_blId[wc3mm_blPos], true) == 1 then
                 set hit = true
             endif
             set wc3mm_blPos = wc3mm_blPos + 1
@@ -785,37 +785,104 @@ function wc3mm_ScanStep takes nothing returns nothing
                 call wc3mm_ScanDoneMsg()
                 return
             endif
+            set nextJob = false
             set pos = wc3mm_scPos
-            if wc3mm_jMode[j] == 0 then
-                set n = 1296
-                set raw = wc3mm_jBase[j] + wc3mm_B36Byte(pos / 36) * 256 + wc3mm_B36Byte(pos - (pos / 36) * 36)
+            set raw = -1
+            if wc3mm_scPhase == 0 then
+                if wc3mm_jFull[j] then
+                    set wc3mm_scPhase = 1
+                    set wc3mm_scPos = 0
+                    set wc3mm_scFound = 0
+                elseif pos >= wc3mm_prbN then
+                    if wc3mm_scFound > 0 then
+                        set wc3mm_scPhase = 1
+                        set wc3mm_scPos = 0
+                    else
+                        set nextJob = true
+                    endif
+                else
+                    set r = wc3mm_prb[pos]
+                    set raw = wc3mm_jBase[j] + wc3mm_b36[r / 36] * 256 + wc3mm_b36[r - (r / 36) * 36]
+                endif
+            elseif wc3mm_scPhase == 1 then
+                if pos >= 1296 then
+                    if wc3mm_scFound > 0 then
+                        set wc3mm_scPhase = 2
+                        set wc3mm_scPos = 0
+                        set wc3mm_scLow = 0
+                    else
+                        set nextJob = true
+                    endif
+                elseif wc3mm_jFull[j] or not wc3mm_isPrb[pos] then
+                    set raw = wc3mm_jBase[j] + wc3mm_b36[pos / 36] * 256 + wc3mm_b36[pos - (pos / 36) * 36]
+                else
+                    set wc3mm_scPos = pos + 1
+                endif
+            elseif wc3mm_scPhase == 2 then
+                if pos >= 260 then
+                    if wc3mm_scLow > 0 then
+                        set wc3mm_scPhase = 3
+                    else
+                        set nextJob = true
+                    endif
+                else
+                    set raw = wc3mm_jBase[j] + wc3mm_b36[pos / 26] * 256 + 97 + pos - (pos / 26) * 26
+                endif
             else
-                set n = 936
-                set raw = wc3mm_jBase[j] + wc3mm_B36Byte(pos / 26) * 256 + 97 + pos - (pos / 26) * 26
+                if pos >= 936 then
+                    set nextJob = true
+                else
+                    set raw = wc3mm_jBase[j] + wc3mm_b36[pos / 26] * 256 + 97 + pos - (pos / 26) * 26
+                endif
             endif
-            if wc3mm_TryObj(wc3mm_jKind[j], raw, false) then
-                set hit = true
-            endif
-            set wc3mm_scPos = pos + 1
-            if wc3mm_scPos >= n then
+            if nextJob then
                 set wc3mm_scJob = j + 1
                 set wc3mm_scPos = 0
+                set wc3mm_scPhase = 0
+                set wc3mm_scFound = 0
+                set wc3mm_scLow = 0
+            elseif raw >= 0 then
+                set r = wc3mm_TryObj(wc3mm_jKind[j], raw, false)
+                if r > 0 then
+                    if wc3mm_scPhase >= 2 then
+                        set wc3mm_scLow = wc3mm_scLow + 1
+                    else
+                        set wc3mm_scFound = wc3mm_scFound + 1
+                    endif
+                    if r == 1 then
+                        set hit = true
+                    endif
+                endif
+                set wc3mm_scPos = wc3mm_scPos + 1
             endif
         endif
-        set wc3mm_scProc = wc3mm_scProc + 1
         set budget = budget - 1
     endloop
     if hit then
         set wc3mm_fKey = "#"
     endif
     set wc3mm_scTick = wc3mm_scTick + 1
-    if wc3mm_scTick - (wc3mm_scTick / 20) * 20 == 0 then
+    if wc3mm_scTick - (wc3mm_scTick / 25) * 25 == 0 then
         call wc3mm_ScanRefresh()
     endif
 endfunction
 
+function wc3mm_StartScan takes nothing returns nothing
+    if wc3mm_scStarted or wc3mm_scDone then
+        return
+    endif
+    set wc3mm_scStarted = true
+    set wc3mm_scTmr = CreateTimer()
+    call TimerStart(wc3mm_scTmr, wc3mm_SCAN_PERIOD, true, function wc3mm_ScanStep)
+endfunction
+
+function wc3mm_ScanDelayed takes nothing returns nothing
+    call DestroyTimer(GetExpiredTimer())
+    call wc3mm_StartScan()
+endfunction
+
 // <<WC3MM_GENERATED_BEGIN>>
-// Danh sach rawcode item (282) + unit (842) goc WC3 - quet truoc tien, hien sau muc custom
+// Rawcode goc WC3: 282 item + 695 unit (da bo building) - quet truoc, hien sau muc custom
 function wc3mm_BL0 takes nothing returns nothing
     set wc3mm_blId[0] = 'TALT'
     set wc3mm_blId[1] = 'TWN1'
@@ -1192,949 +1259,873 @@ function wc3mm_BL1 takes nothing returns nothing
     set wc3mm_blId[369] = 'Uvar'
     set wc3mm_blId[370] = 'Uvng'
     set wc3mm_blId[371] = 'Uwar'
-    set wc3mm_blId[372] = 'eaoe'
-    set wc3mm_blId[373] = 'eaom'
-    set wc3mm_blId[374] = 'eaow'
-    set wc3mm_blId[375] = 'earc'
-    set wc3mm_blId[376] = 'eate'
-    set wc3mm_blId[377] = 'ebal'
-    set wc3mm_blId[378] = 'ebsh'
-    set wc3mm_blId[379] = 'echm'
-    set wc3mm_blId[380] = 'edcm'
-    set wc3mm_blId[381] = 'eden'
-    set wc3mm_blId[382] = 'edes'
-    set wc3mm_blId[383] = 'edob'
-    set wc3mm_blId[384] = 'edoc'
-    set wc3mm_blId[385] = 'edos'
-    set wc3mm_blId[386] = 'edot'
-    set wc3mm_blId[387] = 'edry'
-    set wc3mm_blId[388] = 'edtm'
-    set wc3mm_blId[389] = 'efdr'
-    set wc3mm_blId[390] = 'efon'
-    set wc3mm_blId[391] = 'egol'
-    set wc3mm_blId[392] = 'ehip'
-    set wc3mm_blId[393] = 'ehpr'
-    set wc3mm_blId[394] = 'eilw'
-    set wc3mm_blId[395] = 'emow'
-    set wc3mm_blId[396] = 'emtg'
-    set wc3mm_blId[397] = 'enec'
-    set wc3mm_blId[398] = 'ensh'
-    set wc3mm_blId[399] = 'esen'
-    set wc3mm_blId[400] = 'eshd'
-    set wc3mm_blId[401] = 'eshy'
-    set wc3mm_blId[402] = 'espv'
-    set wc3mm_blId[403] = 'etoa'
-    set wc3mm_blId[404] = 'etoe'
-    set wc3mm_blId[405] = 'etol'
-    set wc3mm_blId[406] = 'etrp'
-    set wc3mm_blId[407] = 'etrs'
-    set wc3mm_blId[408] = 'even'
-    set wc3mm_blId[409] = 'ewsp'
-    set wc3mm_blId[410] = 'halt'
-    set wc3mm_blId[411] = 'harm'
-    set wc3mm_blId[412] = 'haro'
-    set wc3mm_blId[413] = 'hars'
-    set wc3mm_blId[414] = 'hatw'
-    set wc3mm_blId[415] = 'hbar'
-    set wc3mm_blId[416] = 'hbew'
-    set wc3mm_blId[417] = 'hbla'
-    set wc3mm_blId[418] = 'hbot'
-    set wc3mm_blId[419] = 'hbsh'
-    set wc3mm_blId[420] = 'hcas'
-    set wc3mm_blId[421] = 'hcth'
-    set wc3mm_blId[422] = 'hctw'
-    set wc3mm_blId[423] = 'hdes'
-    set wc3mm_blId[424] = 'hdhw'
-    set wc3mm_blId[425] = 'hfoo'
-    set wc3mm_blId[426] = 'hgra'
-    set wc3mm_blId[427] = 'hgry'
-    set wc3mm_blId[428] = 'hgtw'
-    set wc3mm_blId[429] = 'hgyr'
-    set wc3mm_blId[430] = 'hhdl'
-    set wc3mm_blId[431] = 'hhes'
-    set wc3mm_blId[432] = 'hhou'
-    set wc3mm_blId[433] = 'hkee'
-    set wc3mm_blId[434] = 'hkni'
-    set wc3mm_blId[435] = 'hlum'
-    set wc3mm_blId[436] = 'hmil'
-    set wc3mm_blId[437] = 'hmpr'
-    set wc3mm_blId[438] = 'hmtm'
-    set wc3mm_blId[439] = 'hmtt'
-    set wc3mm_blId[440] = 'hpea'
-    set wc3mm_blId[441] = 'hphx'
-    set wc3mm_blId[442] = 'hprt'
-    set wc3mm_blId[443] = 'hpxe'
-    set wc3mm_blId[444] = 'hrdh'
-    set wc3mm_blId[445] = 'hrif'
-    set wc3mm_blId[446] = 'hrtt'
-    set wc3mm_blId[447] = 'hshy'
-    set wc3mm_blId[448] = 'hsor'
-    set wc3mm_blId[449] = 'hspt'
-    set wc3mm_blId[450] = 'htow'
-    set wc3mm_blId[451] = 'hvlt'
-    set wc3mm_blId[452] = 'hwat'
-    set wc3mm_blId[453] = 'hwt2'
-    set wc3mm_blId[454] = 'hwt3'
-    set wc3mm_blId[455] = 'hwtw'
-    set wc3mm_blId[456] = 'nadk'
-    set wc3mm_blId[457] = 'nadr'
-    set wc3mm_blId[458] = 'nadw'
-    set wc3mm_blId[459] = 'nahy'
-    set wc3mm_blId[460] = 'nalb'
-    set wc3mm_blId[461] = 'nanb'
-    set wc3mm_blId[462] = 'nanc'
-    set wc3mm_blId[463] = 'nane'
-    set wc3mm_blId[464] = 'nanm'
-    set wc3mm_blId[465] = 'nano'
-    set wc3mm_blId[466] = 'nanw'
-    set wc3mm_blId[467] = 'narg'
-    set wc3mm_blId[468] = 'nass'
-    set wc3mm_blId[469] = 'nba2'
-    set wc3mm_blId[470] = 'nbal'
-    set wc3mm_blId[471] = 'nban'
-    set wc3mm_blId[472] = 'nbda'
-    set wc3mm_blId[473] = 'nbdk'
-    set wc3mm_blId[474] = 'nbdm'
-    set wc3mm_blId[475] = 'nbdo'
-    set wc3mm_blId[476] = 'nbdr'
-    set wc3mm_blId[477] = 'nbds'
-    set wc3mm_blId[478] = 'nbdw'
-    set wc3mm_blId[479] = 'nbee'
-    set wc3mm_blId[480] = 'nbel'
-    set wc3mm_blId[481] = 'nbfl'
-    set wc3mm_blId[482] = 'nbld'
-    set wc3mm_blId[483] = 'nbnb'
-    set wc3mm_blId[484] = 'nbot'
-    set wc3mm_blId[485] = 'nbrg'
-    set wc3mm_blId[486] = 'nbse'
-    set wc3mm_blId[487] = 'nbsm'
-    set wc3mm_blId[488] = 'nbsp'
-    set wc3mm_blId[489] = 'nbsw'
-    set wc3mm_blId[490] = 'nbt1'
-    set wc3mm_blId[491] = 'nbt2'
-    set wc3mm_blId[492] = 'nbwd'
-    set wc3mm_blId[493] = 'nbwm'
-    set wc3mm_blId[494] = 'nbzd'
-    set wc3mm_blId[495] = 'nbzk'
-    set wc3mm_blId[496] = 'nbzw'
-    set wc3mm_blId[497] = 'ncap'
-    set wc3mm_blId[498] = 'ncat'
-    set wc3mm_blId[499] = 'ncaw'
-    set wc3mm_blId[500] = 'ncb0'
-    set wc3mm_blId[501] = 'ncb1'
-    set wc3mm_blId[502] = 'ncb2'
-    set wc3mm_blId[503] = 'ncb3'
-    set wc3mm_blId[504] = 'ncb4'
-    set wc3mm_blId[505] = 'ncb5'
-    set wc3mm_blId[506] = 'ncb6'
-    set wc3mm_blId[507] = 'ncb7'
-    set wc3mm_blId[508] = 'ncb8'
-    set wc3mm_blId[509] = 'ncb9'
-    set wc3mm_blId[510] = 'ncba'
-    set wc3mm_blId[511] = 'ncbb'
-    set wc3mm_blId[512] = 'ncbc'
-    set wc3mm_blId[513] = 'ncbd'
-    set wc3mm_blId[514] = 'ncbe'
-    set wc3mm_blId[515] = 'ncbf'
-    set wc3mm_blId[516] = 'ncea'
-    set wc3mm_blId[517] = 'ncen'
-    set wc3mm_blId[518] = 'ncer'
-    set wc3mm_blId[519] = 'ncfs'
-    set wc3mm_blId[520] = 'ncg1'
-    set wc3mm_blId[521] = 'ncg2'
-    set wc3mm_blId[522] = 'ncg3'
-    set wc3mm_blId[523] = 'ncgb'
-    set wc3mm_blId[524] = 'nchg'
-    set wc3mm_blId[525] = 'nchp'
-    set wc3mm_blId[526] = 'nchr'
-    set wc3mm_blId[527] = 'nchw'
-    set wc3mm_blId[528] = 'ncim'
-    set wc3mm_blId[529] = 'nckb'
-    set wc3mm_blId[530] = 'ncks'
-    set wc3mm_blId[531] = 'ncmw'
-    set wc3mm_blId[532] = 'ncnk'
-    set wc3mm_blId[533] = 'ncnt'
-    set wc3mm_blId[534] = 'ncop'
-    set wc3mm_blId[535] = 'ncp2'
-    set wc3mm_blId[536] = 'ncp3'
-    set wc3mm_blId[537] = 'ncpn'
-    set wc3mm_blId[538] = 'ncrb'
-    set wc3mm_blId[539] = 'nct1'
-    set wc3mm_blId[540] = 'nct2'
-    set wc3mm_blId[541] = 'ncta'
-    set wc3mm_blId[542] = 'ncte'
-    set wc3mm_blId[543] = 'nctl'
-    set wc3mm_blId[544] = 'ndch'
-    set wc3mm_blId[545] = 'nder'
-    set wc3mm_blId[546] = 'ndfl'
-    set wc3mm_blId[547] = 'ndgt'
-    set wc3mm_blId[548] = 'ndh0'
-    set wc3mm_blId[549] = 'ndh1'
-    set wc3mm_blId[550] = 'ndh2'
-    set wc3mm_blId[551] = 'ndh3'
-    set wc3mm_blId[552] = 'ndh4'
-    set wc3mm_blId[553] = 'ndke'
-    set wc3mm_blId[554] = 'ndkw'
-    set wc3mm_blId[555] = 'ndmg'
-    set wc3mm_blId[556] = 'ndmu'
-    set wc3mm_blId[557] = 'ndog'
-    set wc3mm_blId[558] = 'ndqn'
-    set wc3mm_blId[559] = 'ndqp'
-    set wc3mm_blId[560] = 'ndqs'
-    set wc3mm_blId[561] = 'ndqt'
-    set wc3mm_blId[562] = 'ndqv'
-    set wc3mm_blId[563] = 'ndr1'
-    set wc3mm_blId[564] = 'ndr2'
-    set wc3mm_blId[565] = 'ndr3'
-    set wc3mm_blId[566] = 'ndrb'
-    set wc3mm_blId[567] = 'ndrd'
-    set wc3mm_blId[568] = 'ndrf'
-    set wc3mm_blId[569] = 'ndrg'
-    set wc3mm_blId[570] = 'ndrh'
-    set wc3mm_blId[571] = 'ndrj'
-    set wc3mm_blId[572] = 'ndrk'
-    set wc3mm_blId[573] = 'ndrl'
-    set wc3mm_blId[574] = 'ndrm'
-    set wc3mm_blId[575] = 'ndrn'
-    set wc3mm_blId[576] = 'ndro'
-    set wc3mm_blId[577] = 'ndrp'
-    set wc3mm_blId[578] = 'ndrr'
-    set wc3mm_blId[579] = 'ndrs'
-    set wc3mm_blId[580] = 'ndrt'
-    set wc3mm_blId[581] = 'ndru'
-    set wc3mm_blId[582] = 'ndrv'
-    set wc3mm_blId[583] = 'ndrw'
-    set wc3mm_blId[584] = 'ndrz'
-    set wc3mm_blId[585] = 'ndsa'
-    set wc3mm_blId[586] = 'ndt1'
-    set wc3mm_blId[587] = 'ndt2'
-    set wc3mm_blId[588] = 'ndtb'
-    set wc3mm_blId[589] = 'ndth'
-    set wc3mm_blId[590] = 'ndtp'
-    set wc3mm_blId[591] = 'ndtr'
-    set wc3mm_blId[592] = 'ndtt'
-    set wc3mm_blId[593] = 'ndtw'
-    set wc3mm_blId[594] = 'ndwm'
-    set wc3mm_blId[595] = 'nech'
-    set wc3mm_blId[596] = 'necr'
-    set wc3mm_blId[597] = 'nef0'
-    set wc3mm_blId[598] = 'nef1'
-    set wc3mm_blId[599] = 'nef2'
+    set wc3mm_blId[372] = 'earc'
+    set wc3mm_blId[373] = 'ebal'
+    set wc3mm_blId[374] = 'ebsh'
+    set wc3mm_blId[375] = 'echm'
+    set wc3mm_blId[376] = 'edcm'
+    set wc3mm_blId[377] = 'eden'
+    set wc3mm_blId[378] = 'edes'
+    set wc3mm_blId[379] = 'edoc'
+    set wc3mm_blId[380] = 'edot'
+    set wc3mm_blId[381] = 'edry'
+    set wc3mm_blId[382] = 'edtm'
+    set wc3mm_blId[383] = 'efdr'
+    set wc3mm_blId[384] = 'efon'
+    set wc3mm_blId[385] = 'ehip'
+    set wc3mm_blId[386] = 'ehpr'
+    set wc3mm_blId[387] = 'eilw'
+    set wc3mm_blId[388] = 'emtg'
+    set wc3mm_blId[389] = 'enec'
+    set wc3mm_blId[390] = 'ensh'
+    set wc3mm_blId[391] = 'esen'
+    set wc3mm_blId[392] = 'eshd'
+    set wc3mm_blId[393] = 'eshy'
+    set wc3mm_blId[394] = 'espv'
+    set wc3mm_blId[395] = 'etrs'
+    set wc3mm_blId[396] = 'even'
+    set wc3mm_blId[397] = 'ewsp'
+    set wc3mm_blId[398] = 'haro'
+    set wc3mm_blId[399] = 'hatw'
+    set wc3mm_blId[400] = 'hbew'
+    set wc3mm_blId[401] = 'hbot'
+    set wc3mm_blId[402] = 'hbsh'
+    set wc3mm_blId[403] = 'hcth'
+    set wc3mm_blId[404] = 'hdes'
+    set wc3mm_blId[405] = 'hdhw'
+    set wc3mm_blId[406] = 'hfoo'
+    set wc3mm_blId[407] = 'hgry'
+    set wc3mm_blId[408] = 'hgyr'
+    set wc3mm_blId[409] = 'hhdl'
+    set wc3mm_blId[410] = 'hhes'
+    set wc3mm_blId[411] = 'hkni'
+    set wc3mm_blId[412] = 'hmil'
+    set wc3mm_blId[413] = 'hmpr'
+    set wc3mm_blId[414] = 'hmtm'
+    set wc3mm_blId[415] = 'hmtt'
+    set wc3mm_blId[416] = 'hpea'
+    set wc3mm_blId[417] = 'hphx'
+    set wc3mm_blId[418] = 'hprt'
+    set wc3mm_blId[419] = 'hpxe'
+    set wc3mm_blId[420] = 'hrdh'
+    set wc3mm_blId[421] = 'hrif'
+    set wc3mm_blId[422] = 'hrtt'
+    set wc3mm_blId[423] = 'hshy'
+    set wc3mm_blId[424] = 'hsor'
+    set wc3mm_blId[425] = 'hspt'
+    set wc3mm_blId[426] = 'hvlt'
+    set wc3mm_blId[427] = 'hwat'
+    set wc3mm_blId[428] = 'hwt2'
+    set wc3mm_blId[429] = 'hwt3'
+    set wc3mm_blId[430] = 'nadk'
+    set wc3mm_blId[431] = 'nadr'
+    set wc3mm_blId[432] = 'nadw'
+    set wc3mm_blId[433] = 'nahy'
+    set wc3mm_blId[434] = 'nalb'
+    set wc3mm_blId[435] = 'nanb'
+    set wc3mm_blId[436] = 'nanc'
+    set wc3mm_blId[437] = 'nane'
+    set wc3mm_blId[438] = 'nanm'
+    set wc3mm_blId[439] = 'nano'
+    set wc3mm_blId[440] = 'nanw'
+    set wc3mm_blId[441] = 'narg'
+    set wc3mm_blId[442] = 'nass'
+    set wc3mm_blId[443] = 'nba2'
+    set wc3mm_blId[444] = 'nbal'
+    set wc3mm_blId[445] = 'nban'
+    set wc3mm_blId[446] = 'nbda'
+    set wc3mm_blId[447] = 'nbdk'
+    set wc3mm_blId[448] = 'nbdm'
+    set wc3mm_blId[449] = 'nbdo'
+    set wc3mm_blId[450] = 'nbdr'
+    set wc3mm_blId[451] = 'nbds'
+    set wc3mm_blId[452] = 'nbdw'
+    set wc3mm_blId[453] = 'nbee'
+    set wc3mm_blId[454] = 'nbel'
+    set wc3mm_blId[455] = 'nbld'
+    set wc3mm_blId[456] = 'nbnb'
+    set wc3mm_blId[457] = 'nbot'
+    set wc3mm_blId[458] = 'nbrg'
+    set wc3mm_blId[459] = 'nbse'
+    set wc3mm_blId[460] = 'nbsp'
+    set wc3mm_blId[461] = 'nbsw'
+    set wc3mm_blId[462] = 'nbt1'
+    set wc3mm_blId[463] = 'nbt2'
+    set wc3mm_blId[464] = 'nbwm'
+    set wc3mm_blId[465] = 'nbzd'
+    set wc3mm_blId[466] = 'nbzk'
+    set wc3mm_blId[467] = 'nbzw'
+    set wc3mm_blId[468] = 'ncat'
+    set wc3mm_blId[469] = 'ncea'
+    set wc3mm_blId[470] = 'ncen'
+    set wc3mm_blId[471] = 'ncer'
+    set wc3mm_blId[472] = 'ncfs'
+    set wc3mm_blId[473] = 'ncg1'
+    set wc3mm_blId[474] = 'ncg2'
+    set wc3mm_blId[475] = 'ncg3'
+    set wc3mm_blId[476] = 'ncgb'
+    set wc3mm_blId[477] = 'nchg'
+    set wc3mm_blId[478] = 'nchp'
+    set wc3mm_blId[479] = 'nchr'
+    set wc3mm_blId[480] = 'nchw'
+    set wc3mm_blId[481] = 'ncim'
+    set wc3mm_blId[482] = 'nckb'
+    set wc3mm_blId[483] = 'ncks'
+    set wc3mm_blId[484] = 'ncnk'
+    set wc3mm_blId[485] = 'ncpn'
+    set wc3mm_blId[486] = 'ncrb'
+    set wc3mm_blId[487] = 'ndch'
+    set wc3mm_blId[488] = 'nder'
+    set wc3mm_blId[489] = 'ndh0'
+    set wc3mm_blId[490] = 'ndh1'
+    set wc3mm_blId[491] = 'ndh2'
+    set wc3mm_blId[492] = 'ndh3'
+    set wc3mm_blId[493] = 'ndh4'
+    set wc3mm_blId[494] = 'ndke'
+    set wc3mm_blId[495] = 'ndkw'
+    set wc3mm_blId[496] = 'ndmu'
+    set wc3mm_blId[497] = 'ndog'
+    set wc3mm_blId[498] = 'ndqn'
+    set wc3mm_blId[499] = 'ndqp'
+    set wc3mm_blId[500] = 'ndqs'
+    set wc3mm_blId[501] = 'ndqt'
+    set wc3mm_blId[502] = 'ndqv'
+    set wc3mm_blId[503] = 'ndr1'
+    set wc3mm_blId[504] = 'ndr2'
+    set wc3mm_blId[505] = 'ndr3'
+    set wc3mm_blId[506] = 'ndrd'
+    set wc3mm_blId[507] = 'ndrf'
+    set wc3mm_blId[508] = 'ndrh'
+    set wc3mm_blId[509] = 'ndrj'
+    set wc3mm_blId[510] = 'ndrl'
+    set wc3mm_blId[511] = 'ndrm'
+    set wc3mm_blId[512] = 'ndrn'
+    set wc3mm_blId[513] = 'ndro'
+    set wc3mm_blId[514] = 'ndrp'
+    set wc3mm_blId[515] = 'ndrs'
+    set wc3mm_blId[516] = 'ndrt'
+    set wc3mm_blId[517] = 'ndrv'
+    set wc3mm_blId[518] = 'ndrw'
+    set wc3mm_blId[519] = 'ndsa'
+    set wc3mm_blId[520] = 'ndt1'
+    set wc3mm_blId[521] = 'ndt2'
+    set wc3mm_blId[522] = 'ndtb'
+    set wc3mm_blId[523] = 'ndth'
+    set wc3mm_blId[524] = 'ndtp'
+    set wc3mm_blId[525] = 'ndtr'
+    set wc3mm_blId[526] = 'ndtt'
+    set wc3mm_blId[527] = 'ndtw'
+    set wc3mm_blId[528] = 'ndwm'
+    set wc3mm_blId[529] = 'nech'
+    set wc3mm_blId[530] = 'necr'
+    set wc3mm_blId[531] = 'negz'
+    set wc3mm_blId[532] = 'nehy'
+    set wc3mm_blId[533] = 'nelb'
+    set wc3mm_blId[534] = 'nele'
+    set wc3mm_blId[535] = 'nemi'
+    set wc3mm_blId[536] = 'nenc'
+    set wc3mm_blId[537] = 'nenf'
+    set wc3mm_blId[538] = 'nenp'
+    set wc3mm_blId[539] = 'nepl'
+    set wc3mm_blId[540] = 'nerd'
+    set wc3mm_blId[541] = 'ners'
+    set wc3mm_blId[542] = 'nerw'
+    set wc3mm_blId[543] = 'net1'
+    set wc3mm_blId[544] = 'net2'
+    set wc3mm_blId[545] = 'nfa1'
+    set wc3mm_blId[546] = 'nfa2'
+    set wc3mm_blId[547] = 'nfac'
+    set wc3mm_blId[548] = 'nfbr'
+    set wc3mm_blId[549] = 'nfel'
+    set wc3mm_blId[550] = 'nfgb'
+    set wc3mm_blId[551] = 'nfgl'
+    set wc3mm_blId[552] = 'nfgo'
+    set wc3mm_blId[553] = 'nfgt'
+    set wc3mm_blId[554] = 'nfgu'
+    set wc3mm_blId[555] = 'nfnp'
+    set wc3mm_blId[556] = 'nfod'
+    set wc3mm_blId[557] = 'nfor'
+    set wc3mm_blId[558] = 'nfot'
+    set wc3mm_blId[559] = 'nfov'
+    set wc3mm_blId[560] = 'nfpc'
+    set wc3mm_blId[561] = 'nfpe'
+    set wc3mm_blId[562] = 'nfpl'
+    set wc3mm_blId[563] = 'nfps'
+    set wc3mm_blId[564] = 'nfpt'
+    set wc3mm_blId[565] = 'nfpu'
+    set wc3mm_blId[566] = 'nfra'
+    set wc3mm_blId[567] = 'nfrb'
+    set wc3mm_blId[568] = 'nfre'
+    set wc3mm_blId[569] = 'nfrg'
+    set wc3mm_blId[570] = 'nfrl'
+    set wc3mm_blId[571] = 'nfro'
+    set wc3mm_blId[572] = 'nfrp'
+    set wc3mm_blId[573] = 'nfrs'
+    set wc3mm_blId[574] = 'nfrt'
+    set wc3mm_blId[575] = 'nfsh'
+    set wc3mm_blId[576] = 'nfsp'
+    set wc3mm_blId[577] = 'nft1'
+    set wc3mm_blId[578] = 'nft2'
+    set wc3mm_blId[579] = 'nftb'
+    set wc3mm_blId[580] = 'nftk'
+    set wc3mm_blId[581] = 'nftr'
+    set wc3mm_blId[582] = 'nftt'
+    set wc3mm_blId[583] = 'nfv0'
+    set wc3mm_blId[584] = 'nfv1'
+    set wc3mm_blId[585] = 'nfv2'
+    set wc3mm_blId[586] = 'nfv3'
+    set wc3mm_blId[587] = 'nfv4'
+    set wc3mm_blId[588] = 'ngbl'
+    set wc3mm_blId[589] = 'ngdk'
+    set wc3mm_blId[590] = 'nggr'
+    set wc3mm_blId[591] = 'ngh1'
+    set wc3mm_blId[592] = 'ngh2'
+    set wc3mm_blId[593] = 'ngir'
+    set wc3mm_blId[594] = 'nglm'
+    set wc3mm_blId[595] = 'ngna'
+    set wc3mm_blId[596] = 'ngnb'
+    set wc3mm_blId[597] = 'ngno'
+    set wc3mm_blId[598] = 'ngns'
+    set wc3mm_blId[599] = 'ngnv'
 endfunction
 
 function wc3mm_BL2 takes nothing returns nothing
-    set wc3mm_blId[600] = 'nef3'
-    set wc3mm_blId[601] = 'nef4'
-    set wc3mm_blId[602] = 'nef5'
-    set wc3mm_blId[603] = 'nef6'
-    set wc3mm_blId[604] = 'nef7'
-    set wc3mm_blId[605] = 'nefm'
-    set wc3mm_blId[606] = 'negf'
-    set wc3mm_blId[607] = 'negm'
-    set wc3mm_blId[608] = 'negt'
-    set wc3mm_blId[609] = 'negz'
-    set wc3mm_blId[610] = 'nehy'
-    set wc3mm_blId[611] = 'nelb'
-    set wc3mm_blId[612] = 'nele'
-    set wc3mm_blId[613] = 'nemi'
-    set wc3mm_blId[614] = 'nenc'
-    set wc3mm_blId[615] = 'nenf'
-    set wc3mm_blId[616] = 'nenp'
-    set wc3mm_blId[617] = 'nepl'
-    set wc3mm_blId[618] = 'nerd'
-    set wc3mm_blId[619] = 'ners'
-    set wc3mm_blId[620] = 'nerw'
-    set wc3mm_blId[621] = 'net1'
-    set wc3mm_blId[622] = 'net2'
-    set wc3mm_blId[623] = 'nfa1'
-    set wc3mm_blId[624] = 'nfa2'
-    set wc3mm_blId[625] = 'nfac'
-    set wc3mm_blId[626] = 'nfbr'
-    set wc3mm_blId[627] = 'nfel'
-    set wc3mm_blId[628] = 'nfgb'
-    set wc3mm_blId[629] = 'nfgl'
-    set wc3mm_blId[630] = 'nfgo'
-    set wc3mm_blId[631] = 'nfgt'
-    set wc3mm_blId[632] = 'nfgu'
-    set wc3mm_blId[633] = 'nfh0'
-    set wc3mm_blId[634] = 'nfh1'
-    set wc3mm_blId[635] = 'nfnp'
-    set wc3mm_blId[636] = 'nfod'
-    set wc3mm_blId[637] = 'nfoh'
-    set wc3mm_blId[638] = 'nfor'
-    set wc3mm_blId[639] = 'nfot'
-    set wc3mm_blId[640] = 'nfov'
-    set wc3mm_blId[641] = 'nfpc'
-    set wc3mm_blId[642] = 'nfpe'
-    set wc3mm_blId[643] = 'nfpl'
-    set wc3mm_blId[644] = 'nfps'
-    set wc3mm_blId[645] = 'nfpt'
-    set wc3mm_blId[646] = 'nfpu'
-    set wc3mm_blId[647] = 'nfr1'
-    set wc3mm_blId[648] = 'nfr2'
-    set wc3mm_blId[649] = 'nfra'
-    set wc3mm_blId[650] = 'nfrb'
-    set wc3mm_blId[651] = 'nfre'
-    set wc3mm_blId[652] = 'nfrg'
-    set wc3mm_blId[653] = 'nfrl'
-    set wc3mm_blId[654] = 'nfrm'
-    set wc3mm_blId[655] = 'nfro'
-    set wc3mm_blId[656] = 'nfrp'
-    set wc3mm_blId[657] = 'nfrs'
-    set wc3mm_blId[658] = 'nfrt'
-    set wc3mm_blId[659] = 'nfsh'
-    set wc3mm_blId[660] = 'nfsp'
-    set wc3mm_blId[661] = 'nft1'
-    set wc3mm_blId[662] = 'nft2'
-    set wc3mm_blId[663] = 'nftb'
-    set wc3mm_blId[664] = 'nftk'
-    set wc3mm_blId[665] = 'nftr'
-    set wc3mm_blId[666] = 'nftt'
-    set wc3mm_blId[667] = 'nfv0'
-    set wc3mm_blId[668] = 'nfv1'
-    set wc3mm_blId[669] = 'nfv2'
-    set wc3mm_blId[670] = 'nfv3'
-    set wc3mm_blId[671] = 'nfv4'
-    set wc3mm_blId[672] = 'ngad'
-    set wc3mm_blId[673] = 'ngbl'
-    set wc3mm_blId[674] = 'ngdk'
-    set wc3mm_blId[675] = 'nggr'
-    set wc3mm_blId[676] = 'ngh1'
-    set wc3mm_blId[677] = 'ngh2'
-    set wc3mm_blId[678] = 'ngir'
-    set wc3mm_blId[679] = 'nglm'
-    set wc3mm_blId[680] = 'ngme'
-    set wc3mm_blId[681] = 'ngna'
-    set wc3mm_blId[682] = 'ngnb'
-    set wc3mm_blId[683] = 'ngnh'
-    set wc3mm_blId[684] = 'ngni'
-    set wc3mm_blId[685] = 'ngno'
-    set wc3mm_blId[686] = 'ngns'
-    set wc3mm_blId[687] = 'ngnv'
-    set wc3mm_blId[688] = 'ngnw'
-    set wc3mm_blId[689] = 'ngob'
-    set wc3mm_blId[690] = 'ngol'
-    set wc3mm_blId[691] = 'ngrd'
-    set wc3mm_blId[692] = 'ngrk'
-    set wc3mm_blId[693] = 'ngrw'
-    set wc3mm_blId[694] = 'ngsp'
-    set wc3mm_blId[695] = 'ngst'
-    set wc3mm_blId[696] = 'ngt2'
-    set wc3mm_blId[697] = 'ngwr'
-    set wc3mm_blId[698] = 'ngz1'
-    set wc3mm_blId[699] = 'ngz2'
-    set wc3mm_blId[700] = 'ngz3'
-    set wc3mm_blId[701] = 'ngz4'
-    set wc3mm_blId[702] = 'ngza'
-    set wc3mm_blId[703] = 'ngzc'
-    set wc3mm_blId[704] = 'ngzd'
-    set wc3mm_blId[705] = 'nhar'
-    set wc3mm_blId[706] = 'nhcn'
-    set wc3mm_blId[707] = 'nhdc'
-    set wc3mm_blId[708] = 'nhea'
-    set wc3mm_blId[709] = 'nheb'
-    set wc3mm_blId[710] = 'nhef'
-    set wc3mm_blId[711] = 'nhem'
-    set wc3mm_blId[712] = 'nhew'
-    set wc3mm_blId[713] = 'nhfp'
-    set wc3mm_blId[714] = 'nhhr'
-    set wc3mm_blId[715] = 'nhmc'
-    set wc3mm_blId[716] = 'nhns'
-    set wc3mm_blId[717] = 'nhrh'
-    set wc3mm_blId[718] = 'nhrq'
-    set wc3mm_blId[719] = 'nhrr'
-    set wc3mm_blId[720] = 'nhrw'
-    set wc3mm_blId[721] = 'nhyc'
-    set wc3mm_blId[722] = 'nhyd'
-    set wc3mm_blId[723] = 'nhyh'
-    set wc3mm_blId[724] = 'nhym'
-    set wc3mm_blId[725] = 'nico'
-    set wc3mm_blId[726] = 'nina'
-    set wc3mm_blId[727] = 'ninc'
-    set wc3mm_blId[728] = 'ninf'
-    set wc3mm_blId[729] = 'ninm'
-    set wc3mm_blId[730] = 'nitb'
-    set wc3mm_blId[731] = 'nith'
-    set wc3mm_blId[732] = 'nitp'
-    set wc3mm_blId[733] = 'nitr'
-    set wc3mm_blId[734] = 'nits'
-    set wc3mm_blId[735] = 'nitt'
-    set wc3mm_blId[736] = 'nitw'
-    set wc3mm_blId[737] = 'njg1'
-    set wc3mm_blId[738] = 'njga'
-    set wc3mm_blId[739] = 'njgb'
-    set wc3mm_blId[740] = 'njks'
-    set wc3mm_blId[741] = 'nkob'
-    set wc3mm_blId[742] = 'nkog'
-    set wc3mm_blId[743] = 'nkol'
-    set wc3mm_blId[744] = 'nkot'
-    set wc3mm_blId[745] = 'nlds'
-    set wc3mm_blId[746] = 'nlkl'
-    set wc3mm_blId[747] = 'nlpd'
-    set wc3mm_blId[748] = 'nlpr'
-    set wc3mm_blId[749] = 'nlps'
-    set wc3mm_blId[750] = 'nlrv'
-    set wc3mm_blId[751] = 'nlsn'
-    set wc3mm_blId[752] = 'nltc'
-    set wc3mm_blId[753] = 'nltl'
-    set wc3mm_blId[754] = 'nlur'
-    set wc3mm_blId[755] = 'nlv1'
-    set wc3mm_blId[756] = 'nlv2'
-    set wc3mm_blId[757] = 'nlv3'
-    set wc3mm_blId[758] = 'nmam'
-    set wc3mm_blId[759] = 'nmbg'
-    set wc3mm_blId[760] = 'nmcf'
-    set wc3mm_blId[761] = 'nmdm'
-    set wc3mm_blId[762] = 'nmdr'
-    set wc3mm_blId[763] = 'nmed'
-    set wc3mm_blId[764] = 'nmer'
-    set wc3mm_blId[765] = 'nmfs'
-    set wc3mm_blId[766] = 'nmg0'
-    set wc3mm_blId[767] = 'nmg1'
-    set wc3mm_blId[768] = 'nmgd'
-    set wc3mm_blId[769] = 'nmgr'
-    set wc3mm_blId[770] = 'nmgv'
-    set wc3mm_blId[771] = 'nmgw'
-    set wc3mm_blId[772] = 'nmh0'
-    set wc3mm_blId[773] = 'nmh1'
-    set wc3mm_blId[774] = 'nmit'
-    set wc3mm_blId[775] = 'nmmu'
-    set wc3mm_blId[776] = 'nmoo'
-    set wc3mm_blId[777] = 'nmpe'
-    set wc3mm_blId[778] = 'nmpg'
-    set wc3mm_blId[779] = 'nmr0'
-    set wc3mm_blId[780] = 'nmr2'
-    set wc3mm_blId[781] = 'nmr3'
-    set wc3mm_blId[782] = 'nmr4'
-    set wc3mm_blId[783] = 'nmr5'
-    set wc3mm_blId[784] = 'nmr6'
-    set wc3mm_blId[785] = 'nmr7'
-    set wc3mm_blId[786] = 'nmr8'
-    set wc3mm_blId[787] = 'nmr9'
-    set wc3mm_blId[788] = 'nmra'
-    set wc3mm_blId[789] = 'nmrb'
-    set wc3mm_blId[790] = 'nmrc'
-    set wc3mm_blId[791] = 'nmrd'
-    set wc3mm_blId[792] = 'nmre'
-    set wc3mm_blId[793] = 'nmrf'
-    set wc3mm_blId[794] = 'nmrk'
-    set wc3mm_blId[795] = 'nmrl'
-    set wc3mm_blId[796] = 'nmrm'
-    set wc3mm_blId[797] = 'nmrr'
-    set wc3mm_blId[798] = 'nmrv'
-    set wc3mm_blId[799] = 'nmsc'
-    set wc3mm_blId[800] = 'nmsh'
-    set wc3mm_blId[801] = 'nmsn'
-    set wc3mm_blId[802] = 'nmtw'
-    set wc3mm_blId[803] = 'nmyr'
-    set wc3mm_blId[804] = 'nmys'
-    set wc3mm_blId[805] = 'nnad'
-    set wc3mm_blId[806] = 'nndk'
-    set wc3mm_blId[807] = 'nndr'
-    set wc3mm_blId[808] = 'nnfm'
-    set wc3mm_blId[809] = 'nnht'
-    set wc3mm_blId[810] = 'nnmg'
-    set wc3mm_blId[811] = 'nnom'
-    set wc3mm_blId[812] = 'nnrg'
-    set wc3mm_blId[813] = 'nnrs'
-    set wc3mm_blId[814] = 'nnsa'
-    set wc3mm_blId[815] = 'nnsg'
-    set wc3mm_blId[816] = 'nnsu'
-    set wc3mm_blId[817] = 'nnsw'
-    set wc3mm_blId[818] = 'nntg'
-    set wc3mm_blId[819] = 'nntt'
-    set wc3mm_blId[820] = 'nnwa'
-    set wc3mm_blId[821] = 'nnwl'
-    set wc3mm_blId[822] = 'nnwq'
-    set wc3mm_blId[823] = 'nnwr'
-    set wc3mm_blId[824] = 'nnws'
-    set wc3mm_blId[825] = 'nnzg'
-    set wc3mm_blId[826] = 'nobs'
-    set wc3mm_blId[827] = 'noga'
-    set wc3mm_blId[828] = 'nogl'
-    set wc3mm_blId[829] = 'nogm'
-    set wc3mm_blId[830] = 'nogn'
-    set wc3mm_blId[831] = 'nogo'
-    set wc3mm_blId[832] = 'nogr'
-    set wc3mm_blId[833] = 'nomg'
-    set wc3mm_blId[834] = 'now2'
-    set wc3mm_blId[835] = 'now3'
-    set wc3mm_blId[836] = 'nowb'
-    set wc3mm_blId[837] = 'nowe'
-    set wc3mm_blId[838] = 'nowk'
-    set wc3mm_blId[839] = 'nowl'
-    set wc3mm_blId[840] = 'npfl'
-    set wc3mm_blId[841] = 'npfm'
-    set wc3mm_blId[842] = 'npgf'
-    set wc3mm_blId[843] = 'npgr'
-    set wc3mm_blId[844] = 'npig'
-    set wc3mm_blId[845] = 'nplb'
-    set wc3mm_blId[846] = 'nplg'
-    set wc3mm_blId[847] = 'npn1'
-    set wc3mm_blId[848] = 'npn2'
-    set wc3mm_blId[849] = 'npn3'
-    set wc3mm_blId[850] = 'npn4'
-    set wc3mm_blId[851] = 'npn5'
-    set wc3mm_blId[852] = 'npn6'
-    set wc3mm_blId[853] = 'npng'
-    set wc3mm_blId[854] = 'npnw'
-    set wc3mm_blId[855] = 'nqb1'
-    set wc3mm_blId[856] = 'nqb2'
-    set wc3mm_blId[857] = 'nqb3'
-    set wc3mm_blId[858] = 'nqb4'
-    set wc3mm_blId[859] = 'nqbh'
-    set wc3mm_blId[860] = 'nrac'
-    set wc3mm_blId[861] = 'nrat'
-    set wc3mm_blId[862] = 'nrdk'
-    set wc3mm_blId[863] = 'nrdr'
-    set wc3mm_blId[864] = 'nrel'
-    set wc3mm_blId[865] = 'nrog'
-    set wc3mm_blId[866] = 'nrvd'
-    set wc3mm_blId[867] = 'nrvf'
-    set wc3mm_blId[868] = 'nrvi'
-    set wc3mm_blId[869] = 'nrvl'
-    set wc3mm_blId[870] = 'nrvs'
-    set wc3mm_blId[871] = 'nrwm'
-    set wc3mm_blId[872] = 'nrzb'
-    set wc3mm_blId[873] = 'nrzg'
-    set wc3mm_blId[874] = 'nrzm'
-    set wc3mm_blId[875] = 'nrzs'
-    set wc3mm_blId[876] = 'nrzt'
-    set wc3mm_blId[877] = 'nsat'
-    set wc3mm_blId[878] = 'nsbm'
-    set wc3mm_blId[879] = 'nsbs'
-    set wc3mm_blId[880] = 'nsc2'
-    set wc3mm_blId[881] = 'nsc3'
-    set wc3mm_blId[882] = 'nsca'
-    set wc3mm_blId[883] = 'nscb'
-    set wc3mm_blId[884] = 'nsce'
-    set wc3mm_blId[885] = 'nsea'
-    set wc3mm_blId[886] = 'nsel'
-    set wc3mm_blId[887] = 'nser'
-    set wc3mm_blId[888] = 'nsgb'
-    set wc3mm_blId[889] = 'nsgg'
-    set wc3mm_blId[890] = 'nsgh'
-    set wc3mm_blId[891] = 'nsgn'
-    set wc3mm_blId[892] = 'nsgt'
-    set wc3mm_blId[893] = 'nsha'
-    set wc3mm_blId[894] = 'nshe'
-    set wc3mm_blId[895] = 'nshf'
-    set wc3mm_blId[896] = 'nshp'
-    set wc3mm_blId[897] = 'nshr'
-    set wc3mm_blId[898] = 'nshw'
-    set wc3mm_blId[899] = 'nska'
+    set wc3mm_blId[600] = 'ngnw'
+    set wc3mm_blId[601] = 'ngrd'
+    set wc3mm_blId[602] = 'ngrk'
+    set wc3mm_blId[603] = 'ngrw'
+    set wc3mm_blId[604] = 'ngsp'
+    set wc3mm_blId[605] = 'ngst'
+    set wc3mm_blId[606] = 'ngz1'
+    set wc3mm_blId[607] = 'ngz2'
+    set wc3mm_blId[608] = 'ngz3'
+    set wc3mm_blId[609] = 'ngz4'
+    set wc3mm_blId[610] = 'ngza'
+    set wc3mm_blId[611] = 'ngzc'
+    set wc3mm_blId[612] = 'ngzd'
+    set wc3mm_blId[613] = 'nhar'
+    set wc3mm_blId[614] = 'nhdc'
+    set wc3mm_blId[615] = 'nhea'
+    set wc3mm_blId[616] = 'nhef'
+    set wc3mm_blId[617] = 'nhem'
+    set wc3mm_blId[618] = 'nhew'
+    set wc3mm_blId[619] = 'nhfp'
+    set wc3mm_blId[620] = 'nhhr'
+    set wc3mm_blId[621] = 'nhmc'
+    set wc3mm_blId[622] = 'nhrh'
+    set wc3mm_blId[623] = 'nhrq'
+    set wc3mm_blId[624] = 'nhrr'
+    set wc3mm_blId[625] = 'nhrw'
+    set wc3mm_blId[626] = 'nhyc'
+    set wc3mm_blId[627] = 'nhyd'
+    set wc3mm_blId[628] = 'nhyh'
+    set wc3mm_blId[629] = 'nhym'
+    set wc3mm_blId[630] = 'nico'
+    set wc3mm_blId[631] = 'nina'
+    set wc3mm_blId[632] = 'ninc'
+    set wc3mm_blId[633] = 'ninf'
+    set wc3mm_blId[634] = 'ninm'
+    set wc3mm_blId[635] = 'nitb'
+    set wc3mm_blId[636] = 'nith'
+    set wc3mm_blId[637] = 'nitp'
+    set wc3mm_blId[638] = 'nitr'
+    set wc3mm_blId[639] = 'nits'
+    set wc3mm_blId[640] = 'nitt'
+    set wc3mm_blId[641] = 'nitw'
+    set wc3mm_blId[642] = 'njg1'
+    set wc3mm_blId[643] = 'njga'
+    set wc3mm_blId[644] = 'njgb'
+    set wc3mm_blId[645] = 'njks'
+    set wc3mm_blId[646] = 'nkob'
+    set wc3mm_blId[647] = 'nkog'
+    set wc3mm_blId[648] = 'nkol'
+    set wc3mm_blId[649] = 'nkot'
+    set wc3mm_blId[650] = 'nlds'
+    set wc3mm_blId[651] = 'nlkl'
+    set wc3mm_blId[652] = 'nlpd'
+    set wc3mm_blId[653] = 'nlpr'
+    set wc3mm_blId[654] = 'nlps'
+    set wc3mm_blId[655] = 'nlrv'
+    set wc3mm_blId[656] = 'nlsn'
+    set wc3mm_blId[657] = 'nltc'
+    set wc3mm_blId[658] = 'nltl'
+    set wc3mm_blId[659] = 'nlur'
+    set wc3mm_blId[660] = 'nlv1'
+    set wc3mm_blId[661] = 'nlv2'
+    set wc3mm_blId[662] = 'nlv3'
+    set wc3mm_blId[663] = 'nmam'
+    set wc3mm_blId[664] = 'nmbg'
+    set wc3mm_blId[665] = 'nmcf'
+    set wc3mm_blId[666] = 'nmdm'
+    set wc3mm_blId[667] = 'nmdr'
+    set wc3mm_blId[668] = 'nmed'
+    set wc3mm_blId[669] = 'nmfs'
+    set wc3mm_blId[670] = 'nmg0'
+    set wc3mm_blId[671] = 'nmg1'
+    set wc3mm_blId[672] = 'nmgd'
+    set wc3mm_blId[673] = 'nmgr'
+    set wc3mm_blId[674] = 'nmgw'
+    set wc3mm_blId[675] = 'nmit'
+    set wc3mm_blId[676] = 'nmmu'
+    set wc3mm_blId[677] = 'nmpe'
+    set wc3mm_blId[678] = 'nmpg'
+    set wc3mm_blId[679] = 'nmrc'
+    set wc3mm_blId[680] = 'nmrd'
+    set wc3mm_blId[681] = 'nmre'
+    set wc3mm_blId[682] = 'nmrf'
+    set wc3mm_blId[683] = 'nmrk'
+    set wc3mm_blId[684] = 'nmrl'
+    set wc3mm_blId[685] = 'nmrm'
+    set wc3mm_blId[686] = 'nmrr'
+    set wc3mm_blId[687] = 'nmrv'
+    set wc3mm_blId[688] = 'nmsc'
+    set wc3mm_blId[689] = 'nmsh'
+    set wc3mm_blId[690] = 'nmsn'
+    set wc3mm_blId[691] = 'nmtw'
+    set wc3mm_blId[692] = 'nmyr'
+    set wc3mm_blId[693] = 'nmys'
+    set wc3mm_blId[694] = 'nnad'
+    set wc3mm_blId[695] = 'nndk'
+    set wc3mm_blId[696] = 'nndr'
+    set wc3mm_blId[697] = 'nnfm'
+    set wc3mm_blId[698] = 'nnht'
+    set wc3mm_blId[699] = 'nnmg'
+    set wc3mm_blId[700] = 'nnom'
+    set wc3mm_blId[701] = 'nnrg'
+    set wc3mm_blId[702] = 'nnrs'
+    set wc3mm_blId[703] = 'nnsa'
+    set wc3mm_blId[704] = 'nnsg'
+    set wc3mm_blId[705] = 'nnsu'
+    set wc3mm_blId[706] = 'nnsw'
+    set wc3mm_blId[707] = 'nntg'
+    set wc3mm_blId[708] = 'nntt'
+    set wc3mm_blId[709] = 'nnwa'
+    set wc3mm_blId[710] = 'nnwl'
+    set wc3mm_blId[711] = 'nnwq'
+    set wc3mm_blId[712] = 'nnwr'
+    set wc3mm_blId[713] = 'nnws'
+    set wc3mm_blId[714] = 'nobs'
+    set wc3mm_blId[715] = 'noga'
+    set wc3mm_blId[716] = 'nogl'
+    set wc3mm_blId[717] = 'nogm'
+    set wc3mm_blId[718] = 'nogn'
+    set wc3mm_blId[719] = 'nogo'
+    set wc3mm_blId[720] = 'nogr'
+    set wc3mm_blId[721] = 'nomg'
+    set wc3mm_blId[722] = 'now2'
+    set wc3mm_blId[723] = 'now3'
+    set wc3mm_blId[724] = 'nowb'
+    set wc3mm_blId[725] = 'nowe'
+    set wc3mm_blId[726] = 'nowk'
+    set wc3mm_blId[727] = 'nowl'
+    set wc3mm_blId[728] = 'npfl'
+    set wc3mm_blId[729] = 'npfm'
+    set wc3mm_blId[730] = 'npgr'
+    set wc3mm_blId[731] = 'npig'
+    set wc3mm_blId[732] = 'nplb'
+    set wc3mm_blId[733] = 'nplg'
+    set wc3mm_blId[734] = 'npn1'
+    set wc3mm_blId[735] = 'npn2'
+    set wc3mm_blId[736] = 'npn3'
+    set wc3mm_blId[737] = 'npn4'
+    set wc3mm_blId[738] = 'npn5'
+    set wc3mm_blId[739] = 'npn6'
+    set wc3mm_blId[740] = 'npng'
+    set wc3mm_blId[741] = 'npnw'
+    set wc3mm_blId[742] = 'nqb1'
+    set wc3mm_blId[743] = 'nqb2'
+    set wc3mm_blId[744] = 'nqb3'
+    set wc3mm_blId[745] = 'nqb4'
+    set wc3mm_blId[746] = 'nqbh'
+    set wc3mm_blId[747] = 'nrac'
+    set wc3mm_blId[748] = 'nrat'
+    set wc3mm_blId[749] = 'nrdk'
+    set wc3mm_blId[750] = 'nrdr'
+    set wc3mm_blId[751] = 'nrel'
+    set wc3mm_blId[752] = 'nrog'
+    set wc3mm_blId[753] = 'nrvd'
+    set wc3mm_blId[754] = 'nrvf'
+    set wc3mm_blId[755] = 'nrvi'
+    set wc3mm_blId[756] = 'nrvl'
+    set wc3mm_blId[757] = 'nrvs'
+    set wc3mm_blId[758] = 'nrwm'
+    set wc3mm_blId[759] = 'nrzb'
+    set wc3mm_blId[760] = 'nrzg'
+    set wc3mm_blId[761] = 'nrzm'
+    set wc3mm_blId[762] = 'nrzs'
+    set wc3mm_blId[763] = 'nrzt'
+    set wc3mm_blId[764] = 'nsat'
+    set wc3mm_blId[765] = 'nsbm'
+    set wc3mm_blId[766] = 'nsbs'
+    set wc3mm_blId[767] = 'nsc2'
+    set wc3mm_blId[768] = 'nsc3'
+    set wc3mm_blId[769] = 'nsca'
+    set wc3mm_blId[770] = 'nscb'
+    set wc3mm_blId[771] = 'nsce'
+    set wc3mm_blId[772] = 'nsea'
+    set wc3mm_blId[773] = 'nsel'
+    set wc3mm_blId[774] = 'nser'
+    set wc3mm_blId[775] = 'nsgb'
+    set wc3mm_blId[776] = 'nsgg'
+    set wc3mm_blId[777] = 'nsgh'
+    set wc3mm_blId[778] = 'nsgn'
+    set wc3mm_blId[779] = 'nsgt'
+    set wc3mm_blId[780] = 'nsha'
+    set wc3mm_blId[781] = 'nshe'
+    set wc3mm_blId[782] = 'nshf'
+    set wc3mm_blId[783] = 'nshp'
+    set wc3mm_blId[784] = 'nshw'
+    set wc3mm_blId[785] = 'nska'
+    set wc3mm_blId[786] = 'nske'
+    set wc3mm_blId[787] = 'nskf'
+    set wc3mm_blId[788] = 'nskg'
+    set wc3mm_blId[789] = 'nskk'
+    set wc3mm_blId[790] = 'nskm'
+    set wc3mm_blId[791] = 'nsko'
+    set wc3mm_blId[792] = 'nslf'
+    set wc3mm_blId[793] = 'nslh'
+    set wc3mm_blId[794] = 'nsll'
+    set wc3mm_blId[795] = 'nslm'
+    set wc3mm_blId[796] = 'nsln'
+    set wc3mm_blId[797] = 'nslr'
+    set wc3mm_blId[798] = 'nslv'
+    set wc3mm_blId[799] = 'nsno'
+    set wc3mm_blId[800] = 'nsnp'
+    set wc3mm_blId[801] = 'nsns'
+    set wc3mm_blId[802] = 'nsoc'
+    set wc3mm_blId[803] = 'nsog'
+    set wc3mm_blId[804] = 'nspb'
+    set wc3mm_blId[805] = 'nspc'
+    set wc3mm_blId[806] = 'nspd'
+    set wc3mm_blId[807] = 'nspg'
+    set wc3mm_blId[808] = 'nspp'
+    set wc3mm_blId[809] = 'nspr'
+    set wc3mm_blId[810] = 'nsqa'
+    set wc3mm_blId[811] = 'nsqe'
+    set wc3mm_blId[812] = 'nsqo'
+    set wc3mm_blId[813] = 'nsqt'
+    set wc3mm_blId[814] = 'nsra'
+    set wc3mm_blId[815] = 'nsrh'
+    set wc3mm_blId[816] = 'nsrn'
+    set wc3mm_blId[817] = 'nsrv'
+    set wc3mm_blId[818] = 'nsrw'
+    set wc3mm_blId[819] = 'nssn'
+    set wc3mm_blId[820] = 'nssp'
+    set wc3mm_blId[821] = 'nsth'
+    set wc3mm_blId[822] = 'nstl'
+    set wc3mm_blId[823] = 'nsts'
+    set wc3mm_blId[824] = 'nstw'
+    set wc3mm_blId[825] = 'nsty'
+    set wc3mm_blId[826] = 'nsw1'
+    set wc3mm_blId[827] = 'nsw2'
+    set wc3mm_blId[828] = 'nsw3'
+    set wc3mm_blId[829] = 'ntav'
+    set wc3mm_blId[830] = 'nthl'
+    set wc3mm_blId[831] = 'nthr'
+    set wc3mm_blId[832] = 'ntka'
+    set wc3mm_blId[833] = 'ntkc'
+    set wc3mm_blId[834] = 'ntkf'
+    set wc3mm_blId[835] = 'ntkh'
+    set wc3mm_blId[836] = 'ntks'
+    set wc3mm_blId[837] = 'ntkt'
+    set wc3mm_blId[838] = 'ntkw'
+    set wc3mm_blId[839] = 'ntor'
+    set wc3mm_blId[840] = 'ntrd'
+    set wc3mm_blId[841] = 'ntrg'
+    set wc3mm_blId[842] = 'ntrh'
+    set wc3mm_blId[843] = 'ntrs'
+    set wc3mm_blId[844] = 'ntrt'
+    set wc3mm_blId[845] = 'ntrv'
+    set wc3mm_blId[846] = 'ntt1'
+    set wc3mm_blId[847] = 'ntws'
+    set wc3mm_blId[848] = 'ntx2'
+    set wc3mm_blId[849] = 'nubk'
+    set wc3mm_blId[850] = 'nubr'
+    set wc3mm_blId[851] = 'nubw'
+    set wc3mm_blId[852] = 'nvde'
+    set wc3mm_blId[853] = 'nvdg'
+    set wc3mm_blId[854] = 'nvdl'
+    set wc3mm_blId[855] = 'nvdw'
+    set wc3mm_blId[856] = 'nvil'
+    set wc3mm_blId[857] = 'nvk2'
+    set wc3mm_blId[858] = 'nvl2'
+    set wc3mm_blId[859] = 'nvlk'
+    set wc3mm_blId[860] = 'nvlw'
+    set wc3mm_blId[861] = 'nvr0'
+    set wc3mm_blId[862] = 'nvr1'
+    set wc3mm_blId[863] = 'nvr2'
+    set wc3mm_blId[864] = 'nvul'
+    set wc3mm_blId[865] = 'nw2w'
+    set wc3mm_blId[866] = 'nwad'
+    set wc3mm_blId[867] = 'nwat'
+    set wc3mm_blId[868] = 'nwe1'
+    set wc3mm_blId[869] = 'nwe2'
+    set wc3mm_blId[870] = 'nwe3'
+    set wc3mm_blId[871] = 'nwen'
+    set wc3mm_blId[872] = 'nwgs'
+    set wc3mm_blId[873] = 'nwiz'
+    set wc3mm_blId[874] = 'nwld'
+    set wc3mm_blId[875] = 'nwlg'
+    set wc3mm_blId[876] = 'nwlt'
+    set wc3mm_blId[877] = 'nwna'
+    set wc3mm_blId[878] = 'nwnr'
+    set wc3mm_blId[879] = 'nwns'
+    set wc3mm_blId[880] = 'nwrg'
+    set wc3mm_blId[881] = 'nws1'
+    set wc3mm_blId[882] = 'nws2'
+    set wc3mm_blId[883] = 'nwwd'
+    set wc3mm_blId[884] = 'nwwf'
+    set wc3mm_blId[885] = 'nwwg'
+    set wc3mm_blId[886] = 'nwzd'
+    set wc3mm_blId[887] = 'nwzg'
+    set wc3mm_blId[888] = 'nwzr'
+    set wc3mm_blId[889] = 'nzep'
+    set wc3mm_blId[890] = 'nzin'
+    set wc3mm_blId[891] = 'nzlc'
+    set wc3mm_blId[892] = 'nzom'
+    set wc3mm_blId[893] = 'oang'
+    set wc3mm_blId[894] = 'obot'
+    set wc3mm_blId[895] = 'ocat'
+    set wc3mm_blId[896] = 'odes'
+    set wc3mm_blId[897] = 'odkt'
+    set wc3mm_blId[898] = 'odoc'
+    set wc3mm_blId[899] = 'oeye'
 endfunction
 
 function wc3mm_BL3 takes nothing returns nothing
-    set wc3mm_blId[900] = 'nske'
-    set wc3mm_blId[901] = 'nskf'
-    set wc3mm_blId[902] = 'nskg'
-    set wc3mm_blId[903] = 'nskk'
-    set wc3mm_blId[904] = 'nskm'
-    set wc3mm_blId[905] = 'nsko'
-    set wc3mm_blId[906] = 'nslf'
-    set wc3mm_blId[907] = 'nslh'
-    set wc3mm_blId[908] = 'nsll'
-    set wc3mm_blId[909] = 'nslm'
-    set wc3mm_blId[910] = 'nsln'
-    set wc3mm_blId[911] = 'nslr'
-    set wc3mm_blId[912] = 'nslv'
-    set wc3mm_blId[913] = 'nsno'
-    set wc3mm_blId[914] = 'nsnp'
-    set wc3mm_blId[915] = 'nsns'
-    set wc3mm_blId[916] = 'nsoc'
-    set wc3mm_blId[917] = 'nsog'
-    set wc3mm_blId[918] = 'nspb'
-    set wc3mm_blId[919] = 'nspc'
-    set wc3mm_blId[920] = 'nspd'
-    set wc3mm_blId[921] = 'nspg'
-    set wc3mm_blId[922] = 'nspp'
-    set wc3mm_blId[923] = 'nspr'
-    set wc3mm_blId[924] = 'nsqa'
-    set wc3mm_blId[925] = 'nsqe'
-    set wc3mm_blId[926] = 'nsqo'
-    set wc3mm_blId[927] = 'nsqt'
-    set wc3mm_blId[928] = 'nsra'
-    set wc3mm_blId[929] = 'nsrh'
-    set wc3mm_blId[930] = 'nsrn'
-    set wc3mm_blId[931] = 'nsrv'
-    set wc3mm_blId[932] = 'nsrw'
-    set wc3mm_blId[933] = 'nssn'
-    set wc3mm_blId[934] = 'nssp'
-    set wc3mm_blId[935] = 'nsth'
-    set wc3mm_blId[936] = 'nstl'
-    set wc3mm_blId[937] = 'nsts'
-    set wc3mm_blId[938] = 'nstw'
-    set wc3mm_blId[939] = 'nsty'
-    set wc3mm_blId[940] = 'nsw1'
-    set wc3mm_blId[941] = 'nsw2'
-    set wc3mm_blId[942] = 'nsw3'
-    set wc3mm_blId[943] = 'ntav'
-    set wc3mm_blId[944] = 'nten'
-    set wc3mm_blId[945] = 'nth0'
-    set wc3mm_blId[946] = 'nth1'
-    set wc3mm_blId[947] = 'nthl'
-    set wc3mm_blId[948] = 'nthr'
-    set wc3mm_blId[949] = 'ntka'
-    set wc3mm_blId[950] = 'ntkc'
-    set wc3mm_blId[951] = 'ntkf'
-    set wc3mm_blId[952] = 'ntkh'
-    set wc3mm_blId[953] = 'ntks'
-    set wc3mm_blId[954] = 'ntkt'
-    set wc3mm_blId[955] = 'ntkw'
-    set wc3mm_blId[956] = 'ntn2'
-    set wc3mm_blId[957] = 'ntnt'
-    set wc3mm_blId[958] = 'ntor'
-    set wc3mm_blId[959] = 'ntrd'
-    set wc3mm_blId[960] = 'ntrg'
-    set wc3mm_blId[961] = 'ntrh'
-    set wc3mm_blId[962] = 'ntrs'
-    set wc3mm_blId[963] = 'ntrt'
-    set wc3mm_blId[964] = 'ntrv'
-    set wc3mm_blId[965] = 'ntt1'
-    set wc3mm_blId[966] = 'ntt2'
-    set wc3mm_blId[967] = 'ntws'
-    set wc3mm_blId[968] = 'ntx2'
-    set wc3mm_blId[969] = 'nubk'
-    set wc3mm_blId[970] = 'nubr'
-    set wc3mm_blId[971] = 'nubw'
-    set wc3mm_blId[972] = 'nvde'
-    set wc3mm_blId[973] = 'nvdg'
-    set wc3mm_blId[974] = 'nvdl'
-    set wc3mm_blId[975] = 'nvdw'
-    set wc3mm_blId[976] = 'nvil'
-    set wc3mm_blId[977] = 'nvk2'
-    set wc3mm_blId[978] = 'nvl2'
-    set wc3mm_blId[979] = 'nvlk'
-    set wc3mm_blId[980] = 'nvlw'
-    set wc3mm_blId[981] = 'nvr0'
-    set wc3mm_blId[982] = 'nvr1'
-    set wc3mm_blId[983] = 'nvr2'
-    set wc3mm_blId[984] = 'nvul'
-    set wc3mm_blId[985] = 'nw2w'
-    set wc3mm_blId[986] = 'nwad'
-    set wc3mm_blId[987] = 'nwat'
-    set wc3mm_blId[988] = 'nwc1'
-    set wc3mm_blId[989] = 'nwc2'
-    set wc3mm_blId[990] = 'nwe1'
-    set wc3mm_blId[991] = 'nwe2'
-    set wc3mm_blId[992] = 'nwe3'
-    set wc3mm_blId[993] = 'nwen'
-    set wc3mm_blId[994] = 'nwgs'
-    set wc3mm_blId[995] = 'nwgt'
-    set wc3mm_blId[996] = 'nwiz'
-    set wc3mm_blId[997] = 'nwld'
-    set wc3mm_blId[998] = 'nwlg'
-    set wc3mm_blId[999] = 'nwlt'
-    set wc3mm_blId[1000] = 'nwna'
-    set wc3mm_blId[1001] = 'nwnr'
-    set wc3mm_blId[1002] = 'nwns'
-    set wc3mm_blId[1003] = 'nwrg'
-    set wc3mm_blId[1004] = 'nws1'
-    set wc3mm_blId[1005] = 'nws2'
-    set wc3mm_blId[1006] = 'nwwd'
-    set wc3mm_blId[1007] = 'nwwf'
-    set wc3mm_blId[1008] = 'nwwg'
-    set wc3mm_blId[1009] = 'nwzd'
-    set wc3mm_blId[1010] = 'nwzg'
-    set wc3mm_blId[1011] = 'nwzr'
-    set wc3mm_blId[1012] = 'nzep'
-    set wc3mm_blId[1013] = 'nzin'
-    set wc3mm_blId[1014] = 'nzlc'
-    set wc3mm_blId[1015] = 'nzom'
-    set wc3mm_blId[1016] = 'oalt'
-    set wc3mm_blId[1017] = 'oang'
-    set wc3mm_blId[1018] = 'obar'
-    set wc3mm_blId[1019] = 'obea'
-    set wc3mm_blId[1020] = 'obot'
-    set wc3mm_blId[1021] = 'ocat'
-    set wc3mm_blId[1022] = 'ocbw'
-    set wc3mm_blId[1023] = 'odes'
-    set wc3mm_blId[1024] = 'odkt'
-    set wc3mm_blId[1025] = 'odoc'
-    set wc3mm_blId[1026] = 'oeye'
-    set wc3mm_blId[1027] = 'ofor'
-    set wc3mm_blId[1028] = 'ofrt'
-    set wc3mm_blId[1029] = 'ogre'
-    set wc3mm_blId[1030] = 'ogrk'
-    set wc3mm_blId[1031] = 'ogru'
-    set wc3mm_blId[1032] = 'ohun'
-    set wc3mm_blId[1033] = 'ohwd'
-    set wc3mm_blId[1034] = 'ojgn'
-    set wc3mm_blId[1035] = 'okod'
-    set wc3mm_blId[1036] = 'omtg'
-    set wc3mm_blId[1037] = 'onzg'
-    set wc3mm_blId[1038] = 'oosc'
-    set wc3mm_blId[1039] = 'opeo'
-    set wc3mm_blId[1040] = 'orai'
-    set wc3mm_blId[1041] = 'orbr'
-    set wc3mm_blId[1042] = 'oshm'
-    set wc3mm_blId[1043] = 'oshy'
-    set wc3mm_blId[1044] = 'osld'
-    set wc3mm_blId[1045] = 'osp1'
-    set wc3mm_blId[1046] = 'osp2'
-    set wc3mm_blId[1047] = 'osp3'
-    set wc3mm_blId[1048] = 'osp4'
-    set wc3mm_blId[1049] = 'ospm'
-    set wc3mm_blId[1050] = 'ospw'
-    set wc3mm_blId[1051] = 'ostr'
-    set wc3mm_blId[1052] = 'osw1'
-    set wc3mm_blId[1053] = 'osw2'
-    set wc3mm_blId[1054] = 'osw3'
-    set wc3mm_blId[1055] = 'oswy'
-    set wc3mm_blId[1056] = 'otau'
-    set wc3mm_blId[1057] = 'otbk'
-    set wc3mm_blId[1058] = 'otbr'
-    set wc3mm_blId[1059] = 'otot'
-    set wc3mm_blId[1060] = 'otrb'
-    set wc3mm_blId[1061] = 'otto'
-    set wc3mm_blId[1062] = 'ovlj'
-    set wc3mm_blId[1063] = 'ovln'
-    set wc3mm_blId[1064] = 'owar'
-    set wc3mm_blId[1065] = 'ownr'
-    set wc3mm_blId[1066] = 'owtw'
-    set wc3mm_blId[1067] = 'owyv'
-    set wc3mm_blId[1068] = 'uabc'
-    set wc3mm_blId[1069] = 'uabo'
-    set wc3mm_blId[1070] = 'uaco'
-    set wc3mm_blId[1071] = 'uaod'
-    set wc3mm_blId[1072] = 'uarb'
-    set wc3mm_blId[1073] = 'uban'
-    set wc3mm_blId[1074] = 'ubdd'
-    set wc3mm_blId[1075] = 'ubdr'
-    set wc3mm_blId[1076] = 'ubon'
-    set wc3mm_blId[1077] = 'ubot'
-    set wc3mm_blId[1078] = 'ubsp'
-    set wc3mm_blId[1079] = 'ucrm'
-    set wc3mm_blId[1080] = 'ucry'
-    set wc3mm_blId[1081] = 'ucs1'
-    set wc3mm_blId[1082] = 'ucs2'
-    set wc3mm_blId[1083] = 'ucs3'
-    set wc3mm_blId[1084] = 'ucsB'
-    set wc3mm_blId[1085] = 'ucsC'
-    set wc3mm_blId[1086] = 'udes'
-    set wc3mm_blId[1087] = 'ufro'
-    set wc3mm_blId[1088] = 'ugar'
-    set wc3mm_blId[1089] = 'ugho'
-    set wc3mm_blId[1090] = 'ugol'
-    set wc3mm_blId[1091] = 'ugrm'
-    set wc3mm_blId[1092] = 'ugrv'
-    set wc3mm_blId[1093] = 'uktg'
-    set wc3mm_blId[1094] = 'uktn'
-    set wc3mm_blId[1095] = 'uloc'
-    set wc3mm_blId[1096] = 'umtw'
-    set wc3mm_blId[1097] = 'unec'
-    set wc3mm_blId[1098] = 'unp1'
-    set wc3mm_blId[1099] = 'unp2'
-    set wc3mm_blId[1100] = 'unpl'
-    set wc3mm_blId[1101] = 'uobs'
-    set wc3mm_blId[1102] = 'uplg'
-    set wc3mm_blId[1103] = 'usap'
-    set wc3mm_blId[1104] = 'usep'
-    set wc3mm_blId[1105] = 'ushd'
-    set wc3mm_blId[1106] = 'ushp'
-    set wc3mm_blId[1107] = 'uske'
-    set wc3mm_blId[1108] = 'uskm'
-    set wc3mm_blId[1109] = 'uslh'
-    set wc3mm_blId[1110] = 'uswb'
-    set wc3mm_blId[1111] = 'utod'
-    set wc3mm_blId[1112] = 'utom'
-    set wc3mm_blId[1113] = 'uubs'
-    set wc3mm_blId[1114] = 'uzg1'
-    set wc3mm_blId[1115] = 'uzg2'
-    set wc3mm_blId[1116] = 'uzig'
-    set wc3mm_blId[1117] = 'zcso'
-    set wc3mm_blId[1118] = 'zhyd'
-    set wc3mm_blId[1119] = 'zjug'
-    set wc3mm_blId[1120] = 'zmar'
-    set wc3mm_blId[1121] = 'zshv'
-    set wc3mm_blId[1122] = 'zsmc'
-    set wc3mm_blId[1123] = 'zzrg'
+    set wc3mm_blId[900] = 'ogrk'
+    set wc3mm_blId[901] = 'ogru'
+    set wc3mm_blId[902] = 'ohun'
+    set wc3mm_blId[903] = 'ohwd'
+    set wc3mm_blId[904] = 'ojgn'
+    set wc3mm_blId[905] = 'okod'
+    set wc3mm_blId[906] = 'omtg'
+    set wc3mm_blId[907] = 'onzg'
+    set wc3mm_blId[908] = 'oosc'
+    set wc3mm_blId[909] = 'opeo'
+    set wc3mm_blId[910] = 'orai'
+    set wc3mm_blId[911] = 'orbr'
+    set wc3mm_blId[912] = 'oshm'
+    set wc3mm_blId[913] = 'oshy'
+    set wc3mm_blId[914] = 'osld'
+    set wc3mm_blId[915] = 'osp1'
+    set wc3mm_blId[916] = 'osp2'
+    set wc3mm_blId[917] = 'osp3'
+    set wc3mm_blId[918] = 'osp4'
+    set wc3mm_blId[919] = 'ospm'
+    set wc3mm_blId[920] = 'ospw'
+    set wc3mm_blId[921] = 'osw1'
+    set wc3mm_blId[922] = 'osw2'
+    set wc3mm_blId[923] = 'osw3'
+    set wc3mm_blId[924] = 'oswy'
+    set wc3mm_blId[925] = 'otau'
+    set wc3mm_blId[926] = 'otbk'
+    set wc3mm_blId[927] = 'otbr'
+    set wc3mm_blId[928] = 'otot'
+    set wc3mm_blId[929] = 'ovlj'
+    set wc3mm_blId[930] = 'ovln'
+    set wc3mm_blId[931] = 'owar'
+    set wc3mm_blId[932] = 'ownr'
+    set wc3mm_blId[933] = 'owyv'
+    set wc3mm_blId[934] = 'uabc'
+    set wc3mm_blId[935] = 'uabo'
+    set wc3mm_blId[936] = 'uaco'
+    set wc3mm_blId[937] = 'uarb'
+    set wc3mm_blId[938] = 'uban'
+    set wc3mm_blId[939] = 'ubdd'
+    set wc3mm_blId[940] = 'ubdr'
+    set wc3mm_blId[941] = 'ubot'
+    set wc3mm_blId[942] = 'ubsp'
+    set wc3mm_blId[943] = 'ucrm'
+    set wc3mm_blId[944] = 'ucry'
+    set wc3mm_blId[945] = 'ucs1'
+    set wc3mm_blId[946] = 'ucs2'
+    set wc3mm_blId[947] = 'ucs3'
+    set wc3mm_blId[948] = 'ucsB'
+    set wc3mm_blId[949] = 'ucsC'
+    set wc3mm_blId[950] = 'udes'
+    set wc3mm_blId[951] = 'ufro'
+    set wc3mm_blId[952] = 'ugar'
+    set wc3mm_blId[953] = 'ugho'
+    set wc3mm_blId[954] = 'ugrm'
+    set wc3mm_blId[955] = 'uktg'
+    set wc3mm_blId[956] = 'uktn'
+    set wc3mm_blId[957] = 'uloc'
+    set wc3mm_blId[958] = 'umtw'
+    set wc3mm_blId[959] = 'unec'
+    set wc3mm_blId[960] = 'uobs'
+    set wc3mm_blId[961] = 'uplg'
+    set wc3mm_blId[962] = 'ushd'
+    set wc3mm_blId[963] = 'ushp'
+    set wc3mm_blId[964] = 'uske'
+    set wc3mm_blId[965] = 'uskm'
+    set wc3mm_blId[966] = 'uswb'
+    set wc3mm_blId[967] = 'utom'
+    set wc3mm_blId[968] = 'uubs'
+    set wc3mm_blId[969] = 'uzg2'
+    set wc3mm_blId[970] = 'zcso'
+    set wc3mm_blId[971] = 'zhyd'
+    set wc3mm_blId[972] = 'zjug'
+    set wc3mm_blId[973] = 'zmar'
+    set wc3mm_blId[974] = 'zshv'
+    set wc3mm_blId[975] = 'zsmc'
+    set wc3mm_blId[976] = 'zzrg'
 endfunction
 
 function wc3mm_InitCatalog takes nothing returns nothing
+    local integer i = 0
     call wc3mm_BL0()
     call wc3mm_BL1()
     call wc3mm_BL2()
     call wc3mm_BL3()
     set wc3mm_blItemN = 282
-    set wc3mm_blN = 1124
-    set wc3mm_scTotal = wc3mm_blN
-    call wc3mm_AddJob(0, 73, 48, 0)  // I0
-    call wc3mm_AddJob(0, 73, 49, 0)  // I1
-    call wc3mm_AddJob(0, 73, 50, 0)  // I2
-    call wc3mm_AddJob(0, 73, 51, 0)  // I3
-    call wc3mm_AddJob(0, 105, 48, 0)  // i0
-    call wc3mm_AddJob(1, 72, 48, 0)  // H0
-    call wc3mm_AddJob(1, 104, 48, 0)  // h0
-    call wc3mm_AddJob(1, 104, 49, 0)  // h1
-    call wc3mm_AddJob(1, 78, 48, 0)  // N0
-    call wc3mm_AddJob(1, 110, 48, 0)  // n0
-    call wc3mm_AddJob(1, 110, 49, 0)  // n1
-    call wc3mm_AddJob(1, 69, 48, 0)  // E0
-    call wc3mm_AddJob(1, 101, 48, 0)  // e0
-    call wc3mm_AddJob(1, 79, 48, 0)  // O0
-    call wc3mm_AddJob(1, 111, 48, 0)  // o0
-    call wc3mm_AddJob(1, 85, 48, 0)  // U0
-    call wc3mm_AddJob(1, 117, 48, 0)  // u0
-    call wc3mm_AddJob(0, 73, 52, 0)  // I4
-    call wc3mm_AddJob(0, 73, 53, 0)  // I5
-    call wc3mm_AddJob(0, 73, 54, 0)  // I6
-    call wc3mm_AddJob(0, 73, 55, 0)  // I7
-    call wc3mm_AddJob(0, 73, 56, 0)  // I8
-    call wc3mm_AddJob(0, 73, 57, 0)  // I9
-    call wc3mm_AddJob(0, 73, 65, 0)  // IA
-    call wc3mm_AddJob(0, 73, 66, 0)  // IB
-    call wc3mm_AddJob(0, 73, 67, 0)  // IC
-    call wc3mm_AddJob(0, 73, 68, 0)  // ID
-    call wc3mm_AddJob(0, 73, 69, 0)  // IE
-    call wc3mm_AddJob(0, 73, 70, 0)  // IF
-    call wc3mm_AddJob(0, 73, 71, 0)  // IG
-    call wc3mm_AddJob(0, 73, 72, 0)  // IH
-    call wc3mm_AddJob(0, 73, 73, 0)  // II
-    call wc3mm_AddJob(0, 73, 74, 0)  // IJ
-    call wc3mm_AddJob(0, 73, 75, 0)  // IK
-    call wc3mm_AddJob(0, 73, 76, 0)  // IL
-    call wc3mm_AddJob(0, 73, 77, 0)  // IM
-    call wc3mm_AddJob(0, 73, 78, 0)  // IN
-    call wc3mm_AddJob(0, 73, 79, 0)  // IO
-    call wc3mm_AddJob(0, 73, 80, 0)  // IP
-    call wc3mm_AddJob(0, 73, 81, 0)  // IQ
-    call wc3mm_AddJob(0, 73, 82, 0)  // IR
-    call wc3mm_AddJob(0, 73, 83, 0)  // IS
-    call wc3mm_AddJob(0, 73, 84, 0)  // IT
-    call wc3mm_AddJob(0, 73, 85, 0)  // IU
-    call wc3mm_AddJob(0, 73, 86, 0)  // IV
-    call wc3mm_AddJob(0, 73, 87, 0)  // IW
-    call wc3mm_AddJob(0, 73, 88, 0)  // IX
-    call wc3mm_AddJob(0, 73, 89, 0)  // IY
-    call wc3mm_AddJob(0, 73, 90, 0)  // IZ
-    call wc3mm_AddJob(0, 105, 49, 0)  // i1
-    call wc3mm_AddJob(0, 105, 50, 0)  // i2
-    call wc3mm_AddJob(0, 105, 51, 0)  // i3
-    call wc3mm_AddJob(0, 105, 52, 0)  // i4
-    call wc3mm_AddJob(0, 105, 53, 0)  // i5
-    call wc3mm_AddJob(0, 105, 54, 0)  // i6
-    call wc3mm_AddJob(0, 105, 55, 0)  // i7
-    call wc3mm_AddJob(0, 105, 56, 0)  // i8
-    call wc3mm_AddJob(0, 105, 57, 0)  // i9
-    call wc3mm_AddJob(2, 71, 48, 0)  // G0
-    call wc3mm_AddJob(2, 71, 69, 0)  // GE
-    call wc3mm_AddJob(2, 71, 81, 0)  // GQ
-    call wc3mm_AddJob(2, 71, 82, 0)  // GR
-    call wc3mm_AddJob(2, 71, 87, 0)  // GW
-    call wc3mm_AddJob(1, 72, 49, 0)  // H1
-    call wc3mm_AddJob(1, 72, 50, 0)  // H2
-    call wc3mm_AddJob(1, 72, 51, 0)  // H3
-    call wc3mm_AddJob(1, 72, 52, 0)  // H4
-    call wc3mm_AddJob(1, 72, 53, 0)  // H5
-    call wc3mm_AddJob(1, 72, 54, 0)  // H6
-    call wc3mm_AddJob(1, 72, 55, 0)  // H7
-    call wc3mm_AddJob(1, 72, 56, 0)  // H8
-    call wc3mm_AddJob(1, 72, 57, 0)  // H9
-    call wc3mm_AddJob(1, 104, 50, 0)  // h2
-    call wc3mm_AddJob(1, 104, 51, 0)  // h3
-    call wc3mm_AddJob(1, 104, 52, 0)  // h4
-    call wc3mm_AddJob(1, 104, 53, 0)  // h5
-    call wc3mm_AddJob(1, 104, 54, 0)  // h6
-    call wc3mm_AddJob(1, 104, 55, 0)  // h7
-    call wc3mm_AddJob(1, 104, 56, 0)  // h8
-    call wc3mm_AddJob(1, 104, 57, 0)  // h9
-    call wc3mm_AddJob(1, 78, 49, 0)  // N1
-    call wc3mm_AddJob(1, 78, 50, 0)  // N2
-    call wc3mm_AddJob(1, 78, 51, 0)  // N3
-    call wc3mm_AddJob(1, 78, 52, 0)  // N4
-    call wc3mm_AddJob(1, 78, 53, 0)  // N5
-    call wc3mm_AddJob(1, 78, 54, 0)  // N6
-    call wc3mm_AddJob(1, 78, 55, 0)  // N7
-    call wc3mm_AddJob(1, 78, 56, 0)  // N8
-    call wc3mm_AddJob(1, 78, 57, 0)  // N9
-    call wc3mm_AddJob(1, 110, 50, 0)  // n2
-    call wc3mm_AddJob(1, 110, 51, 0)  // n3
-    call wc3mm_AddJob(1, 110, 52, 0)  // n4
-    call wc3mm_AddJob(1, 110, 53, 0)  // n5
-    call wc3mm_AddJob(1, 110, 54, 0)  // n6
-    call wc3mm_AddJob(1, 110, 55, 0)  // n7
-    call wc3mm_AddJob(1, 110, 56, 0)  // n8
-    call wc3mm_AddJob(1, 110, 57, 0)  // n9
-    call wc3mm_AddJob(1, 69, 49, 0)  // E1
-    call wc3mm_AddJob(1, 69, 50, 0)  // E2
-    call wc3mm_AddJob(1, 69, 51, 0)  // E3
-    call wc3mm_AddJob(1, 69, 52, 0)  // E4
-    call wc3mm_AddJob(1, 69, 53, 0)  // E5
-    call wc3mm_AddJob(1, 69, 54, 0)  // E6
-    call wc3mm_AddJob(1, 69, 55, 0)  // E7
-    call wc3mm_AddJob(1, 69, 56, 0)  // E8
-    call wc3mm_AddJob(1, 69, 57, 0)  // E9
-    call wc3mm_AddJob(1, 101, 49, 0)  // e1
-    call wc3mm_AddJob(1, 101, 50, 0)  // e2
-    call wc3mm_AddJob(1, 101, 51, 0)  // e3
-    call wc3mm_AddJob(1, 101, 52, 0)  // e4
-    call wc3mm_AddJob(1, 101, 53, 0)  // e5
-    call wc3mm_AddJob(1, 101, 54, 0)  // e6
-    call wc3mm_AddJob(1, 101, 55, 0)  // e7
-    call wc3mm_AddJob(1, 101, 56, 0)  // e8
-    call wc3mm_AddJob(1, 101, 57, 0)  // e9
-    call wc3mm_AddJob(1, 79, 49, 0)  // O1
-    call wc3mm_AddJob(1, 79, 50, 0)  // O2
-    call wc3mm_AddJob(1, 79, 51, 0)  // O3
-    call wc3mm_AddJob(1, 79, 52, 0)  // O4
-    call wc3mm_AddJob(1, 79, 53, 0)  // O5
-    call wc3mm_AddJob(1, 79, 54, 0)  // O6
-    call wc3mm_AddJob(1, 79, 55, 0)  // O7
-    call wc3mm_AddJob(1, 79, 56, 0)  // O8
-    call wc3mm_AddJob(1, 79, 57, 0)  // O9
-    call wc3mm_AddJob(1, 111, 49, 0)  // o1
-    call wc3mm_AddJob(1, 111, 50, 0)  // o2
-    call wc3mm_AddJob(1, 111, 51, 0)  // o3
-    call wc3mm_AddJob(1, 111, 52, 0)  // o4
-    call wc3mm_AddJob(1, 111, 53, 0)  // o5
-    call wc3mm_AddJob(1, 111, 54, 0)  // o6
-    call wc3mm_AddJob(1, 111, 55, 0)  // o7
-    call wc3mm_AddJob(1, 111, 56, 0)  // o8
-    call wc3mm_AddJob(1, 111, 57, 0)  // o9
-    call wc3mm_AddJob(1, 85, 49, 0)  // U1
-    call wc3mm_AddJob(1, 85, 50, 0)  // U2
-    call wc3mm_AddJob(1, 85, 51, 0)  // U3
-    call wc3mm_AddJob(1, 85, 52, 0)  // U4
-    call wc3mm_AddJob(1, 85, 53, 0)  // U5
-    call wc3mm_AddJob(1, 85, 54, 0)  // U6
-    call wc3mm_AddJob(1, 85, 55, 0)  // U7
-    call wc3mm_AddJob(1, 85, 56, 0)  // U8
-    call wc3mm_AddJob(1, 85, 57, 0)  // U9
-    call wc3mm_AddJob(1, 117, 49, 0)  // u1
-    call wc3mm_AddJob(1, 117, 50, 0)  // u2
-    call wc3mm_AddJob(1, 117, 51, 0)  // u3
-    call wc3mm_AddJob(1, 117, 52, 0)  // u4
-    call wc3mm_AddJob(1, 117, 53, 0)  // u5
-    call wc3mm_AddJob(1, 117, 54, 0)  // u6
-    call wc3mm_AddJob(1, 117, 55, 0)  // u7
-    call wc3mm_AddJob(1, 117, 56, 0)  // u8
-    call wc3mm_AddJob(1, 117, 57, 0)  // u9
-    call wc3mm_AddJob(0, 73, 48, 1)  // I0 +a-z
-    call wc3mm_AddJob(0, 73, 49, 1)  // I1 +a-z
-    call wc3mm_AddJob(0, 73, 50, 1)  // I2 +a-z
-    call wc3mm_AddJob(0, 73, 51, 1)  // I3 +a-z
-    call wc3mm_AddJob(0, 105, 48, 1)  // i0 +a-z
-    call wc3mm_AddJob(1, 72, 48, 1)  // H0 +a-z
-    call wc3mm_AddJob(1, 104, 48, 1)  // h0 +a-z
-    call wc3mm_AddJob(1, 104, 49, 1)  // h1 +a-z
-    call wc3mm_AddJob(1, 78, 48, 1)  // N0 +a-z
-    call wc3mm_AddJob(1, 110, 48, 1)  // n0 +a-z
-    call wc3mm_AddJob(1, 110, 49, 1)  // n1 +a-z
-    call wc3mm_AddJob(1, 69, 48, 1)  // E0 +a-z
-    call wc3mm_AddJob(1, 101, 48, 1)  // e0 +a-z
-    call wc3mm_AddJob(1, 79, 48, 1)  // O0 +a-z
-    call wc3mm_AddJob(1, 111, 48, 1)  // o0 +a-z
-    call wc3mm_AddJob(1, 85, 48, 1)  // U0 +a-z
-    call wc3mm_AddJob(1, 117, 48, 1)  // u0 +a-z
+    set wc3mm_blN = 977
+    loop
+        exitwhen i >= 36
+        if i < 10 then
+            set wc3mm_b36[i] = 48 + i
+        else
+            set wc3mm_b36[i] = 55 + i
+        endif
+        set i = i + 1
+    endloop
+    set wc3mm_prb[0] = 0
+    set wc3mm_isPrb[0] = true
+    set wc3mm_prb[1] = 1
+    set wc3mm_isPrb[1] = true
+    set wc3mm_prb[2] = 2
+    set wc3mm_isPrb[2] = true
+    set wc3mm_prb[3] = 3
+    set wc3mm_isPrb[3] = true
+    set wc3mm_prb[4] = 4
+    set wc3mm_isPrb[4] = true
+    set wc3mm_prb[5] = 5
+    set wc3mm_isPrb[5] = true
+    set wc3mm_prb[6] = 6
+    set wc3mm_isPrb[6] = true
+    set wc3mm_prb[7] = 7
+    set wc3mm_isPrb[7] = true
+    set wc3mm_prb[8] = 8
+    set wc3mm_isPrb[8] = true
+    set wc3mm_prb[9] = 9
+    set wc3mm_isPrb[9] = true
+    set wc3mm_prb[10] = 10
+    set wc3mm_isPrb[10] = true
+    set wc3mm_prb[11] = 11
+    set wc3mm_isPrb[11] = true
+    set wc3mm_prb[12] = 12
+    set wc3mm_isPrb[12] = true
+    set wc3mm_prb[13] = 13
+    set wc3mm_isPrb[13] = true
+    set wc3mm_prb[14] = 14
+    set wc3mm_isPrb[14] = true
+    set wc3mm_prb[15] = 15
+    set wc3mm_isPrb[15] = true
+    set wc3mm_prb[16] = 16
+    set wc3mm_isPrb[16] = true
+    set wc3mm_prb[17] = 17
+    set wc3mm_isPrb[17] = true
+    set wc3mm_prb[18] = 18
+    set wc3mm_isPrb[18] = true
+    set wc3mm_prb[19] = 19
+    set wc3mm_isPrb[19] = true
+    set wc3mm_prb[20] = 20
+    set wc3mm_isPrb[20] = true
+    set wc3mm_prb[21] = 21
+    set wc3mm_isPrb[21] = true
+    set wc3mm_prb[22] = 22
+    set wc3mm_isPrb[22] = true
+    set wc3mm_prb[23] = 23
+    set wc3mm_isPrb[23] = true
+    set wc3mm_prb[24] = 24
+    set wc3mm_isPrb[24] = true
+    set wc3mm_prb[25] = 25
+    set wc3mm_isPrb[25] = true
+    set wc3mm_prb[26] = 26
+    set wc3mm_isPrb[26] = true
+    set wc3mm_prb[27] = 27
+    set wc3mm_isPrb[27] = true
+    set wc3mm_prb[28] = 28
+    set wc3mm_isPrb[28] = true
+    set wc3mm_prb[29] = 29
+    set wc3mm_isPrb[29] = true
+    set wc3mm_prb[30] = 30
+    set wc3mm_isPrb[30] = true
+    set wc3mm_prb[31] = 31
+    set wc3mm_isPrb[31] = true
+    set wc3mm_prb[32] = 32
+    set wc3mm_isPrb[32] = true
+    set wc3mm_prb[33] = 33
+    set wc3mm_isPrb[33] = true
+    set wc3mm_prb[34] = 34
+    set wc3mm_isPrb[34] = true
+    set wc3mm_prb[35] = 35
+    set wc3mm_isPrb[35] = true
+    set wc3mm_prb[36] = 36
+    set wc3mm_isPrb[36] = true
+    set wc3mm_prb[37] = 360
+    set wc3mm_isPrb[360] = true
+    set wc3mm_prb[38] = 370
+    set wc3mm_isPrb[370] = true
+    set wc3mm_prbN = 39
+    call wc3mm_AddJob(0, 73, 48, true)  // I0
+    call wc3mm_AddJob(0, 73, 49, true)  // I1
+    call wc3mm_AddJob(0, 73, 50, true)  // I2
+    call wc3mm_AddJob(0, 105, 48, true)  // i0
+    call wc3mm_AddJob(1, 72, 48, true)  // H0
+    call wc3mm_AddJob(1, 104, 48, true)  // h0
+    call wc3mm_AddJob(1, 104, 49, true)  // h1
+    call wc3mm_AddJob(1, 78, 48, true)  // N0
+    call wc3mm_AddJob(1, 110, 48, true)  // n0
+    call wc3mm_AddJob(1, 110, 49, true)  // n1
+    call wc3mm_AddJob(1, 69, 48, true)  // E0
+    call wc3mm_AddJob(1, 101, 48, true)  // e0
+    call wc3mm_AddJob(1, 79, 48, true)  // O0
+    call wc3mm_AddJob(1, 111, 48, true)  // o0
+    call wc3mm_AddJob(1, 85, 48, true)  // U0
+    call wc3mm_AddJob(1, 117, 48, true)  // u0
+    call wc3mm_AddJob(2, 71, 48, true)  // G0
+    call wc3mm_AddJob(2, 71, 69, true)  // GE
+    call wc3mm_AddJob(2, 71, 81, true)  // GQ
+    call wc3mm_AddJob(2, 71, 82, true)  // GR
+    call wc3mm_AddJob(2, 71, 87, true)  // GW
+    call wc3mm_AddJob(0, 73, 51, false)  // I3
+    call wc3mm_AddJob(0, 73, 52, false)  // I4
+    call wc3mm_AddJob(0, 73, 53, false)  // I5
+    call wc3mm_AddJob(0, 73, 54, false)  // I6
+    call wc3mm_AddJob(0, 73, 55, false)  // I7
+    call wc3mm_AddJob(0, 73, 56, false)  // I8
+    call wc3mm_AddJob(0, 73, 57, false)  // I9
+    call wc3mm_AddJob(0, 73, 65, false)  // IA
+    call wc3mm_AddJob(0, 73, 66, false)  // IB
+    call wc3mm_AddJob(0, 73, 67, false)  // IC
+    call wc3mm_AddJob(0, 73, 68, false)  // ID
+    call wc3mm_AddJob(0, 73, 69, false)  // IE
+    call wc3mm_AddJob(0, 73, 70, false)  // IF
+    call wc3mm_AddJob(0, 73, 71, false)  // IG
+    call wc3mm_AddJob(0, 73, 72, false)  // IH
+    call wc3mm_AddJob(0, 73, 73, false)  // II
+    call wc3mm_AddJob(0, 73, 74, false)  // IJ
+    call wc3mm_AddJob(0, 73, 75, false)  // IK
+    call wc3mm_AddJob(0, 73, 76, false)  // IL
+    call wc3mm_AddJob(0, 73, 77, false)  // IM
+    call wc3mm_AddJob(0, 73, 78, false)  // IN
+    call wc3mm_AddJob(0, 73, 79, false)  // IO
+    call wc3mm_AddJob(0, 73, 80, false)  // IP
+    call wc3mm_AddJob(0, 73, 81, false)  // IQ
+    call wc3mm_AddJob(0, 73, 82, false)  // IR
+    call wc3mm_AddJob(0, 73, 83, false)  // IS
+    call wc3mm_AddJob(0, 73, 84, false)  // IT
+    call wc3mm_AddJob(0, 73, 85, false)  // IU
+    call wc3mm_AddJob(0, 73, 86, false)  // IV
+    call wc3mm_AddJob(0, 73, 87, false)  // IW
+    call wc3mm_AddJob(0, 73, 88, false)  // IX
+    call wc3mm_AddJob(0, 73, 89, false)  // IY
+    call wc3mm_AddJob(0, 73, 90, false)  // IZ
+    call wc3mm_AddJob(0, 105, 49, false)  // i1
+    call wc3mm_AddJob(0, 105, 50, false)  // i2
+    call wc3mm_AddJob(0, 105, 51, false)  // i3
+    call wc3mm_AddJob(0, 105, 52, false)  // i4
+    call wc3mm_AddJob(0, 105, 53, false)  // i5
+    call wc3mm_AddJob(0, 105, 54, false)  // i6
+    call wc3mm_AddJob(0, 105, 55, false)  // i7
+    call wc3mm_AddJob(0, 105, 56, false)  // i8
+    call wc3mm_AddJob(0, 105, 57, false)  // i9
+    call wc3mm_AddJob(1, 72, 49, false)  // H1
+    call wc3mm_AddJob(1, 72, 50, false)  // H2
+    call wc3mm_AddJob(1, 72, 51, false)  // H3
+    call wc3mm_AddJob(1, 72, 52, false)  // H4
+    call wc3mm_AddJob(1, 72, 53, false)  // H5
+    call wc3mm_AddJob(1, 72, 54, false)  // H6
+    call wc3mm_AddJob(1, 72, 55, false)  // H7
+    call wc3mm_AddJob(1, 72, 56, false)  // H8
+    call wc3mm_AddJob(1, 72, 57, false)  // H9
+    call wc3mm_AddJob(1, 104, 50, false)  // h2
+    call wc3mm_AddJob(1, 104, 51, false)  // h3
+    call wc3mm_AddJob(1, 104, 52, false)  // h4
+    call wc3mm_AddJob(1, 104, 53, false)  // h5
+    call wc3mm_AddJob(1, 104, 54, false)  // h6
+    call wc3mm_AddJob(1, 104, 55, false)  // h7
+    call wc3mm_AddJob(1, 104, 56, false)  // h8
+    call wc3mm_AddJob(1, 104, 57, false)  // h9
+    call wc3mm_AddJob(1, 78, 49, false)  // N1
+    call wc3mm_AddJob(1, 78, 50, false)  // N2
+    call wc3mm_AddJob(1, 78, 51, false)  // N3
+    call wc3mm_AddJob(1, 78, 52, false)  // N4
+    call wc3mm_AddJob(1, 78, 53, false)  // N5
+    call wc3mm_AddJob(1, 78, 54, false)  // N6
+    call wc3mm_AddJob(1, 78, 55, false)  // N7
+    call wc3mm_AddJob(1, 78, 56, false)  // N8
+    call wc3mm_AddJob(1, 78, 57, false)  // N9
+    call wc3mm_AddJob(1, 110, 50, false)  // n2
+    call wc3mm_AddJob(1, 110, 51, false)  // n3
+    call wc3mm_AddJob(1, 110, 52, false)  // n4
+    call wc3mm_AddJob(1, 110, 53, false)  // n5
+    call wc3mm_AddJob(1, 110, 54, false)  // n6
+    call wc3mm_AddJob(1, 110, 55, false)  // n7
+    call wc3mm_AddJob(1, 110, 56, false)  // n8
+    call wc3mm_AddJob(1, 110, 57, false)  // n9
+    call wc3mm_AddJob(1, 69, 49, false)  // E1
+    call wc3mm_AddJob(1, 69, 50, false)  // E2
+    call wc3mm_AddJob(1, 69, 51, false)  // E3
+    call wc3mm_AddJob(1, 69, 52, false)  // E4
+    call wc3mm_AddJob(1, 69, 53, false)  // E5
+    call wc3mm_AddJob(1, 69, 54, false)  // E6
+    call wc3mm_AddJob(1, 69, 55, false)  // E7
+    call wc3mm_AddJob(1, 69, 56, false)  // E8
+    call wc3mm_AddJob(1, 69, 57, false)  // E9
+    call wc3mm_AddJob(1, 101, 49, false)  // e1
+    call wc3mm_AddJob(1, 101, 50, false)  // e2
+    call wc3mm_AddJob(1, 101, 51, false)  // e3
+    call wc3mm_AddJob(1, 101, 52, false)  // e4
+    call wc3mm_AddJob(1, 101, 53, false)  // e5
+    call wc3mm_AddJob(1, 101, 54, false)  // e6
+    call wc3mm_AddJob(1, 101, 55, false)  // e7
+    call wc3mm_AddJob(1, 101, 56, false)  // e8
+    call wc3mm_AddJob(1, 101, 57, false)  // e9
+    call wc3mm_AddJob(1, 79, 49, false)  // O1
+    call wc3mm_AddJob(1, 79, 50, false)  // O2
+    call wc3mm_AddJob(1, 79, 51, false)  // O3
+    call wc3mm_AddJob(1, 79, 52, false)  // O4
+    call wc3mm_AddJob(1, 79, 53, false)  // O5
+    call wc3mm_AddJob(1, 79, 54, false)  // O6
+    call wc3mm_AddJob(1, 79, 55, false)  // O7
+    call wc3mm_AddJob(1, 79, 56, false)  // O8
+    call wc3mm_AddJob(1, 79, 57, false)  // O9
+    call wc3mm_AddJob(1, 111, 49, false)  // o1
+    call wc3mm_AddJob(1, 111, 50, false)  // o2
+    call wc3mm_AddJob(1, 111, 51, false)  // o3
+    call wc3mm_AddJob(1, 111, 52, false)  // o4
+    call wc3mm_AddJob(1, 111, 53, false)  // o5
+    call wc3mm_AddJob(1, 111, 54, false)  // o6
+    call wc3mm_AddJob(1, 111, 55, false)  // o7
+    call wc3mm_AddJob(1, 111, 56, false)  // o8
+    call wc3mm_AddJob(1, 111, 57, false)  // o9
+    call wc3mm_AddJob(1, 85, 49, false)  // U1
+    call wc3mm_AddJob(1, 85, 50, false)  // U2
+    call wc3mm_AddJob(1, 85, 51, false)  // U3
+    call wc3mm_AddJob(1, 85, 52, false)  // U4
+    call wc3mm_AddJob(1, 85, 53, false)  // U5
+    call wc3mm_AddJob(1, 85, 54, false)  // U6
+    call wc3mm_AddJob(1, 85, 55, false)  // U7
+    call wc3mm_AddJob(1, 85, 56, false)  // U8
+    call wc3mm_AddJob(1, 85, 57, false)  // U9
+    call wc3mm_AddJob(1, 117, 49, false)  // u1
+    call wc3mm_AddJob(1, 117, 50, false)  // u2
+    call wc3mm_AddJob(1, 117, 51, false)  // u3
+    call wc3mm_AddJob(1, 117, 52, false)  // u4
+    call wc3mm_AddJob(1, 117, 53, false)  // u5
+    call wc3mm_AddJob(1, 117, 54, false)  // u6
+    call wc3mm_AddJob(1, 117, 55, false)  // u7
+    call wc3mm_AddJob(1, 117, 56, false)  // u8
+    call wc3mm_AddJob(1, 117, 57, false)  // u9
     set wc3mm_blPos = 0
     set wc3mm_scJob = 0
     set wc3mm_scPos = 0
-    set wc3mm_scProc = 0
+    set wc3mm_scPhase = 0
     set wc3mm_scDone = false
-    set wc3mm_scTmr = CreateTimer()
-    call TimerStart(wc3mm_scTmr, 0.01, true, function wc3mm_ScanStep)
+    // Hoan quet SCAN_DELAY giay de map khoi dong muot (mo F7 som thi quet ngay)
+    call TimerStart(CreateTimer(), wc3mm_SCAN_DELAY, false, function wc3mm_ScanDelayed)
 endfunction
 // <<WC3MM_GENERATED_END>>
 
@@ -2156,6 +2147,7 @@ function wc3mm_Open takes integer pid, integer tab returns nothing
         call wc3mm_Msg(pid, "Giao diện Mod Menu chưa sẵn sàng, thử lại sau 1 giây.")
         return
     endif
+    call wc3mm_StartScan()
     set wc3mm_open[pid] = true
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3mm_panel, true)

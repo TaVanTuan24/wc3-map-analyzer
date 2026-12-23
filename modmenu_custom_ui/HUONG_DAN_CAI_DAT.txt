@@ -23,7 +23,7 @@ CÀI ĐẶT
      <Warcraft III>\UI\wc3mm.fdf
      <Warcraft III>\UI\wc3mm\panel_bg.tga ...
 
-4) Vào map, chờ 1-2 giây (bộ quét item/unit chạy nền), chọn 1 unit rồi bấm F7
+4) Vào map, chọn 1 unit rồi bấm F7 (bộ quét item/unit tự chạy nền sau 3 giây)
    (hoặc gõ -mod). Bấm F7 lần nữa hoặc nút X để đóng.
 
 SỬ DỤNG
@@ -37,9 +37,13 @@ SỬ DỤNG
   tốc chạy (Hero thêm STR / AGI / INT).
 
 QUÉT ITEM / UNIT
-- Bộ quét chạy nền ngay khi vào map: item/unit gốc WC3 + item/unit custom
-  (I0..IZ, i0..i9, G0/GE/GQ/GR/GW, H/h/E/e/O/o/U/u/N/n + 0..9) - quét đủ từng mã, không bỏ quãng.
-- Tiêu đề menu hiện "Đang quét xx%"; xong sẽ báo "Đã quét xong: N item, M unit" (khoảng 6-10 giây).
+- Bộ quét bắt đầu 3 giây sau khi vào map (hoặc ngay khi bạn mở F7 sớm hơn), chạy nền
+  rất nhẹ (72 mã mỗi 0,02 giây) nên KHÔNG còn giật/lag lúc vào map.
+- Quét item/unit gốc WC3 + item/unit custom (I0..IZ, i0..i9, G0/GE/GQ/GR/GW, H/h/E/e/O/o/U/u/N/n + 0..9).
+  Tiền tố phổ biến quét đủ; tiền tố hiếm được thăm dò trước, có đồ mới quét đủ; ký tự 4 chữ thường
+  (vd n03d) chỉ quét ở tiền tố có đồ.
+- Building (nhà, tháp, mỏ vàng...) bị loại khỏi tab Unit.
+- Tiêu đề menu hiện "Đang quét xx%"; xong sẽ báo "Đã quét xong: N item, M unit" (khoảng 10-12 giây).
 - Item/unit custom của map luôn xếp trước, item/unit gốc WC3 xếp sau.
 
 LỖI THƯỜNG GẶP
