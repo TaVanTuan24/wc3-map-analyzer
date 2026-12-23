@@ -880,6 +880,22 @@ def _cli_edit(a):
     return 0
 
 
+def _cli_mod_menu(a):
+    import wc3_modmenu
+    args = [a.map, "--version", a.mod_menu, "--hotkey", a.mod_hotkey]
+    if a.mod_builtin:
+        args.append("--builtin")
+    if a.mod_ascii:
+        args.append("--ascii-ui")
+    if a.mod_out:
+        args += ["--out", a.mod_out]
+    if a.output:
+        args += ["--output-root", a.output]
+    if a.quiet:
+        args.append("-q")
+    return wc3_modmenu.main(args)
+
+
 def _safe_stdout():
     """Console Windows (cp1252...) khong in duoc tieng Viet -> thay ky tu loi thay vi crash."""
     for st in (sys.stdout, sys.stderr):
@@ -905,8 +921,16 @@ def main(argv=None):
                     help="ap dung sua doi (JSON) roi ghi map moi (xem README muc Sua map)")
     ap.add_argument("--save-map", metavar="OUT.w3x",
                     help="ghi map moi (mac dinh <map>_edited.w3x canh map goc); khong co --apply-edits = luu lai nguyen ven")
+    ap.add_argument("--mod-menu", metavar="VER", choices=["1311", "1.31.1", "127", "1.27"],
+                    help="nhung Mod Menu vao map roi ghi map moi: 1311 = 1.31.1 Frame UI | 127 = 1.27 DZ Dialog")
+    ap.add_argument("--mod-hotkey", default="F7", help="phim bat/tat Mod Menu (1.31.1), mac dinh F7")
+    ap.add_argument("--mod-builtin", action="store_true", help="Mod Menu: them item/unit goc cua WC3")
+    ap.add_argument("--mod-ascii", action="store_true", help="Mod Menu: chu trong menu khong dau")
+    ap.add_argument("--mod-out", metavar="OUT.w3x", help="Mod Menu: duong dan map xuat ra")
     ap.add_argument("-q", "--quiet", action="store_true")
     a = ap.parse_args(argv)
+    if a.mod_menu:
+        return _cli_mod_menu(a)
     if a.apply_edits or a.save_map:
         return _cli_edit(a)
     if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):

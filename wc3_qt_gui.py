@@ -34,7 +34,7 @@ import wc3_builtin as wb
 import wc3_lists as wl
 import wc3_search as se
 
-VERSION = "4.24"
+VERSION = "4.25"
 APP_TITLE = "WC3 RPG Map Analyzer"
 
 # ---------------------------------------------------------------------------- mau & font
@@ -2591,6 +2591,14 @@ class MainWindow(QMainWindow):
             self.tabs.addTab(self.craft_tab, "⚒ Ghép đồ")
         except Exception as e:  # noqa: BLE001
             self._craft_err = "%s" % e
+        # v4.25: tab Mod Menu (nhung menu sua chi so / tao item-unit vao map, 1.31.1 Frame UI hoac 1.27 Dialog)
+        self.mm_tab = None
+        try:
+            import wc3_modmenu_ui
+            self.mm_tab = wc3_modmenu_ui.ModMenuTab(self)
+            self.tabs.addTab(self.mm_tab, "🎮 Mod Menu")
+        except Exception as e:  # noqa: BLE001
+            self._mm_err = "%s" % e
         self._set_counts(None)
         self.tabs.currentChanged.connect(lambda _i: self._refresh_diffs())
         rv.addWidget(self.tabs, 1)
@@ -3137,6 +3145,11 @@ class MainWindow(QMainWindow):
                 self.craft_tab.set_map(self.map_path, res, log=self.log)
             except Exception as e:  # noqa: BLE001
                 self.log("[!] Ghép đồ: %s" % e)
+        if self.mm_tab is not None:
+            try:
+                self.mm_tab.set_map(self.map_path, res, log=self.log)
+            except Exception as e:  # noqa: BLE001
+                self.log("[!] Mod Menu: %s" % e)
         self.st_lbl.setObjectName("ok")
         self.st_lbl.setText("● Đã đọc MPQ · %s s" % ("%.1f" % dt).replace(".", ","))
         repolish(self.st_lbl)

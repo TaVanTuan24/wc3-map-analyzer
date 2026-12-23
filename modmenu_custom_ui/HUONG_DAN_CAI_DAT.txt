@@ -1,0 +1,54 @@
+MOD MENU - GIAO DIỆN "WARCRAFT CLASSIC RPG" CHO WARCRAFT III 1.31.1
+=====================================================================
+
+Nội dung gói:
+  Scripts\blizzard.j     - blizzard.j của bạn (giữ nguyên udh_*, KEOQUAI) + Mod Menu
+  UI\wc3mm.toc           - danh sách FDF (game nạp bằng BlzLoadTOCFile)
+  UI\wc3mm.fdf           - định nghĩa khung, nút, ô icon, tooltip
+  UI\wc3mm\*.tga         - texture (TGA 32-bit RGBA không nén)
+
+CÀI ĐẶT
+1) Bật Local Files (chỉ cần làm 1 lần):
+   - Win + R -> gõ regedit -> Enter.
+   - Mở HKEY_CURRENT_USER\Software\Blizzard Entertainment\Warcraft III
+   - Tạo/sửa giá trị DWORD (32-bit) tên  Allow Local Files  = 1
+   (Nếu đang dùng blizzard.j tùy biến từ trước thì mục này thường đã bật sẵn.)
+
+2) Sao lưu file Scripts\blizzard.j hiện tại trong thư mục game (nếu có).
+
+3) Giải nén toàn bộ gói vào THƯ MỤC GỐC Warcraft III 1.31.1
+   (thư mục chứa Warcraft III.exe / x86_64), chọn ghi đè. Kết quả phải là:
+     <Warcraft III>\Scripts\blizzard.j
+     <Warcraft III>\UI\wc3mm.toc
+     <Warcraft III>\UI\wc3mm.fdf
+     <Warcraft III>\UI\wc3mm\panel_bg.tga ...
+
+4) Vào map, chọn 1 unit rồi bấm F7 (bộ quét item/unit tự chạy nền sau 3 giây)
+   (hoặc gõ -mod). Bấm F7 lần nữa hoặc nút X để đóng.
+
+SỬ DỤNG
+- Tab Chỉ số: -/+ theo Bước (1/10/100/1000), hoặc nhập số rồi bấm Đặt / Enter.
+- Tab Item / Unit: lưới 8x5 = 40 icon/trang, ô Lọc theo tên hoặc rawcode,
+  < Trước / Sau > để chuyển trang. Di chuột vào icon để xem tooltip bên phải,
+  click icon để tạo tại vị trí unit đang chọn (chưa chọn: tâm camera khi chơi đơn).
+- Tab Unit: nút Loại lọc Tất cả / Hero / Unit; nút Chủ đổi chủ sở hữu
+  (Người chơi / Neutral Hostile / Neutral Passive). Ô Hero có viền vàng sáng và chữ "H"
+  ở góc; tooltip ghi [HERO] / [UNIT] kèm chỉ số HP, MP, sát thương, tốc đánh, giáp,
+  tốc chạy (Hero thêm STR / AGI / INT).
+
+QUÉT ITEM / UNIT
+- Bộ quét bắt đầu 3 giây sau khi vào map (hoặc ngay khi bạn mở F7 sớm hơn), chạy nền
+  rất nhẹ (72 mã mỗi 0,02 giây) nên KHÔNG còn giật/lag lúc vào map.
+- Quét item/unit gốc WC3 + item/unit custom (I0..IZ, i0..i9, G0/GE/GQ/GR/GW, H/h/E/e/O/o/U/u/N/n + 0..9).
+  Tiền tố phổ biến quét đủ; tiền tố hiếm được thăm dò trước, có đồ mới quét đủ; ký tự 4 chữ thường
+  (vd n03d) chỉ quét ở tiền tố có đồ.
+- Building (nhà, tháp, mỏ vàng...) bị loại khỏi tab Unit.
+- Tiêu đề menu hiện "Đang quét xx%"; xong sẽ báo "Đã quét xong: N item, M unit" (khoảng 10-12 giây).
+- Item/unit custom của map luôn xếp trước, item/unit gốc WC3 xếp sau.
+
+LỖI THƯỜNG GẶP
+- Hiện dòng "Không tải được UI\wc3mm.toc": chưa bật Allow Local Files hoặc chép
+  sai chỗ thư mục UI. Menu vẫn chạy nhưng dùng giao diện mặc định của game.
+- Ô/nút bị màu xanh lá hoặc không thấy hình: thiếu file .tga trong UI\wc3mm\.
+- Chữ tiếng Việt bị lỗi dấu: do font của bản game, không ảnh hưởng chức năng.
+- Chỉ nên dùng khi chơi đơn / test map.
