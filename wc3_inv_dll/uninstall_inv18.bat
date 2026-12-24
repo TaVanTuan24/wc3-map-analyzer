@@ -1,0 +1,37 @@
+@echo off
+chcp 65001 >nul
+setlocal EnableExtensions
+cd /d "%~dp0"
+echo ============================================================
+echo   GO CAI DAT WC3 INV14 - Kho do phu 8 o
+echo ============================================================
+echo.
+set "ROOT="
+if exist "%CD%\x86\Warcraft III.exe" set "ROOT=%CD%"
+if not defined ROOT if exist "%CD%\Warcraft III.exe" for %%I in ("%CD%\..") do set "ROOT=%%~fI"
+if not defined ROOT (
+  echo [LOI] Hay dat file nay trong thu muc goc Warcraft III ^(co thu muc x86\^) roi chay lai.
+  pause
+  exit /b 1
+)
+tasklist /fi "imagename eq Warcraft III.exe" 2>nul | find /i "Warcraft III.exe" >nul && (
+  echo [LOI] Warcraft III dang chay. Hay thoat game roi chay lai.
+  pause
+  exit /b 1
+)
+if exist "%ROOT%\x86\version.dll" del /f /q "%ROOT%\x86\version.dll" && echo [OK] Da xoa x86\version.dll
+if exist "%ROOT%\x86\ClientSdk_orig.dll" (
+  copy /y "%ROOT%\x86\ClientSdk_orig.dll" "%ROOT%\x86\ClientSdk.dll" >nul && del /f /q "%ROOT%\x86\ClientSdk_orig.dll" && echo [OK] Da khoi phuc x86\ClientSdk.dll goc
+)
+if exist "%ROOT%\wc3_inv18" rd /s /q "%ROOT%\wc3_inv18" && echo [OK] Da xoa thu muc wc3_inv18\
+if exist "%ROOT%\x86\wc3_inv18.log" del /f /q "%ROOT%\x86\wc3_inv18.log"
+if exist "%ROOT%\Scripts\blizzard_backup_truoc_inv18.j" (
+  copy /y "%ROOT%\Scripts\blizzard_backup_truoc_inv18.j" "%ROOT%\Scripts\blizzard.j" >nul
+  echo [OK] Da tra lai Scripts\blizzard.j truoc khi cai mod
+) else (
+  echo [LUU Y] Khong co ban sao luu Scripts\blizzard_backup_truoc_inv18.j.
+  echo         Scripts\blizzard.j cua mod van con ^(khong co DLL thi kho do phu tu an^).
+)
+echo.
+echo [OK] Go cai dat xong. UI\wc3mm.* van giu lai vi Mod Menu dung chung.
+pause

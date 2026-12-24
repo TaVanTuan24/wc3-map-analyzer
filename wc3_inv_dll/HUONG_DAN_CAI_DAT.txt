@@ -1,0 +1,67 @@
+﻿THAY ĐỔI Ở BẢN v5
+- Sửa lỗi item trong kho phụ không cộng chỉ số: DLL không còn ghi nhớ cố định "native=1".
+  Mỗi khi đồ thay đổi (và định kỳ khi giao diện cập nhật), DLL kiểm tra lại: nếu Hero chưa có
+  ability của item trong kho phụ thì thêm ability đó (ẩn) cho Hero.
+- Nhiều bản sao giống nhau (vd 4 thanh kiếm I005 trong kho phụ, hoặc 1 ở kho chính + các bản
+  ở kho phụ): bản thứ 2 trở đi được cộng thêm chỉ số chuẩn của ability item (+Damage, +Armor,
+  +HP, +Mana, +STR/AGI/INT). Phần cộng thêm được ghi nhớ chính xác và trừ lại khi item rời kho phụ.
+- Sửa lỗi chuột trái vào thuốc/item chủ động ở kho phụ không dùng được và item bị kẹt ở kho chính:
+  item bị động (kiếm, giáp...) bấm chuột trái không làm gì; item dùng ngay được kích hoạt bằng
+  UnitUseItem rồi tự trả về kho phụ; item cần chọn mục tiêu được đưa tạm lên ô chính và DLL gửi
+  phím Numpad của ô đó để mở con trỏ chọn mục tiêu, sau đó trả về kho phụ.
+- Sửa file install_inv18.bat của bản v4 bị dính phần nội dung uninstall ở cuối file.
+
+BẢN v4 (trước đó)
+- Sửa lỗi không đổi chỗ được item giữa kho chính <-> kho phụ: chuột phải/trái trên các ô
+  nay được DLL đọc trực tiếp vị trí con trỏ (không phụ thuộc sự kiện chuột phải của frame).
+- Viền sáng / lớp phủ trên 6 ô kho chính đặt theo toạ độ tuyệt đối đã đo.
+- Tooltip kho phụ chuyển sang phía trên thanh 8 ô.
+
+WC3 INV14 - KHO ĐỒ PHỤ 8 Ô CHO HERO (tổng 14 ô) - WARCRAFT III 1.31.1 bản x86 (32-bit)
+=====================================================================================
+
+THAY ĐỔI SO VỚI BẢN TRƯỚC
+- Bỏ hẳn nút "Túi +12". Thanh kho đồ phụ 8 ô nằm ngang, LUÔN hiện ngay phía trên khung
+  thông tin Hero khi bạn chọn Hero của mình (ẩn khi không chọn Hero / DLL chưa nạp).
+- 8 ô mở rộng (ô 7..14) + 6 ô chính = 14 ô. DLL không bao giờ đặt đồ vào ô quá ô 14.
+- Thao tác giống kho chính (xem phần ĐIỀU KHIỂN).
+
+GÓI GỒM
+  Scripts\blizzard.j            - blizzard.j của bạn (giữ nguyên 1.014 hàm gốc, udh_*, KEOQUAI_Init)
+                                  + Mod Menu + thanh kho đồ phụ 8 ô
+  UI\wc3mm.toc, UI\wc3mm.fdf,  - giao diện
+  UI\wc3mm\*.tga
+  wc3_inv18\wc3_inv18.dll       - DLL 14 ô, nạp từ bên ngoài bằng wc3_inv18_attach.exe
+  wc3_inv18\wc3_inv18_attach.exe
+  install_inv18.bat / uninstall_inv18.bat
+
+CÀI ĐẶT
+1) Thoát hẳn Warcraft III.
+2) Giải nén TOÀN BỘ gói vào THƯ MỤC GỐC Warcraft III 1.31.1 (thư mục có thư mục con x86\).
+3) Chạy install_inv18.bat. File này chép Scripts\, UI\, wc3_inv18\ vào thư mục gốc game,
+   bật Allow Local Files = 1, xóa x86\version.dll nếu còn sót, và nếu còn bản ClientSdk.dll
+   proxy cũ (có ClientSdk_orig.dll) thì khôi phục ClientSdk.dll gốc. Không chép DLL nào vào x86\.
+4) Mở game bản 32-bit, vào Custom Game, chọn map và Start Game.
+5) Khi đã vào trong trận, chạy wc3_inv18\wc3_inv18_attach.exe (nghe tiếng bíp là đã bật).
+   Sang trận mới mà chưa tắt game: bấm F9 trong trận mới.
+6) Chọn Hero của bạn: thanh 8 ô hiện phía trên thông tin Hero.
+
+ĐIỀU KHIỂN
+- Chuột TRÁI vào ô kho phụ có đồ      : dùng item (thuốc, item chủ động) giống kho chính.
+- Chuột PHẢI vào ô có đồ (phụ hoặc chính): cầm item lên, ô đó hiện viền sáng.
+- Đang cầm + chuột TRÁI vào ô khác    : đổi chỗ 2 ô (phụ<->phụ, phụ<->chính, chính<->phụ).
+- Đang cầm đồ ở kho phụ + chuột TRÁI ra đất: thả item xuống điểm đó (xa thì Hero đi tới rồi thả).
+- Bỏ chọn: chuột phải lại, chuột phải ra đất, hoặc ESC.
+- Di chuột vào ô kho phụ để xem tên, mô tả, số lượng.
+- Gõ -bag: xem hướng dẫn ngắn. F7 hoặc -mod: Mod Menu.
+
+GIỚI HẠN
+- Chưa test được trong game trên máy build (bản WC3 trong Wine bị lỗi "Not enough memory"
+  ngay khi khởi động), nên cần bạn test thực tế trên 1.31.1.12164 x86.
+- Chuột phải được nhận qua FRAMEEVENT_MOUSE_UP + nút chuột của EVENT_PLAYER_MOUSE_DOWN.
+- Item cần chọn mục tiêu ở kho phụ: item nằm tạm ở ô chính trong lúc chọn mục tiêu (tối đa 10s),
+  rồi tự trả về kho phụ. Việc gửi phím Numpad chưa được test trong game.
+- Bản sao trùng chỉ cộng thêm các chỉ số chuẩn (+Damage, +Armor, +HP/MP, +STR/AGI/INT);
+  hiệu ứng đặc biệt của ability riêng của map (nếu có) không được nhân bản.
+- Các giới hạn cũ vẫn còn: chơi mạng thì mọi người phải cùng nạp DLL; ô mở rộng không lưu vào save;
+  đổi đồ giữa ô chính và ô phụ kích hoạt sự kiện nhặt/vứt đồ của map.

@@ -93,4 +93,53 @@
     integer wc3mm_scTick = 0
     boolean wc3mm_scDone = false
     timer wc3mm_scTmr = null
+    // ---- wc3mm_inv: Kho do phu 8 o (tong 14 o), can DLL wc3_inv18.dll ----
+    constant integer wc3mm_INV_EXT = 8
+    framehandle wc3mm_invPanel = null
+    framehandle array wc3mm_invBtn
+    framehandle array wc3mm_invIcon
+    framehandle array wc3mm_invBg
+    framehandle array wc3mm_invSel
+    framehandle array wc3mm_invChg
+    framehandle array wc3mm_invNatOv
+    framehandle array wc3mm_invNatSel
+    framehandle wc3mm_invTip = null
+    framehandle wc3mm_invTipTitle = null
+    framehandle wc3mm_invTipBody = null
+    trigger wc3mm_invClickTrig = null
+    trigger wc3mm_invHoverTrig = null
+    trigger wc3mm_invFrameMouseTrig = null
+    integer array wc3mm_invHov
+    integer array wc3mm_invHovAny
+    integer array wc3mm_invCarry
+    unit array wc3mm_invCarryU
+    item array wc3mm_invCarryI
+    integer array wc3mm_invMBtn
+    real array wc3mm_invMDownT
+    real wc3mm_invClock = 0.0
+    real wc3mm_invSuppressClickT = 0.0
+    boolean wc3mm_invUIReady = false
+    boolean wc3mm_invShown = false
+    boolean wc3mm_invSelfOrder = false
+    unit array wc3mm_invUseU
+    item array wc3mm_invUseIt
+    item array wc3mm_invUseOther
+    integer array wc3mm_invUseExt
+    integer array wc3mm_invUsePhys
+    integer array wc3mm_invUseChg
+    real array wc3mm_invUseT
+    boolean array wc3mm_invUseTgt
+    integer array wc3mm_invUseMode   // v5: 0 = UnitUseItem da kich hoat (dung ngay), 1 = cho thu lai UnitUseItem, 2 = item can chi muc tieu (da gui phim Numpad)
+    integer wc3mm_invDrN = 0
+    unit array wc3mm_invDrU
+    item array wc3mm_invDrI
+    real array wc3mm_invDrX
+    real array wc3mm_invDrY
+    real array wc3mm_invDrT
+    integer wc3mm_pkN = 0
+    unit array wc3mm_pkU
+    item array wc3mm_pkI
+    boolean array wc3mm_pkMoved
+    real array wc3mm_pkT
+    boolean wc3mm_pkSelf = false
     // ===== end wc3mm =====

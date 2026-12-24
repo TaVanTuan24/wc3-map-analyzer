@@ -386,3 +386,12 @@ Frame "TEXT" "WC3MM_TooltipBody" {
     FontShadowColor 0.0 0.0 0.0 0.9,
     FontShadowOffset 0.001 -0.001,
 }
+
+// ---------------------------------------------------------------------------
+// Kho do phu (Inv14): nut bam trong suot phu len o, bat ca chuot trai (CONTROL_CLICK)
+// lan nha chuot phai (MOUSE_UP). Khong ve gi, icon/vien do JASS ve bang BACKDROP ben duoi.
+Frame "GLUETEXTBUTTON" "WC3MM_InvHit" {
+    Width 0.034,
+    Height 0.034,
+    ControlStyle "AUTOTRACK",
+}
