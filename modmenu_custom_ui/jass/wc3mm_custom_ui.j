@@ -601,6 +601,401 @@ function wc3mm_RenderList takes integer pid returns nothing
     endif
 endfunction
 
+//===========================================================================
+// wc3mm v6.1 - Trang "Tiện ích" (tab 4) trong Menu F7
+// Đưa các chức năng custom gốc trong blizzard.j lên Menu F7, KHÔNG đổi lệnh chat / phím tắt gốc:
+//   Auto Revive (-rev) | Super Move (-smove) | Kéo quái (-pull / -unpull / -unpull all)
+//   Shop Goblin (phím V) | 4 thao tác unit (4 phím mũi tên) | -create | -sitem / -sunit
+// Mọi thao tác chạy cho GetTriggerPlayer() của sự kiện frame (đồng bộ cho mọi máy).
+//===========================================================================
+
+// Mã act của các nút / ô nhập trên trang Tiện ích
+//   5 = tab Tiện ích
+//   600 bật/tắt Auto Revive | 601 -10% | 602 +10% | 610 bật/tắt Super Move
+//   620 Kéo loại chọn | 621 Bỏ loại chọn | 622 Tắt kéo hết
+//   630 Gọi Shop Goblin (5s)
+//   640 -> | 641 <- | 642 lên | 643 xuống
+//   650 Tạo | 651 Quét Item | 652 Quét Unit | 510 ô nhập rawcode
+
+function wc3mm_UtilUnfocus takes integer pid, framehandle f returns nothing
+    if f != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetEnable(f, false)
+        call BlzFrameSetEnable(f, true)
+    endif
+endfunction
+
+// Hiện trạng thái thật (kể cả khi người chơi vừa gõ lệnh chat -rev / -smove / -pull...)
+function wc3mm_UtilRender takes integer pid returns nothing
+    local string s
+    if wc3mm_utilBox == null then
+        return
+    endif
+    if udh_ReviveOn[pid] then
+        set s = "Auto Revive: |cff00ff00ON|r (" + I2S(udh_ReviveChance[pid]) + "%)"
+    else
+        set s = "Auto Revive: |cffff4040OFF|r"
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilRevBtn, s)
+    endif
+    if udh_SuperMoveOn[pid] then
+        set s = "Super Move: |cff00ff00ON|r"
+    else
+        set s = "Super Move: |cffff4040OFF|r"
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilSmBtn, s)
+    endif
+    set s = "Đang kéo: |cffffcc00" + I2S(KEOQUAI_n[pid]) + " / " + I2S(KEOQUAI_MAX_TYPES) + "|r loại"
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilPullTxt, s)
+    endif
+    if wc3mm_ctrlOwner[pid] != null then
+        set s = "ĐK tạm phe khác: |cff00ff00ON|r"
+    else
+        set s = "ĐK tạm phe khác: |cffff4040OFF|r"
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_uCtrlBtn, s)
+    endif
+endfunction
+
+// Cập nhật định kỳ 0.5s khi trang Tiện ích đang mở
+function wc3mm_UtilTick takes nothing returns nothing
+    local integer p = 0
+    if wc3mm_utilBox == null then
+        return
+    endif
+    loop
+        exitwhen p >= bj_MAX_PLAYERS
+        if wc3mm_open[p] and wc3mm_tab[p] == 4 then
+            call wc3mm_UtilRender(p)
+        endif
+        set p = p + 1
+    endloop
+endfunction
+
+// ---- Auto Revive (-rev on / off / <0..100>) ----
+function wc3mm_UtilReviveToggle takes player p, integer pid returns nothing
+    if udh_ReviveOn[pid] then
+        call udh_SetRevive(p, pid, "off")
+    else
+        call udh_SetRevive(p, pid, "on")
+    endif
+endfunction
+
+function wc3mm_UtilReviveStep takes player p, integer pid, integer d returns nothing
+    local integer c = udh_ReviveChance[pid] + d
+    if c < 0 then
+        set c = 0
+    elseif c > 100 then
+        set c = 100
+    endif
+    call udh_SetRevive(p, pid, I2S(c))
+endfunction
+
+// ---- Kéo quái: cùng logic KEOQUAI_DoPull, nhưng nhận player p trực tiếp ----
+function wc3mm_UtilPull takes player p returns nothing
+    local integer pid = GetPlayerId(p)
+    local unit u
+    local integer tid
+    if not KEOQUAI_IsUser(p) then
+        set p = null
+        return
+    endif
+    set u = KEOQUAI_Selected(p)
+    if u == null then
+        call KEOQUAI_Msg(p, KEOQUAI_MSG_NO_SELECTION)
+        set p = null
+        return
+    endif
+    if not KEOQUAI_ValidTarget(u, p) then
+        call KEOQUAI_Msg(p, KEOQUAI_MSG_INVALID)
+        set u = null
+        set p = null
+        return
+    endif
+    set tid = GetUnitTypeId(u)
+    if KEOQUAI_Find(pid, tid) >= 0 then
+        call KEOQUAI_Msg(p, KEOQUAI_MSG_ALREADY + GetUnitName(u))
+    elseif KEOQUAI_n[pid] >= KEOQUAI_MAX_TYPES then
+        call KEOQUAI_Msg(p, KEOQUAI_MSG_LIMIT_A + I2S(KEOQUAI_MAX_TYPES) + KEOQUAI_MSG_LIMIT_B)
+    else
+        set KEOQUAI_t[pid * KEOQUAI_MAX_TYPES + KEOQUAI_n[pid]] = tid
+        set KEOQUAI_n[pid] = KEOQUAI_n[pid] + 1
+        call KEOQUAI_Msg(p, KEOQUAI_MSG_ON + GetUnitName(u))
+        if not KEOQUAI_Alive(KEOQUAI_FirstHero(p)) then
+            call KEOQUAI_Msg(p, KEOQUAI_MSG_NO_HERO)
+        endif
+    endif
+    set u = null
+    set p = null
+endfunction
+
+// ---- Bỏ kéo: cùng logic "-unpull" (KEOQUAI_DoUnpull đọc chuỗi chat nên không gọi thẳng từ frame được) ----
+function wc3mm_UtilUnpull takes player p returns nothing
+    local integer pid = GetPlayerId(p)
+    local unit u
+    local integer idx
+    if not KEOQUAI_IsUser(p) then
+        set p = null
+        return
+    endif
+    set u = KEOQUAI_Selected(p)
+    if u != null and KEOQUAI_ValidTarget(u, p) then
+        set idx = KEOQUAI_Find(pid, GetUnitTypeId(u))
+        if idx >= 0 then
+            call KEOQUAI_RemoveAt(pid, idx)
+            call KEOQUAI_Msg(p, KEOQUAI_MSG_OFF + GetUnitName(u))
+            set u = null
+            set p = null
+            return
+        endif
+    endif
+    set KEOQUAI_n[pid] = 0
+    call KEOQUAI_Msg(p, KEOQUAI_MSG_OFF_ALL)
+    set u = null
+    set p = null
+endfunction
+
+function wc3mm_UtilUnpullAll takes player p returns nothing
+    local integer pid = GetPlayerId(p)
+    if not KEOQUAI_IsUser(p) then
+        set p = null
+        return
+    endif
+    set KEOQUAI_n[pid] = 0
+    call KEOQUAI_Msg(p, KEOQUAI_MSG_OFF_ALL)
+    set p = null
+endfunction
+
+// ---- Shop Goblin (phím V): xoá shop sau 5s bằng timer (không dùng TriggerSleepAction) ----
+function wc3mm_UtilGoblinExpire takes nothing returns nothing
+    local timer t = GetExpiredTimer()
+    local integer k = GetHandleId(t)
+    local unit shop = LoadUnitHandle(wc3mm_ht, k, 0)
+    if shop != null then
+        call RemoveUnit(shop)
+    endif
+    call FlushChildHashtable(wc3mm_ht, k)
+    call DestroyTimer(t)
+    set shop = null
+    set t = null
+endfunction
+
+function wc3mm_UtilGoblin takes player p returns nothing
+    local unit hero = udh_SelectedHeroOf(p)
+    local unit shop
+    local timer t
+    local real x
+    local real y
+    if hero == null then
+        call wc3mm_Msg(GetPlayerId(p), "Hãy chọn Hero của bạn trước khi gọi Shop Goblin.")
+        set p = null
+        return
+    endif
+    set x = GetUnitX(hero) + 150.
+    set y = GetUnitY(hero)
+    set shop = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), 'ngme', x, y, 270.)
+    if shop != null then
+        call SetUnitInvulnerable(shop, true)
+        call SetUnitPathing(shop, false)
+        call SetUnitScale(shop, 0.80, 0.80, 0.80)
+        set t = CreateTimer()
+        call SaveUnitHandle(wc3mm_ht, GetHandleId(t), 0, shop)
+        call TimerStart(t, 5.0, false, function wc3mm_UtilGoblinExpire)
+        set t = null
+    endif
+    set hero = null
+    set shop = null
+    set p = null
+endfunction
+
+// ---- 4 thao tác unit: cùng logic udh_OnKeyRight / Left / Up / Down ----
+// Mũi tên phải: kéo các unit đang chọn về chỗ 1 hero của mình
+function wc3mm_UtilKeyRight takes player p returns nothing
+    local unit hero = udh_RandomHeroOf(p)
+    local group g
+    local unit u
+    local real hx
+    local real hy
+    if hero == null then
+        set p = null
+        return
+    endif
+    set hx = GetUnitX(hero)
+    set hy = GetUnitY(hero)
+    set g = CreateGroup()
+    call GroupEnumUnitsSelected(g, p, null)
+    loop
+        set u = FirstOfGroup(g)
+        exitwhen u == null
+        call SetUnitPosition(u, hx, hy)
+        call GroupRemoveUnit(g, u)
+    endloop
+    call DestroyGroup(g)
+    set g = null
+    set hero = null
+    set p = null
+endfunction
+
+// Mũi tên trái: dịch chuyển 1 hero của mình tới unit đang chọn
+function wc3mm_UtilKeyLeft takes player p returns nothing
+    local unit sel = udh_SelectedUnit[GetPlayerId(p)]
+    local unit hero
+    local real x
+    local real y
+    if sel == null then
+        set p = null
+        return
+    endif
+    set hero = udh_RandomHeroOf(p)
+    if hero != null then
+        set x = GetUnitX(sel)
+        set y = GetUnitY(sel)
+        call SetUnitPosition(hero, x, y)
+        call DestroyEffect(AddSpecialEffect("Abilities\\Spells\\Human\\MassTeleport\\MassTeleportTarget.mdl", x, y))
+    endif
+    set sel = null
+    set hero = null
+    set p = null
+endfunction
+
+// Mũi tên lên: chiếm quyền điều khiển unit đang chọn (chỉ khi đang chọn đúng 1 unit)
+function wc3mm_UtilKeyUp takes player p returns nothing
+    local group g = CreateGroup()
+    local unit u
+    call GroupEnumUnitsSelected(g, p, null)
+    set u = FirstOfGroup(g)
+    if u != null and CountUnitsInGroup(g) == 1 then
+        call SetUnitOwner(u, p, true)
+        call DisplayTimedTextToPlayer(p, 0, 0, 10, "Da chiem quyen dieu khien unit dang chon.")
+    endif
+    call DestroyGroup(g)
+    set g = null
+    set u = null
+    set p = null
+endfunction
+
+// Mũi tên xuống: hiện toạ độ unit đang chọn
+function wc3mm_UtilKeyDown takes player p returns nothing
+    local unit sel = udh_SelectedUnit[GetPlayerId(p)]
+    if sel != null then
+        call DisplayTimedTextToPlayer(p, 0, 0, 10, "Toa do: X=" + R2S(GetUnitX(sel)) + ", Y=" + R2S(GetUnitY(sel)))
+    endif
+    set sel = null
+    set p = null
+endfunction
+
+// ---- Tạo đồ / unit (-create <rawcode>) ----
+function wc3mm_UtilCreate takes player p, integer pid returns nothing
+    local string rc = wc3mm_utilCode[pid]
+    if rc == null then
+        set rc = ""
+    endif
+    call wc3mm_UtilUnfocus(pid, wc3mm_utilCreateEdit)
+    call udh_CreateObject(p, pid, rc)
+endfunction
+
+// ---- v6.2: Cách 1 - điều khiển tạm thời unit của phe khác (không đổi chủ unit) ----
+function wc3mm_UtilToggleTempCtrl takes player p returns nothing
+    local integer pid = GetPlayerId(p)
+    local player owner
+    local unit u
+    if wc3mm_ctrlOwner[pid] != null then
+        // đang ON -> tắt, trả lại trạng thái liên minh gốc
+        call SetPlayerAlliance(wc3mm_ctrlOwner[pid], p, ALLIANCE_SHARED_CONTROL, wc3mm_ctrlPrevBasic[pid])
+        call SetPlayerAlliance(wc3mm_ctrlOwner[pid], p, ALLIANCE_SHARED_ADVANCED_CONTROL, wc3mm_ctrlPrevAdv[pid])
+        set wc3mm_ctrlOwner[pid] = null
+        call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "Da tat dieu khien tam thoi (tra ve trang thai goc).")
+        set p = null
+        return
+    endif
+    set u = wc3mm_sel[pid]
+    if u != null and GetUnitTypeId(u) == 0 then
+        set u = null
+    endif
+    if u == null then
+        set u = udh_SelectedUnit[pid]
+        if u != null and GetUnitTypeId(u) == 0 then
+            set u = null
+        endif
+    endif
+    if u == null then
+        call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "Chua chon unit nao de dieu khien tam thoi.")
+        set p = null
+        return
+    endif
+    set owner = GetOwningPlayer(u)
+    if owner == p then
+        call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "Unit dang chon da thuoc phe cua ban.")
+        set owner = null
+        set u = null
+        set p = null
+        return
+    endif
+    set wc3mm_ctrlPrevBasic[pid] = GetPlayerAlliance(owner, p, ALLIANCE_SHARED_CONTROL)
+    set wc3mm_ctrlPrevAdv[pid] = GetPlayerAlliance(owner, p, ALLIANCE_SHARED_ADVANCED_CONTROL)
+    set wc3mm_ctrlOwner[pid] = owner
+    call SetPlayerAlliance(owner, p, ALLIANCE_SHARED_CONTROL, true)
+    call SetPlayerAlliance(owner, p, ALLIANCE_SHARED_ADVANCED_CONTROL, true)
+    // làm mới bảng lệnh ngay để hiện skill của unit phe khác mà không cần bỏ chọn rồi chọn lại
+    if GetLocalPlayer() == p then
+        call ClearSelection()
+        call SelectUnit(u, true)
+    endif
+    call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "Da bat dieu khien tam thoi phe: " + GetPlayerName(owner) + " (khong doi phe unit).")
+    set owner = null
+    set u = null
+    set p = null
+endfunction
+
+// Xử lý click các nút trang Tiện ích. Trả về true nếu act thuộc trang này.
+function wc3mm_UtilClick takes integer pid, integer act returns boolean
+    local player p = Player(pid)
+    if act == 600 then
+        call wc3mm_UtilReviveToggle(p, pid)
+    elseif act == 601 then
+        call wc3mm_UtilReviveStep(p, pid, -10)
+    elseif act == 602 then
+        call wc3mm_UtilReviveStep(p, pid, 10)
+    elseif act == 610 then
+        call udh_SetSuperMove(p, pid, udh_SuperMoveOn[pid])
+    elseif act == 620 then
+        call wc3mm_UtilPull(p)
+    elseif act == 621 then
+        call wc3mm_UtilUnpull(p)
+    elseif act == 622 then
+        call wc3mm_UtilUnpullAll(p)
+    elseif act == 630 then
+        call wc3mm_UtilGoblin(p)
+    elseif act == 631 then
+        call wc3mm_UtilToggleTempCtrl(p)
+    elseif act == 640 then
+        call wc3mm_UtilKeyRight(p)
+    elseif act == 641 then
+        call wc3mm_UtilKeyLeft(p)
+    elseif act == 642 then
+        call wc3mm_UtilKeyUp(p)
+    elseif act == 643 then
+        call wc3mm_UtilKeyDown(p)
+    elseif act == 650 then
+        call wc3mm_UtilCreate(p, pid)
+    elseif act == 651 then
+        call udh_StartScan(p, "I", "CMCitem\\AllItems.txt")
+    elseif act == 652 then
+        call udh_StartScan(p, "houen", "CMCitem\\AllUnits.txt")
+    else
+        set p = null
+        return false
+    endif
+    if wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
+    set p = null
+    return true
+endfunction
+
 function wc3mm_Render takes integer pid returns nothing
     local integer tab = wc3mm_tab[pid]
     local integer i = 1
@@ -611,17 +1006,20 @@ function wc3mm_Render takes integer pid returns nothing
     call wc3mm_RenderTitle(pid)
     if GetLocalPlayer() == Player(pid) then
         loop
-            exitwhen i > 3
+            exitwhen i > 4
             call BlzFrameSetVisible(wc3mm_tabBtn[i], i != tab)
             call BlzFrameSetVisible(wc3mm_tabOn[i], i == tab)
             set i = i + 1
         endloop
         call BlzFrameSetVisible(wc3mm_statBox, tab == 1)
-        call BlzFrameSetVisible(wc3mm_listBox, tab != 1)
+        call BlzFrameSetVisible(wc3mm_listBox, tab == 2 or tab == 3)
+        call BlzFrameSetVisible(wc3mm_utilBox, tab == 4)
         call BlzFrameSetText(wc3mm_statusTxt, wc3mm_status[pid])
     endif
     if tab == 1 then
         call wc3mm_RenderStats(pid)
+    elseif tab == 4 then
+        call wc3mm_UtilRender(pid)
     else
         call wc3mm_RenderList(pid)
     endif
@@ -731,8 +1129,10 @@ function wc3mm_ScanRefresh takes nothing returns nothing
         exitwhen p >= bj_MAX_PLAYERS
         if wc3mm_open[p] then
             call wc3mm_RenderTitle(p)
-            if wc3mm_tab[p] >= 2 then
+            if wc3mm_tab[p] == 2 or wc3mm_tab[p] == 3 then
                 call wc3mm_RenderList(p)
+            elseif wc3mm_tab[p] == 4 then
+                call wc3mm_UtilRender(p)
             endif
         endif
         set p = p + 1
@@ -2133,7 +2533,7 @@ function wc3mm_SetTab takes integer pid, integer tab returns nothing
     local string f = ""
     set wc3mm_tab[pid] = tab
     set wc3mm_page[pid] = 0
-    if tab >= 2 then
+    if tab == 2 or tab == 3 then
         set f = wc3mm_filt[pid * 2 + tab - 2]
         if GetLocalPlayer() == Player(pid) then
             call BlzFrameSetText(wc3mm_filterEdit, f)
@@ -2379,6 +2779,10 @@ function wc3mm_OnClick takes nothing returns nothing
         call wc3mm_Close(pid)
     elseif act >= 2 and act <= 4 then
         call wc3mm_SetTab(pid, act - 1)
+    elseif act == 5 then
+        call wc3mm_SetTab(pid, 4)
+    elseif act >= 600 and act < 700 then
+        call wc3mm_UtilClick(pid, act)
     elseif act >= 100 and act < 200 then
         set r = (act - 100) / 10
         set op = act - 100 - r * 10
@@ -2390,7 +2794,7 @@ function wc3mm_OnClick takes nothing returns nothing
             call wc3mm_ApplyInput(pid, r)
         endif
         call wc3mm_Render(pid)
-    elseif act >= 200 and act < 240 and mode >= 0 then
+    elseif act >= 200 and act < 240 and (mode == 0 or mode == 1) then
         set i = wc3mm_page[pid] * 40 + act - 200
         if i < wc3mm_ListCount(pid, mode) then
             if mode == 0 then
@@ -2449,12 +2853,23 @@ function wc3mm_OnEdit takes nothing returns nothing
     local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
     local string txt = BlzGetTriggerFrameText()
     local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_EDITBOX_ENTER
+    if act == 510 and enter then
+        call wc3mm_UtilUnfocus(pid, f)
+    endif
     set f = null
     if txt == null then
         set txt = ""
     endif
-    if act == 500 then
-        if wc3mm_tab[pid] >= 2 then
+    if act == 510 then
+        set wc3mm_utilCode[pid] = txt
+        if enter then
+            call wc3mm_UtilCreate(Player(pid), pid)
+            if wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+                call wc3mm_UtilRender(pid)
+            endif
+        endif
+    elseif act == 500 then
+        if wc3mm_tab[pid] == 2 or wc3mm_tab[pid] == 3 then
             if txt != wc3mm_filt[pid * 2 + wc3mm_tab[pid] - 2] then
                 set wc3mm_filt[pid * 2 + wc3mm_tab[pid] - 2] = txt
                 set wc3mm_page[pid] = 0
@@ -2611,6 +3026,59 @@ function wc3mm_WarnTOC takes nothing returns nothing
     endloop
 endfunction
 
+// Tạo các frame của trang Tiện ích (gọi từ wc3mm_BuildUI, ngoài mọi khối GetLocalPlayer)
+function wc3mm_UtilBuildUI takes nothing returns nothing
+    set wc3mm_utilBox = wc3mm_MkBox("wc3mmUtilBox")
+    // ---- Hàng tab: 4 tab, rộng 0.108, cách nhau 0.005 (0.026 .. 0.474) ----
+    set wc3mm_tabBtn[1] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Chỉ số", 0.026, -0.052, 0.108, 0.03, 2)
+    set wc3mm_tabBtn[2] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Item", 0.139, -0.052, 0.108, 0.03, 3)
+    set wc3mm_tabBtn[3] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Unit", 0.252, -0.052, 0.108, 0.03, 4)
+    set wc3mm_tabBtn[4] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Tiện ích", 0.365, -0.052, 0.108, 0.03, 5)
+    if wc3mm_custom then
+        set wc3mm_tabOn[1] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButtonActive", "Chỉ số", 0.026, -0.052, 0.108, 0.03, 2)
+        set wc3mm_tabOn[2] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButtonActive", "Item", 0.139, -0.052, 0.108, 0.03, 3)
+        set wc3mm_tabOn[3] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButtonActive", "Unit", 0.252, -0.052, 0.108, 0.03, 4)
+        set wc3mm_tabOn[4] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButtonActive", "Tiện ích", 0.365, -0.052, 0.108, 0.03, 5)
+    else
+        set wc3mm_tabOn[1] = wc3mm_MkBtn(wc3mm_panel, "", "> Chỉ số <", 0.026, -0.052, 0.108, 0.03, 2)
+        set wc3mm_tabOn[2] = wc3mm_MkBtn(wc3mm_panel, "", "> Item <", 0.139, -0.052, 0.108, 0.03, 3)
+        set wc3mm_tabOn[3] = wc3mm_MkBtn(wc3mm_panel, "", "> Unit <", 0.252, -0.052, 0.108, 0.03, 4)
+        set wc3mm_tabOn[4] = wc3mm_MkBtn(wc3mm_panel, "", "> Tiện ích <", 0.365, -0.052, 0.108, 0.03, 5)
+    endif
+    // ---- Auto Revive ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aAuto Revive|r |cffb8a27a(-rev)|r", 0.026, -0.096, 0.16, 0.028)
+    set wc3mm_utilRevBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Auto Revive: OFF", 0.196, -0.096, 0.164, 0.028, 600)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-10%", 0.366, -0.096, 0.051, 0.028, 601)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+10%", 0.423, -0.096, 0.051, 0.028, 602)
+    // ---- Super Move ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aSuper Move|r |cffb8a27a(-smove)|r", 0.026, -0.132, 0.16, 0.028)
+    set wc3mm_utilSmBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Super Move: OFF", 0.196, -0.132, 0.164, 0.028, 610)
+    // ---- Kéo quái ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aKéo quái|r |cffb8a27a(-pull / -unpull)|r", 0.026, -0.170, 0.26, 0.024)
+    set wc3mm_utilPullTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.290, -0.170, 0.184, 0.024)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo loại chọn", 0.026, -0.198, 0.144, 0.028, 620)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.198, 0.144, 0.028, 621)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.198, 0.144, 0.028, 622)
+    // ---- Shop Goblin ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aShop Goblin|r |cffb8a27a(phím V)|r", 0.026, -0.236, 0.16, 0.028)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gọi Shop Goblin (5s)", 0.196, -0.236, 0.136, 0.028, 630)
+    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.338, -0.236, 0.136, 0.028, 631)
+    // ---- 4 thao tác unit ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.274, 0.30, 0.022)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo unit về Hero [->]", 0.026, -0.298, 0.220, 0.028, 640)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.298, 0.220, 0.028, 641)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.330, 0.220, 0.028, 642)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.330, 0.220, 0.028, 643)
+    // ---- Tạo đồ / unit + quét map ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aTạo|r |cffb8a27a(-create)|r", 0.026, -0.368, 0.072, 0.028)
+    set wc3mm_utilCreateEdit = wc3mm_MkEdit(wc3mm_utilBox, 0.100, -0.368, 0.066, 0.028, 510)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tạo", 0.170, -0.368, 0.046, 0.028, 650)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Item (-sitem)", 0.224, -0.368, 0.122, 0.028, 651)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Unit (-sunit)", 0.352, -0.368, 0.122, 0.028, 652)
+    call BlzFrameSetVisible(wc3mm_utilBox, false)
+    call TimerStart(CreateTimer(), 0.50, true, function wc3mm_UtilTick)
+endfunction
+
 function wc3mm_BuildUI takes nothing returns nothing
     local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
     local integer r = 0
@@ -2644,18 +3112,7 @@ function wc3mm_BuildUI takes nothing returns nothing
     endif
     set wc3mm_title = wc3mm_MkText(wc3mm_panel, "WC3MM_Title", "Mod Menu", 0.026, -0.019, 0.40, 0.022)
     call wc3mm_MkBtn(wc3mm_panel, "WC3MM_CloseButton", "X", 0.446, -0.016, 0.03, 0.028, 1)
-    set wc3mm_tabBtn[1] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Chỉ số", 0.026, -0.052, 0.12, 0.03, 2)
-    set wc3mm_tabBtn[2] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Item", 0.151, -0.052, 0.12, 0.03, 3)
-    set wc3mm_tabBtn[3] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Unit", 0.276, -0.052, 0.12, 0.03, 4)
-    if wc3mm_custom then
-        set wc3mm_tabOn[1] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButtonActive", "Chỉ số", 0.026, -0.052, 0.12, 0.03, 2)
-        set wc3mm_tabOn[2] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButtonActive", "Item", 0.151, -0.052, 0.12, 0.03, 3)
-        set wc3mm_tabOn[3] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButtonActive", "Unit", 0.276, -0.052, 0.12, 0.03, 4)
-    else
-        set wc3mm_tabOn[1] = wc3mm_MkBtn(wc3mm_panel, "", "> Chỉ số <", 0.026, -0.052, 0.12, 0.03, 2)
-        set wc3mm_tabOn[2] = wc3mm_MkBtn(wc3mm_panel, "", "> Item <", 0.151, -0.052, 0.12, 0.03, 3)
-        set wc3mm_tabOn[3] = wc3mm_MkBtn(wc3mm_panel, "", "> Unit <", 0.276, -0.052, 0.12, 0.03, 4)
-    endif
+    call wc3mm_UtilBuildUI()
     // ---- Tab 1: Chi so ----
     loop
         exitwhen r > 9
@@ -2713,10 +3170,11 @@ endfunction
 //  - Khong co DLL: UnitInventorySize <= 6 -> thanh kho do phu an, khong lam gi.
 // UI: 1 hang ngang 8 o ngay tren khung thong tin Hero, luon hien khi chon Hero.
 // Thao tac (giong kho chinh):
-//  - Chuot trai o phu            : dung item (doi tam sang o chinh, ra lenh useslot, tra lai)
+//  - Chuot trai o phu            : dung item (v6: dua tam len o chinh, bam phim Numpad that, tra lai sau khi dung xong / huy)
 //  - Chuot phai o (phu / chinh)  : cam item len (vien sang)
 //  - Chuot trai o khac khi dang cam: doi cho 2 o (phu<->phu, phu<->chinh, chinh<->phu)
-//  - Chuot phai o phu -> chuot trai ra dat: tha item xuong diem do
+//  - Chuot phai o phu -> chuot trai ra dat: tha item xuong diem do; chuot trai vao cua hang: ban (v6)
+//  - Ctrl + chuot phai o phu     : ban cho cua hang gan nhat trong 1200 (v6)
 //  - Chuot phai lai o dang cam / ESC / chuot phai cho trong: bo chon
 //===========================================================================
 function wc3mm_InvHero takes integer pid returns unit
@@ -2806,7 +3264,7 @@ function wc3mm_InvShowTip takes integer pid, integer s returns nothing
         if wc3mm_invCarry[pid] >= 0 then
             set body = body + "|n|n|cffe8c46aChuột trái: đổi chỗ với item đang cầm.|r"
         else
-            set body = body + "|n|n|cffe8c46aChuột trái:|r dùng item   |cffe8c46aChuột phải:|r cầm item để đổi chỗ / thả xuống đất"
+            set body = body + "|n|n|cffe8c46aChuột trái:|r dùng item   |cffe8c46aChuột phải:|r cầm item để đổi chỗ / thả xuống đất / bán (chuột trái vào cửa hàng)   |cffe8c46aCtrl + chuột phải:|r bán cho cửa hàng gần nhất"
         endif
         call BlzFrameSetText(wc3mm_invTipTitle, "|cffffd700" + GetItemName(it) + "|r  |cffb8a27a[" + wc3mm_InvSlotName(s) + "]|r")
         call BlzFrameSetText(wc3mm_invTipBody, body)
@@ -2891,67 +3349,111 @@ function wc3mm_InvClearCarry takes integer pid returns nothing
     set wc3mm_invCarryI[pid] = null
 endfunction
 
-function wc3mm_InvCancelUse takes integer pid returns nothing
-    set wc3mm_invUseU[pid] = null
-    set wc3mm_invUseIt[pid] = null
-    set wc3mm_invUseOther[pid] = null
+// o (0..13) dang chua item it tren Hero u, -1 neu khong co
+function wc3mm_InvSlotOf takes unit u, item it returns integer
+    local integer k = 0
+    if u == null or it == null then
+        return -1
+    endif
+    loop
+        exitwhen k >= 6 + wc3mm_INV_EXT
+        if UnitItemInSlot(u, k) == it then
+            return k
+        endif
+        set k = k + 1
+    endloop
+    return -1
 endfunction
 
-// Tra item dang dung tam o kho chinh ve lai o phu (neu van con).
-// v5: tim item o BAT KY o nao cua Hero (khong chi o p) de khong bao gio bo quen item o kho chinh.
-function wc3mm_InvFinishUse takes integer pid returns nothing
-    local unit u = wc3mm_invUseU[pid]
-    local item it = wc3mm_invUseIt[pid]
-    local integer ext = wc3mm_invUseExt[pid]
-    local integer p = wc3mm_invUsePhys[pid]
-    local item other = wc3mm_invUseOther[pid]
-    local integer k
-    local integer at = -1
+function wc3mm_InvItemAlive takes item it returns boolean
+    return it != null and GetItemTypeId(it) != 0
+endfunction
+
+// v6: tra item it (dang nam tam o kho chinh) ve o phu k va tra item bi day ra (d) ve o chinh ns.
+// DLL doi cho 2 chieu: UnitDropItemSlot(u, it, k) khi o k dang giu d -> d tu dong ve lai o cua it.
+// Neu it da dung het / bien mat: chi dua d ve o chinh.
+function wc3mm_InvReturnToExt takes unit u, item it, integer k, integer ns, item d returns nothing
+    local integer at
     local integer dst
-    call wc3mm_InvCancelUse(pid)
-    if u != null and it != null and GetUnitTypeId(u) != 0 and UnitHasItem(u, it) then
-        set k = 0
-        loop
-            exitwhen k >= 6 + wc3mm_INV_EXT
-            if UnitItemInSlot(u, k) == it then
-                set at = k
-            endif
-            set k = k + 1
-        endloop
+    if u == null or GetUnitTypeId(u) == 0 then
+        return
+    endif
+    if wc3mm_InvItemAlive(it) and UnitHasItem(u, it) then
+        set at = wc3mm_InvSlotOf(u, it)
         if at >= 0 and at < 6 then
-            set dst = ext
-            if UnitItemInSlot(u, ext) != other and UnitItemInSlot(u, ext) != null then
+            set dst = k
+            if UnitItemInSlot(u, k) != null and UnitItemInSlot(u, k) != d then
                 set dst = wc3mm_InvFreeExt(u)
             endif
-            if dst >= 0 then
+            if dst >= 6 then
                 call UnitDropItemSlot(u, it, dst)
             endif
-            if UnitHasItem(u, it) and at < 6 and UnitItemInSlot(u, at) == it then
-                // van chua ve duoc kho phu (kho phu day?) -> thu o phu trong bat ky
-                set dst = wc3mm_InvFreeExt(u)
-                if dst >= 0 then
-                    call UnitDropItemSlot(u, it, dst)
-                endif
-            endif
         endif
     endif
-    // item da dung het: neu o phu dang giu item bi day ra tu o chinh thi tra no ve o chinh
-    if u != null and other != null and GetUnitTypeId(u) != 0 and (it == null or not UnitHasItem(u, it)) then
-        if UnitHasItem(u, other) and UnitItemInSlot(u, p) == null then
-            set k = 6
-            loop
-                exitwhen k >= 6 + wc3mm_INV_EXT
-                if UnitItemInSlot(u, k) == other then
-                    call UnitDropItemSlot(u, other, p)
-                    exitwhen true
-                endif
-                set k = k + 1
-            endloop
+    if wc3mm_InvItemAlive(d) and UnitHasItem(u, d) and wc3mm_InvSlotOf(u, d) >= 6 then
+        set dst = ns
+        if UnitItemInSlot(u, ns) != null then
+            set dst = wc3mm_InvFreePhys(u)
+        endif
+        if dst >= 0 then
+            call UnitDropItemSlot(u, d, dst)
         endif
     endif
+endfunction
+
+function wc3mm_InvPendClear takes integer pid returns nothing
+    set wc3mm_invPendHero[pid] = null
+    set wc3mm_invPendItem[pid] = null
+    set wc3mm_invPendDisp[pid] = null
+    set wc3mm_invPendPhase[pid] = 0
+endfunction
+
+// v6: ket thuc trang thai dung item tu kho phu: tra item ve o phu, tra item bi day ra ve o chinh
+function wc3mm_InvPendFinish takes integer pid returns nothing
+    local unit u = wc3mm_invPendHero[pid]
+    local item it = wc3mm_invPendItem[pid]
+    local item d = wc3mm_invPendDisp[pid]
+    local integer k = wc3mm_invPendExt[pid]
+    local integer ns = wc3mm_invPendNat[pid]
+    if u == null then
+        set it = null
+        set d = null
+        return
+    endif
+    call wc3mm_InvPendClear(pid)
+    call wc3mm_InvReturnToExt(u, it, k, ns, d)
+    call wc3mm_InvRenderLocal(pid)
     set u = null
     set it = null
-    set other = null
+    set d = null
+endfunction
+
+function wc3mm_InvSellClear takes integer pid returns nothing
+    set wc3mm_invSellHero[pid] = null
+    set wc3mm_invSellItem[pid] = null
+    set wc3mm_invSellShop[pid] = null
+    set wc3mm_invSellDisp[pid] = null
+    set wc3mm_invSellPawned[pid] = false
+endfunction
+
+// v6: sau khi ban xong (hoac bi huy): neu item chua ban thi tra ve o phu, tra item bi day ra ve o chinh
+function wc3mm_InvSellRestore takes integer pid returns nothing
+    local unit u = wc3mm_invSellHero[pid]
+    local item it = wc3mm_invSellItem[pid]
+    local item d = wc3mm_invSellDisp[pid]
+    local integer k = wc3mm_invSellExt[pid]
+    local integer ns = wc3mm_invSellNat[pid]
+    if u == null then
+        set it = null
+        set d = null
+        return
+    endif
+    call wc3mm_InvSellClear(pid)
+    call wc3mm_InvReturnToExt(u, it, k, ns, d)
+    call wc3mm_InvRenderLocal(pid)
+    set u = null
+    set it = null
+    set d = null
 endfunction
 
 function wc3mm_InvRightSlot takes integer pid, integer s returns nothing
@@ -2966,12 +3468,15 @@ function wc3mm_InvRightSlot takes integer pid, integer s returns nothing
         // dang cam: chuot phai = bo chon
         call wc3mm_InvClearCarry(pid)
     elseif it != null then
-        if wc3mm_invUseU[pid] != null then
-            call wc3mm_InvFinishUse(pid)
+        if wc3mm_invPendHero[pid] != null then
+            call wc3mm_InvPendFinish(pid)
+            set it = UnitItemInSlot(u, s)
         endif
-        set wc3mm_invCarry[pid] = s
-        set wc3mm_invCarryU[pid] = u
-        set wc3mm_invCarryI[pid] = it
+        if it != null then
+            set wc3mm_invCarry[pid] = s
+            set wc3mm_invCarryU[pid] = u
+            set wc3mm_invCarryI[pid] = it
+        endif
     endif
     call wc3mm_InvRenderLocal(pid)
     set u = null
@@ -3011,31 +3516,29 @@ function wc3mm_InvPlaceAt takes integer pid, integer s returns nothing
     set u = null
 endfunction
 
-// ---------------------------------------------------------------- dung item tu kho phu (v5)
-//  - item bi dong (ITEM_BF_ACTIVELY_USED = false): khong lam gi, item nam yen o kho phu.
-//  - item dung ngay (thuoc, buff...): dua tam len o chinh p, UnitUseItem(u, it) -> tra ve kho phu sau ~0.1s.
-//  - item can chi muc tieu (UnitUseItem = false): DLL gui phim Numpad cua o p de WC3 mo con tro chon muc tieu;
-//    giu item o p toi khi dung xong / huy / het 10s roi tra ve kho phu.
+// ---------------------------------------------------------------- dung item tu kho phu (v6)
+//  - item bi dong (ITEM_BF_ACTIVELY_USED = false): khong lam gi.
+//  - item chu dong: dua tam len o chinh ns (o trong dau tien, day thi tam day o 6 sang o phu - van giu chi so),
+//    tick sau DLL bam phim Numpad that cua o ns: item dung ngay -> dung luon; item can muc tieu (Blink, dich chuyen...)
+//    -> WC3 mo con tro chon muc tieu xanh cua chinh game.
+//  - KHONG tra ve ngay: chi tra ve khi EVENT_PLAYER_UNIT_USE_ITEM (+0.15s), het charge, huy chon muc tieu
+//    (chuot phai / ESC / ra lenh khac sau 0.3s), het 8s, hoac bam o phu khac.
 function wc3mm_InvUseExt takes integer pid, integer s returns nothing
     local unit u = wc3mm_InvHero(pid)
     local item it
-    local integer p
+    local item d
+    local integer ns
     if u == null then
         set u = null
         return
+    endif
+    if wc3mm_invPendHero[pid] != null then
+        call wc3mm_InvPendFinish(pid)
     endif
     set it = UnitItemInSlot(u, s)
     if it == null then
         set u = null
         return
-    endif
-    if wc3mm_invUseU[pid] != null then
-        call wc3mm_InvFinishUse(pid)
-        set it = UnitItemInSlot(u, s)
-        if it == null then
-            set u = null
-            return
-        endif
     endif
     if not BlzGetItemBooleanField(it, ITEM_BF_ACTIVELY_USED) then
         // item bi dong (kiem, giap, nhan...) -> chuot trai khong lam gi
@@ -3043,180 +3546,400 @@ function wc3mm_InvUseExt takes integer pid, integer s returns nothing
         set it = null
         return
     endif
-    set p = wc3mm_InvFreePhys(u)
-    if p < 0 then
-        set p = 5
+    set ns = wc3mm_InvFreePhys(u)
+    if ns < 0 then
+        set ns = 5
     endif
-    set wc3mm_invUseOther[pid] = UnitItemInSlot(u, p)
-    set wc3mm_invUseU[pid] = u
-    set wc3mm_invUseIt[pid] = it
-    set wc3mm_invUseExt[pid] = s
-    set wc3mm_invUsePhys[pid] = p
-    if not UnitDropItemSlot(u, it, p) or UnitItemInSlot(u, p) != it then
-        // khong dua len duoc -> tra lai (neu lo nam o kho chinh thi FinishUse se tra ve)
-        call wc3mm_InvFinishUse(pid)
+    set d = UnitItemInSlot(u, ns)
+    if not UnitDropItemSlot(u, it, ns) or UnitItemInSlot(u, ns) != it then
+        call wc3mm_InvReturnToExt(u, it, s, ns, d)
+        call wc3mm_InvRenderLocal(pid)
         set u = null
+        set it = null
+        set d = null
+        return
+    endif
+    set wc3mm_invPendHero[pid] = u
+    set wc3mm_invPendItem[pid] = it
+    set wc3mm_invPendExt[pid] = s
+    set wc3mm_invPendNat[pid] = ns
+    set wc3mm_invPendDisp[pid] = d
+    set wc3mm_invPendPhase[pid] = 1
+    set wc3mm_invPendChg[pid] = GetItemCharges(it)
+    set wc3mm_invPendUseOrd[pid] = 0
+    set wc3mm_invPendT[pid] = 0.0
+    set wc3mm_invPendKeyT[pid] = 0.0
+    set wc3mm_invPendOrdT[pid] = 0.0
+    set wc3mm_invPendRet[pid] = 0.0
+    set wc3mm_invPendUseT[pid] = 0.0
+    call wc3mm_InvRenderLocal(pid)
+    set u = null
+    set it = null
+    set d = null
+endfunction
+
+// item da duoc dung (USE_ITEM / tru charge): cho 0.15s va cho lenh dung item ket thuc roi moi tra ve
+function wc3mm_InvPendMarkUsed takes integer pid returns nothing
+    if wc3mm_invPendHero[pid] == null or wc3mm_invPendPhase[pid] >= 4 then
+        return
+    endif
+    set wc3mm_invPendPhase[pid] = 4
+    set wc3mm_invPendRet[pid] = 0.15
+    set wc3mm_invPendUseT[pid] = wc3mm_invPendT[pid]
+    set wc3mm_invPendUseOrd[pid] = GetUnitCurrentOrder(wc3mm_invPendHero[pid])
+endfunction
+
+// chuot phai / ESC khi dang chon muc tieu -> huy, tra item ve kho phu
+function wc3mm_InvPendCancel takes integer pid returns nothing
+    if wc3mm_invPendHero[pid] == null then
+        return
+    endif
+    if wc3mm_invPendPhase[pid] == 2 and wc3mm_invPendT[pid] - wc3mm_invPendKeyT[pid] >= 0.30 then
+        call wc3mm_InvPendFinish(pid)
+    endif
+endfunction
+
+// ---------------------------------------------------------------- ban do tu kho phu (v6)
+function wc3mm_InvIsShop takes unit s, player p returns boolean
+    if s == null or GetUnitTypeId(s) == 0 or GetWidgetLife(s) <= 0.405 then
+        return false
+    endif
+    if IsUnitEnemy(s, p) and GetOwningPlayer(s) != Player(PLAYER_NEUTRAL_PASSIVE) then
+        return false
+    endif
+    return GetUnitAbilityLevel(s, 'Asid') > 0 or GetUnitAbilityLevel(s, 'Asud') > 0 or GetUnitAbilityLevel(s, 'Apit') > 0 or GetUnitAbilityLevel(s, 'Aneu') > 0 or GetUnitAbilityLevel(s, 'Ane2') > 0 or GetUnitAbilityLevel(s, 'Abgm') > 0
+endfunction
+
+// cua hang gan (x, y) nhat trong ban kinh r -> wc3mm_invShopTmp (null neu khong co)
+function wc3mm_InvFindShop takes real x, real y, real r, player p returns nothing
+    local unit s
+    local real bd = r * r + 1.0
+    local real dx
+    local real dy
+    set wc3mm_invShopTmp = null
+    if wc3mm_invGrp == null then
+        set wc3mm_invGrp = CreateGroup()
+    endif
+    call GroupEnumUnitsInRange(wc3mm_invGrp, x, y, r, null)
+    loop
+        set s = FirstOfGroup(wc3mm_invGrp)
+        exitwhen s == null
+        call GroupRemoveUnit(wc3mm_invGrp, s)
+        if wc3mm_InvIsShop(s, p) then
+            set dx = GetUnitX(s) - x
+            set dy = GetUnitY(s) - y
+            if dx * dx + dy * dy < bd then
+                set bd = dx * dx + dy * dy
+                set wc3mm_invShopTmp = s
+            endif
+        endif
+    endloop
+    set s = null
+endfunction
+
+// Ban item o phu k cho cua hang shop: dua tam len o chinh roi UnitDropItemTarget (game tu ban: tien/go chuan,
+// am thanh, EVENT_PLAYER_UNIT_PAWN_ITEM cho trigger cua map). Item bi day ra (neu kho chinh day) duoc tra lai sau.
+function wc3mm_InvSellExt takes integer pid, unit u, integer k, unit shop returns nothing
+    local item it
+    local item d
+    local integer ns
+    local real dx
+    local real dy
+    local boolean ok
+    if u == null or shop == null then
+        return
+    endif
+    if wc3mm_invPendHero[pid] != null then
+        call wc3mm_InvPendFinish(pid)
+    endif
+    if wc3mm_invSellHero[pid] != null then
+        call wc3mm_InvSellRestore(pid)
+    endif
+    set it = UnitItemInSlot(u, k)
+    if it == null then
+        return
+    endif
+    if not BlzGetItemBooleanField(it, ITEM_BF_CAN_BE_SOLD_TO_MERCHANTS) then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 5.0, "|cffe8c46a[Kho đồ phụ]|r " + GetItemName(it) + " không bán được cho cửa hàng.")
         set it = null
         return
     endif
-    set wc3mm_invUseChg[pid] = GetItemCharges(it)
-    set wc3mm_invUseT[pid] = 0.0
-    set wc3mm_invUseTgt[pid] = false
-    if UnitUseItem(u, it) then
-        set wc3mm_invUseMode[pid] = 0
-    else
-        set wc3mm_invUseMode[pid] = 1
+    set dx = GetUnitX(shop) - GetUnitX(u)
+    set dy = GetUnitY(shop) - GetUnitY(u)
+    if dx * dx + dy * dy > 1200.0 * 1200.0 then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 5.0, "|cffe8c46a[Kho đồ phụ]|r Hero ở quá xa cửa hàng (cần trong khoảng 1200).")
+        set it = null
+        return
     endif
+    set ns = wc3mm_InvFreePhys(u)
+    if ns < 0 then
+        set ns = 5
+    endif
+    set d = UnitItemInSlot(u, ns)
+    if not UnitDropItemSlot(u, it, ns) or UnitItemInSlot(u, ns) != it then
+        call wc3mm_InvReturnToExt(u, it, k, ns, d)
+        set it = null
+        set d = null
+        return
+    endif
+    set wc3mm_invSellHero[pid] = u
+    set wc3mm_invSellItem[pid] = it
+    set wc3mm_invSellShop[pid] = shop
+    set wc3mm_invSellDisp[pid] = d
+    set wc3mm_invSellExt[pid] = k
+    set wc3mm_invSellNat[pid] = ns
+    set wc3mm_invSellT[pid] = 0.0
+    set wc3mm_invSellPawned[pid] = false
+    set wc3mm_invSelfOrder = true
+    set ok = UnitDropItemTarget(u, it, shop)
+    set wc3mm_invSelfOrder = false
+    set wc3mm_invSellOrd[pid] = GetUnitCurrentOrder(u)
+    if not ok and UnitHasItem(u, it) then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 5.0, "|cffe8c46a[Kho đồ phụ]|r Không ra lệnh bán được cho cửa hàng này.")
+        call wc3mm_InvSellRestore(pid)
+    endif
+    // click vao cua hang lam doi unit dang chon -> chon lai Hero (chi doi lua chon tai may nguoi choi)
+    if GetLocalPlayer() == Player(pid) then
+        call ClearSelection()
+        call SelectUnit(u, true)
+    endif
+    set it = null
+    set d = null
+endfunction
+
+// Ctrl + chuot phai o phu: ban cho cua hang gan Hero nhat (trong 1200)
+function wc3mm_InvSellNearest takes integer pid, integer k returns nothing
+    local unit u = wc3mm_InvHero(pid)
+    if u == null then
+        set u = null
+        return
+    endif
+    if UnitItemInSlot(u, k) == null then
+        set u = null
+        return
+    endif
+    call wc3mm_InvFindShop(GetUnitX(u), GetUnitY(u), 1200.0, Player(pid))
+    if wc3mm_invShopTmp == null then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 5.0, "|cffe8c46a[Kho đồ phụ]|r Không có cửa hàng nào trong khoảng 1200 quanh Hero.")
+    else
+        call wc3mm_InvSellExt(pid, u, k, wc3mm_invShopTmp)
+    endif
+    set wc3mm_invShopTmp = null
+    call wc3mm_InvRenderLocal(pid)
+    set u = null
+endfunction
+
+// ---------------------------------------------------------------- tha xuong dat tu kho phu (v6)
+// Trong 250 quanh Hero: tha dung diem chuot. Xa hon: tha cach Hero 120 ve phia chuot.
+function wc3mm_InvDropExt takes integer pid, unit u, integer k returns nothing
+    local item it
+    local real hx = GetUnitX(u)
+    local real hy = GetUnitY(u)
+    local real x = hx
+    local real y = hy
+    local real dx
+    local real dy
+    local real dd
+    if wc3mm_invMOk[pid] then
+        set dx = wc3mm_invMX[pid] - hx
+        set dy = wc3mm_invMY[pid] - hy
+        set dd = SquareRoot(dx * dx + dy * dy)
+        if dd <= 250.0 then
+            set x = wc3mm_invMX[pid]
+            set y = wc3mm_invMY[pid]
+        elseif dd > 0.0 then
+            set x = hx + dx / dd * 120.0
+            set y = hy + dy / dd * 120.0
+        endif
+    endif
+    set it = UnitRemoveItemFromSlot(u, k)
+    if it != null then
+        call SetItemVisible(it, true)
+        call SetItemPosition(it, x, y)
+    endif
+    set it = null
+endfunction
+
+// Dang cam item o phu + chuot trai ra the gioi: co cua hang gan chuot (250) -> ban, khong thi tha xuong dat
+function wc3mm_InvDropOrSellExt takes integer pid returns nothing
+    local unit u = wc3mm_invCarryU[pid]
+    local integer k = wc3mm_invCarry[pid]
+    local item it
+    if u == null or k < 6 or GetUnitTypeId(u) == 0 or GetOwningPlayer(u) != Player(pid) then
+        call wc3mm_InvClearCarry(pid)
+        call wc3mm_InvRenderLocal(pid)
+        set u = null
+        return
+    endif
+    set it = UnitItemInSlot(u, k)
+    call wc3mm_InvClearCarry(pid)
+    if it != null then
+        set wc3mm_invShopTmp = null
+        if wc3mm_invMOk[pid] then
+            call wc3mm_InvFindShop(wc3mm_invMX[pid], wc3mm_invMY[pid], 250.0, Player(pid))
+        endif
+        if wc3mm_invShopTmp != null then
+            call wc3mm_InvSellExt(pid, u, k, wc3mm_invShopTmp)
+        else
+            call wc3mm_InvDropExt(pid, u, k)
+        endif
+        set wc3mm_invShopTmp = null
+    endif
+    call wc3mm_InvRenderLocal(pid)
     set u = null
     set it = null
 endfunction
 
+// ---------------------------------------------------------------- xu ly su kien chuot tu DLL (v6: qua dong bo)
+//   100 + o : chuot PHAI tren o (0..13)      200 + o : chuot TRAI tren o (0..13)
+//   300     : chuot PHAI ngoai cac o         400     : chuot TRAI ra the gioi
+//   500 + o : Ctrl + chuot PHAI o phu        900     : DLL khong bam duoc phim Numpad -> UnitUseItem du phong
+function wc3mm_InvAct takes integer pid, integer ev returns nothing
+    local integer s
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    if ev >= 100 and ev <= 113 then
+        call wc3mm_InvRightSlot(pid, ev - 100)
+    elseif ev >= 200 and ev <= 205 then
+        set s = ev - 200
+        if wc3mm_invCarry[pid] >= 6 then
+            set wc3mm_invSuppressClickT = wc3mm_invClock + 0.40
+            call wc3mm_InvPlaceAt(pid, s)
+        elseif wc3mm_invCarry[pid] >= 0 then
+            // dang cam o chinh, bam o chinh khac -> WC3 tu doi cho, chi bo chon
+            call wc3mm_InvClearCarry(pid)
+            call wc3mm_InvRenderLocal(pid)
+        endif
+    elseif ev >= 206 and ev <= 213 then
+        set s = ev - 200
+        if wc3mm_invCarry[pid] >= 0 then
+            set wc3mm_invSuppressClickT = wc3mm_invClock + 0.40
+            call wc3mm_InvPlaceAt(pid, s)
+        endif
+    elseif ev == 300 then
+        if wc3mm_invCarry[pid] >= 0 then
+            call wc3mm_InvClearCarry(pid)
+            call wc3mm_InvRenderLocal(pid)
+        endif
+        call wc3mm_InvPendCancel(pid)
+    elseif ev == 400 then
+        if wc3mm_invCarry[pid] >= 6 then
+            call wc3mm_InvDropOrSellExt(pid)
+        endif
+    elseif ev >= 506 and ev <= 513 then
+        call wc3mm_InvClearCarry(pid)
+        call wc3mm_InvSellNearest(pid, ev - 500)
+    elseif ev == 900 then
+        if wc3mm_invPendHero[pid] != null and wc3mm_invPendPhase[pid] == 2 then
+            call UnitUseItem(wc3mm_invPendHero[pid], wc3mm_invPendItem[pid])
+        endif
+    endif
+endfunction
+
+// Goi tai may nguoi choi pid (GetLocalPlayer). Kenh dong bo da san sang -> gui cho moi may; chua -> xu ly tai cho.
+function wc3mm_InvSend takes integer pid, integer ev returns nothing
+    if wc3mm_invSyncOk[pid] then
+        call BlzSendSyncData(wc3mm_INV_SYNC, I2S(ev))
+    else
+        call wc3mm_InvAct(pid, ev)
+    endif
+endfunction
+
+function wc3mm_InvOnSync takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    local string d = BlzGetTriggerSyncData()
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    if d == "ping" then
+        set wc3mm_invSyncOk[pid] = true
+    elseif wc3mm_invSyncOk[pid] then
+        call wc3mm_InvAct(pid, S2I(d))
+    endif
+endfunction
+
+function wc3mm_InvSyncPing takes nothing returns nothing
+    call DestroyTimer(GetExpiredTimer())
+    call BlzSendSyncData(wc3mm_INV_SYNC, "ping")
+endfunction
+
+// 0.05s, dong bo: trang thai dung item / ban do tu kho phu
 function wc3mm_InvUseTick takes nothing returns nothing
     local integer pid = 0
     local unit u
     local item it
+    local integer ph
+    local integer uo
+    local integer co
     loop
         exitwhen pid >= bj_MAX_PLAYERS
-        set u = wc3mm_invUseU[pid]
+        set u = wc3mm_invPendHero[pid]
         if u != null then
-            set it = wc3mm_invUseIt[pid]
-            set wc3mm_invUseT[pid] = wc3mm_invUseT[pid] + 0.10
-            if GetUnitTypeId(u) == 0 or GetWidgetLife(u) <= 0.405 then
-                call wc3mm_InvCancelUse(pid)
-            elseif not UnitHasItem(u, it) then
-                // da dung het / item bien mat -> tra item bi day ra (neu co) ve o chinh
-                call wc3mm_InvFinishUse(pid)
-            elseif GetItemCharges(it) != wc3mm_invUseChg[pid] then
-                // dung 1 lan (tru charge) -> tra ve kho phu
-                call wc3mm_InvFinishUse(pid)
-            elseif wc3mm_invUseMode[pid] == 1 then
-                // UnitUseItem that bai ngay sau khi chuyen o -> thu lai 1 lan
-                if UnitUseItem(u, it) then
-                    set wc3mm_invUseMode[pid] = 0
-                    set wc3mm_invUseT[pid] = 0.0
-                else
-                    // item chu dong can chi muc tieu -> mo con tro chon muc tieu bang phim Numpad cua o chinh
-                    set wc3mm_invUseMode[pid] = 2
-                    set wc3mm_invUseT[pid] = 0.0
+            set it = wc3mm_invPendItem[pid]
+            set ph = wc3mm_invPendPhase[pid]
+            set uo = 852008 + wc3mm_invPendNat[pid]
+            set wc3mm_invPendT[pid] = wc3mm_invPendT[pid] + 0.05
+            if GetUnitTypeId(u) == 0 then
+                call wc3mm_InvPendClear(pid)
+            elseif not wc3mm_InvItemAlive(it) or not UnitHasItem(u, it) then
+                // thuoc 1 lan da dung het / item bien mat -> tra item bi day ra ve o chinh
+                call wc3mm_InvPendFinish(pid)
+            elseif GetWidgetLife(u) <= 0.405 then
+                call wc3mm_InvPendFinish(pid)
+            elseif ph == 1 then
+                // cho 50..100ms sau khi doi o (thanh kho chinh cua WC3 da cap nhat) -> bam phim Numpad that cua o ns
+                if wc3mm_invPendT[pid] >= 0.10 then
+                    set wc3mm_invPendPhase[pid] = 2
+                    set wc3mm_invPendKeyT[pid] = wc3mm_invPendT[pid]
                     if GetLocalPlayer() == Player(pid) then
-                        call UnitDropItemSlot(null, null, 7780 + wc3mm_invUsePhys[pid])
+                        if not UnitDropItemSlot(null, null, 7780 + wc3mm_invPendNat[pid]) then
+                            call wc3mm_InvSend(pid, 900)
+                        endif
                     endif
                 endif
-            elseif wc3mm_invUseTgt[pid] then
-                // item can chi muc tieu da duoc dung len muc tieu
-                if wc3mm_invUseT[pid] >= 0.30 then
-                    call wc3mm_InvFinishUse(pid)
+            elseif GetItemCharges(it) < wc3mm_invPendChg[pid] and ph < 4 then
+                call wc3mm_InvPendMarkUsed(pid)
+            elseif ph == 2 then
+                if wc3mm_invPendT[pid] - wc3mm_invPendKeyT[pid] >= wc3mm_INV_PEND_DEADLINE then
+                    call wc3mm_InvPendFinish(pid)
                 endif
-            elseif wc3mm_invUseMode[pid] == 2 then
-                // dang cho nguoi choi chon muc tieu / huy
-                if wc3mm_invUseT[pid] >= 10.0 then
-                    call wc3mm_InvFinishUse(pid)
+            elseif ph == 3 then
+                // dang di toi / dang niem: chi tra ve neu Hero dung han (bi ngat) hoac qua lau
+                set co = GetUnitCurrentOrder(u)
+                if (co == 0 and wc3mm_invPendT[pid] - wc3mm_invPendOrdT[pid] >= 0.50) or wc3mm_invPendT[pid] >= 20.0 then
+                    call wc3mm_InvPendFinish(pid)
                 endif
-            elseif wc3mm_invUseT[pid] >= 0.10 then
-                // item dung ngay da kich hoat (con charge / hoi chieu) -> tra ve kho phu
-                call wc3mm_InvFinishUse(pid)
+            elseif ph == 4 then
+                set wc3mm_invPendRet[pid] = wc3mm_invPendRet[pid] - 0.05
+                if wc3mm_invPendRet[pid] <= 0.0 then
+                    set co = GetUnitCurrentOrder(u)
+                    if co == 0 or co != wc3mm_invPendUseOrd[pid] or wc3mm_invPendT[pid] - wc3mm_invPendUseT[pid] >= 12.0 then
+                        call wc3mm_InvPendFinish(pid)
+                    endif
+                endif
+            endif
+        endif
+        set u = wc3mm_invSellHero[pid]
+        if u != null then
+            set it = wc3mm_invSellItem[pid]
+            set wc3mm_invSellT[pid] = wc3mm_invSellT[pid] + 0.05
+            if GetUnitTypeId(u) == 0 then
+                call wc3mm_InvSellClear(pid)
+            elseif wc3mm_invSellPawned[pid] or not wc3mm_InvItemAlive(it) or not UnitHasItem(u, it) then
+                // da ban xong -> tra item bi day ra ve o chinh
+                if wc3mm_invSellT[pid] >= 0.10 then
+                    call wc3mm_InvSellRestore(pid)
+                endif
+            elseif (wc3mm_invSellT[pid] >= 0.30 and GetUnitCurrentOrder(u) != wc3mm_invSellOrd[pid]) or (wc3mm_invSellT[pid] >= 0.50 and wc3mm_invSellOrd[pid] == 0) then
+                // lenh ban bi ngat (Hero di cho khac) -> item ve lai o phu
+                call wc3mm_InvSellRestore(pid)
+            elseif wc3mm_invSellT[pid] >= 15.0 then
+                call wc3mm_InvSellRestore(pid)
             endif
         endif
         set pid = pid + 1
     endloop
-    set u = null
-    set it = null
-endfunction
-
-// ---------------------------------------------------------------- tha xuong dat
-function wc3mm_InvDropTickRemove takes integer i returns nothing
-    set wc3mm_invDrN = wc3mm_invDrN - 1
-    set wc3mm_invDrU[i] = wc3mm_invDrU[wc3mm_invDrN]
-    set wc3mm_invDrI[i] = wc3mm_invDrI[wc3mm_invDrN]
-    set wc3mm_invDrX[i] = wc3mm_invDrX[wc3mm_invDrN]
-    set wc3mm_invDrY[i] = wc3mm_invDrY[wc3mm_invDrN]
-    set wc3mm_invDrT[i] = wc3mm_invDrT[wc3mm_invDrN]
-    set wc3mm_invDrU[wc3mm_invDrN] = null
-    set wc3mm_invDrI[wc3mm_invDrN] = null
-endfunction
-
-function wc3mm_InvDropAt takes unit u, item it, real x, real y returns nothing
-    local real dx = x - GetUnitX(u)
-    local real dy = y - GetUnitY(u)
-    local integer i = 0
-    if dx * dx + dy * dy <= 300.0 * 300.0 then
-        call SetItemPosition(it, x, y)
-        set it = null
-        return
-    endif
-    // xa: di chuyen Hero toi do roi tha (giong kho chinh)
-    loop
-        exitwhen i >= wc3mm_invDrN
-        if wc3mm_invDrU[i] == u then
-            call wc3mm_InvDropTickRemove(i)
-            exitwhen true
-        endif
-        set i = i + 1
-    endloop
-    if wc3mm_invDrN < 16 then
-        set wc3mm_invDrU[wc3mm_invDrN] = u
-        set wc3mm_invDrI[wc3mm_invDrN] = it
-        set wc3mm_invDrX[wc3mm_invDrN] = x
-        set wc3mm_invDrY[wc3mm_invDrN] = y
-        set wc3mm_invDrT[wc3mm_invDrN] = 0.0
-        set wc3mm_invDrN = wc3mm_invDrN + 1
-        set wc3mm_invSelfOrder = true
-        call IssuePointOrder(u, "move", x, y)
-        set wc3mm_invSelfOrder = false
-    endif
-    set it = null
-endfunction
-
-function wc3mm_InvDropTick takes nothing returns nothing
-    local integer i = 0
-    local unit u
-    local item it
-    local real dx
-    local real dy
-    local boolean done
-    loop
-        exitwhen i >= wc3mm_invDrN
-        set u = wc3mm_invDrU[i]
-        set it = wc3mm_invDrI[i]
-        set done = false
-        set wc3mm_invDrT[i] = wc3mm_invDrT[i] + 0.10
-        if GetUnitTypeId(u) == 0 or GetWidgetLife(u) <= 0.405 or GetItemTypeId(it) == 0 or IsItemOwned(it) then
-            set done = true
-        else
-            set dx = wc3mm_invDrX[i] - GetUnitX(u)
-            set dy = wc3mm_invDrY[i] - GetUnitY(u)
-            if dx * dx + dy * dy <= 300.0 * 300.0 then
-                call SetItemPosition(it, wc3mm_invDrX[i], wc3mm_invDrY[i])
-                set done = true
-            elseif wc3mm_invDrT[i] >= 20.0 then
-                set done = true
-            endif
-        endif
-        if done then
-            call wc3mm_InvDropTickRemove(i)
-        else
-            set i = i + 1
-        endif
-    endloop
-    set u = null
-    set it = null
-endfunction
-
-function wc3mm_InvDropCarried takes integer pid, real x, real y returns nothing
-    local unit u = wc3mm_InvHero(pid)
-    local integer c = wc3mm_invCarry[pid]
-    local item it
-    if u != null and c >= 0 and wc3mm_invCarryU[pid] == u then
-        set it = UnitItemInSlot(u, c)
-        if it != null and it == wc3mm_invCarryI[pid] then
-            set it = UnitRemoveItemFromSlot(u, c)
-            if it != null then
-                call wc3mm_InvDropAt(u, it, x, y)
-            endif
-        endif
-    endif
-    call wc3mm_InvClearCarry(pid)
-    call wc3mm_InvRenderLocal(pid)
     set u = null
     set it = null
 endfunction
@@ -3257,8 +3980,17 @@ endfunction
 function wc3mm_InvOnMouseDown takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
     local mousebuttontype b = BlzGetTriggerPlayerMouseButton()
+    local real x = BlzGetTriggerPlayerMouseX()
+    local real y = BlzGetTriggerPlayerMouseY()
+    if x != 0.0 or y != 0.0 then
+        set wc3mm_invMX[pid] = x
+        set wc3mm_invMY[pid] = y
+        set wc3mm_invMOk[pid] = true
+    endif
     if b == MOUSE_BUTTON_TYPE_RIGHT then
         set wc3mm_invMBtn[pid] = 2
+        // v6: chuot phai khi dang chon muc tieu cho item lay tu kho phu = huy
+        call wc3mm_InvPendCancel(pid)
     elseif b == MOUSE_BUTTON_TYPE_LEFT then
         set wc3mm_invMBtn[pid] = 1
     else
@@ -3325,30 +4057,16 @@ function wc3mm_InvOnHover takes nothing returns nothing
     endif
 endfunction
 
-// Chuot trai ra ngoai the gioi khi dang cam -> tha xuong dat
-function wc3mm_InvOnWorldClick takes nothing returns nothing
+// v6: toa do chuot tren the gioi (dong bo) - dung cho tha do / ban do tu kho phu
+function wc3mm_InvOnMouseMove takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local framehandle f = BlzGetTriggerFrame()
-    local location l
-    set f = null
-    if wc3mm_invCarry[pid] < 0 then
-        return
+    local real x = BlzGetTriggerPlayerMouseX()
+    local real y = BlzGetTriggerPlayerMouseY()
+    if x != 0.0 or y != 0.0 then
+        set wc3mm_invMX[pid] = x
+        set wc3mm_invMY[pid] = y
+        set wc3mm_invMOk[pid] = true
     endif
-    if wc3mm_invMBtn[pid] == 2 then
-        // chuot phai ra dat: bo chon
-        call wc3mm_InvClearCarry(pid)
-        call wc3mm_InvRenderLocal(pid)
-        return
-    endif
-    if wc3mm_invMBtn[pid] != 1 or wc3mm_invHovAny[pid] >= 0 then
-        return
-    endif
-    set l = BlzGetTriggerPlayerMousePosition()
-    if l != null then
-        call wc3mm_InvDropCarried(pid, GetLocationX(l), GetLocationY(l))
-        call RemoveLocation(l)
-    endif
-    set l = null
 endfunction
 
 function wc3mm_InvOnEsc takes nothing returns nothing
@@ -3357,14 +4075,51 @@ function wc3mm_InvOnEsc takes nothing returns nothing
         call wc3mm_InvClearCarry(pid)
         call wc3mm_InvRenderLocal(pid)
     endif
+    // v6: ESC khi dang chon muc tieu cho item lay tu kho phu = huy, tra item ve
+    call wc3mm_InvPendCancel(pid)
+endfunction
+
+// v6: item lay tu kho phu da duoc dung that (Blink / thuoc / dich chuyen...)
+function wc3mm_InvOnUseItem takes nothing returns nothing
+    local unit u = GetTriggerUnit()
+    local item it = GetManipulatedItem()
+    local integer pid = GetPlayerId(GetOwningPlayer(u))
+    if pid >= 0 and pid < bj_MAX_PLAYERS and u != null and it != null then
+        if wc3mm_invPendHero[pid] == u and wc3mm_invPendItem[pid] == it then
+            call wc3mm_InvPendMarkUsed(pid)
+        endif
+    endif
+    set u = null
+    set it = null
+endfunction
+
+// v6: item ban tu kho phu da duoc cua hang mua
+function wc3mm_InvOnPawn takes nothing returns nothing
+    local unit u = GetTriggerUnit()
+    local item it = GetManipulatedItem()
+    local integer pid = GetPlayerId(GetOwningPlayer(u))
+    if pid >= 0 and pid < bj_MAX_PLAYERS and u != null and it != null then
+        if wc3mm_invSellHero[pid] == u and wc3mm_invSellItem[pid] == it then
+            set wc3mm_invSellPawned[pid] = true
+        endif
+    endif
+    set u = null
+    set it = null
 endfunction
 
 function wc3mm_InvOnChat takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    if GetEventPlayerChatString() == "-invlog" then
+        if wc3mm_InvHero(pid) != null then
+            call UnitItemInSlot(wc3mm_InvHero(pid), -18021)
+            call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Kho đồ phụ]|r Đã ghi chi tiết 14 ô của Hero vào wc3_inv18.log (thư mục x86 hoặc %TEMP%).")
+        endif
+        return
+    endif
     if wc3mm_InvHero(pid) == null then
         call DisplayTimedTextToPlayer(Player(pid), 0, 0, 10.0, "|cffe8c46a[Kho đồ phụ]|r Hãy chọn Hero của bạn. Cần nạp |cffffffffwc3_inv18.dll|r (chạy wc3_inv18_attach.exe sau khi vào trận) để Hero có 14 ô.")
     else
-        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 10.0, "|cffe8c46a[Kho đồ phụ]|r 8 ô phía trên thông tin Hero. Chuột trái: dùng item. Chuột phải ô rồi chuột trái ô khác: đổi chỗ. Chuột phải ô rồi chuột trái ra đất: thả đồ.")
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 15.0, "|cffe8c46a[Kho đồ phụ v6]|r 8 ô phía trên thông tin Hero. Chuột trái: dùng item (Blink/item chọn mục tiêu hiện con trỏ của game). Chuột phải ô rồi chuột trái ô khác: đổi chỗ. Chuột phải ô rồi chuột trái ra đất: thả đồ; chuột trái vào cửa hàng: bán. Ctrl + chuột phải ô phụ: bán cho cửa hàng gần nhất. Gõ -invlog: ghi chi tiết item vào wc3_inv18.log.")
     endif
 endfunction
 
@@ -3385,13 +4140,17 @@ function wc3mm_InvOnOrder takes nothing returns nothing
         call wc3mm_InvClearCarry(pid)
         call wc3mm_InvRenderLocal(pid)
     endif
-    // item dang dung tam tu kho phu: ghi nhan lenh chi muc tieu
-    if pid >= 0 and pid < bj_MAX_PLAYERS and wc3mm_invUseU[pid] == u and u != null then
-        if oid == 852008 + wc3mm_invUsePhys[pid] then
-            // lenh dung item (co the la luc bat dau chon muc tieu)
-        elseif GetTriggerEventId() == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER or GetTriggerEventId() == EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER then
-            set wc3mm_invUseTgt[pid] = true
-            set wc3mm_invUseT[pid] = 0.0
+    // v6: item dang dung tam tu kho phu
+    if pid >= 0 and pid < bj_MAX_PLAYERS and wc3mm_invPendHero[pid] == u and u != null then
+        if oid == 852008 + wc3mm_invPendNat[pid] then
+            // lenh dung item cua o ns (dung ngay, hoac nguoi choi da chon muc tieu) -> cho USE_ITEM
+            if wc3mm_invPendPhase[pid] <= 2 then
+                set wc3mm_invPendPhase[pid] = 3
+                set wc3mm_invPendOrdT[pid] = wc3mm_invPendT[pid]
+            endif
+        elseif (wc3mm_invPendPhase[pid] == 2 and wc3mm_invPendT[pid] - wc3mm_invPendKeyT[pid] >= 0.30) or wc3mm_invPendPhase[pid] >= 3 then
+            // ra lenh khac (huy chon muc tieu / di chuyen / tan cong...) -> tra item ve kho phu
+            call wc3mm_InvPendFinish(pid)
         endif
     endif
     loop
@@ -3427,6 +4186,16 @@ function wc3mm_InvPickTick takes nothing returns nothing
     local real dy
     local boolean done
     set wc3mm_invClock = wc3mm_invClock + 0.10
+    // v6: bo chon item o phu neu da doi unit dang chon qua 0.5s
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if wc3mm_invCarry[i] >= 6 and wc3mm_sel[i] != wc3mm_invCarryU[i] and wc3mm_invClock - wc3mm_invSelT[i] >= 0.50 then
+            call wc3mm_InvClearCarry(i)
+            call wc3mm_InvRenderLocal(i)
+        endif
+        set i = i + 1
+    endloop
+    set i = 0
     loop
         exitwhen i >= wc3mm_pkN
         set u = wc3mm_pkU[i]
@@ -3639,61 +4408,40 @@ endfunction
 function wc3mm_InvOnSelect takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
     set wc3mm_sel[pid] = GetTriggerUnit()
-    if wc3mm_invCarry[pid] >= 0 and wc3mm_invCarryU[pid] != GetTriggerUnit() then
+    set wc3mm_invSelT[pid] = wc3mm_invClock
+    // v6: dang cam item o kho chinh -> bo chon ngay; dang cam o phu -> giu 0.5s (click vao cua hang de ban lam doi lua chon)
+    if wc3mm_invCarry[pid] >= 0 and wc3mm_invCarry[pid] < 6 and wc3mm_invCarryU[pid] != GetTriggerUnit() then
         call wc3mm_InvClearCarry(pid)
     endif
 endfunction
 
-// v4: doc chuot qua DLL (khong can hook moi).
-// UnitDropItemSlot(null, null, 7771) bat bo doc; UnitInventorySize(null) tra ve:
-//   100 + o : vua nhan chuot PHAI tren o (0..13)
-//   200 + o : vua nhan chuot TRAI tren o (0..13)
-//   300     : vua nhan chuot PHAI ngoai cac o
-//   0       : khong co gi
+// v4/v6: doc chuot qua DLL (khong can hook moi). Chay TAI MAY tung nguoi choi.
+// UnitDropItemSlot(null, null, 7771) bat bo doc; UnitInventorySize(null) tra ve ma su kien (xem wc3mm_InvAct).
+// v6: ma su kien duoc gui qua BlzSendSyncData de moi may cung xu ly (an toan khi choi mang).
 function wc3mm_InvPollMouse takes nothing returns nothing
-    local integer pid
-    local unit u
+    local integer pid = GetPlayerId(GetLocalPlayer())
     local integer ev
-    local integer s
-    set wc3mm_invClock = wc3mm_invClock + 0.03
-    set pid = GetPlayerId(GetLocalPlayer())
-    set u = wc3mm_InvHero(pid)
-    if u == null then
-        set u = null
+    if wc3mm_InvHero(pid) == null and wc3mm_invCarry[pid] < 0 and wc3mm_invPendHero[pid] == null then
         return
     endif
     call UnitDropItemSlot(null, null, 7771)
     set ev = UnitInventorySize(null)
-    if ev == 0 then
-        set u = null
-        return
+    // chi gui su kien co tac dung (giam luu luong dong bo khi choi mang)
+    if ev == 400 and wc3mm_invCarry[pid] < 6 then
+        set ev = 0
+    elseif ev >= 200 and ev <= 213 and wc3mm_invCarry[pid] < 0 then
+        set ev = 0
+    elseif ev == 300 and wc3mm_invCarry[pid] < 0 and wc3mm_invPendHero[pid] == null then
+        set ev = 0
     endif
-    if ev >= 100 and ev <= 113 then
-        set s = ev - 100
-        call wc3mm_InvRightSlot(pid, s)
-    elseif ev >= 200 and ev <= 205 then
-        set s = ev - 200
-        if wc3mm_invCarry[pid] >= 6 then
-            set wc3mm_invSuppressClickT = wc3mm_invClock + 0.40
-            call wc3mm_InvPlaceAt(pid, s)
-        elseif wc3mm_invCarry[pid] >= 0 then
-            // dang cam o chinh, bam o chinh khac -> WC3 tu doi cho, chi bo chon
-            call wc3mm_InvClearCarry(pid)
-            call wc3mm_InvRenderLocal(pid)
-        endif
-    elseif ev >= 206 and ev <= 213 then
-        set s = ev - 200
-        if wc3mm_invCarry[pid] >= 0 then
-            set wc3mm_invSuppressClickT = wc3mm_invClock + 0.40
-            call wc3mm_InvPlaceAt(pid, s)
-        endif
-    elseif ev == 300 then
-        if wc3mm_invCarry[pid] >= 0 then
-            call wc3mm_InvClearCarry(pid)
-            call wc3mm_InvRenderLocal(pid)
-        endif
+    if ev != 0 then
+        call wc3mm_InvSend(pid, ev)
     endif
-    set u = null
+endfunction
+
+// v6: tu sua chi so dinh ky (dong bo): DLL them lai ability bi mat (bien hinh...), go ability thua
+function wc3mm_InvHealTick takes nothing returns nothing
+    call UnitItemInSlot(null, -18019)
 endfunction
 
 function wc3mm_InvInit takes nothing returns nothing
@@ -3702,28 +4450,42 @@ function wc3mm_InvInit takes nothing returns nothing
     local trigger o = CreateTrigger()
     local trigger md = CreateTrigger()
     local trigger mu = CreateTrigger()
-    local trigger wc = CreateTrigger()
+    local trigger mm = CreateTrigger()
     local trigger e = CreateTrigger()
+    local trigger ui = CreateTrigger()
+    local trigger pw = CreateTrigger()
+    local trigger sy = CreateTrigger()
     local integer i = 0
     // bao DLL (neu co) day la tran moi -> xoa bang o ao cu
     call UnitItemInSlot(null, -18018)
     if wc3mm_ht == null then
         set wc3mm_ht = InitHashtable()
     endif
+    if wc3mm_invGrp == null then
+        set wc3mm_invGrp = CreateGroup()
+    endif
     loop
         exitwhen i >= bj_MAX_PLAYERS
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-bag", true)
+        call TriggerRegisterPlayerChatEvent(c, Player(i), "-invlog", true)
         call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_ORDER, null)
         call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER, null)
         call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER, null)
         call TriggerRegisterPlayerUnitEvent(s, Player(i), EVENT_PLAYER_UNIT_SELECTED, null)
+        call TriggerRegisterPlayerUnitEvent(ui, Player(i), EVENT_PLAYER_UNIT_USE_ITEM, null)
+        call TriggerRegisterPlayerUnitEvent(pw, Player(i), EVENT_PLAYER_UNIT_PAWN_ITEM, null)
         call TriggerRegisterPlayerEvent(md, Player(i), EVENT_PLAYER_MOUSE_DOWN)
         call TriggerRegisterPlayerEvent(mu, Player(i), EVENT_PLAYER_MOUSE_UP)
+        call TriggerRegisterPlayerEvent(mm, Player(i), EVENT_PLAYER_MOUSE_MOVE)
         call BlzTriggerRegisterPlayerKeyEvent(e, Player(i), OSKEY_ESCAPE, 0, true)
+        call BlzTriggerRegisterPlayerSyncEvent(sy, Player(i), wc3mm_INV_SYNC, false)
         set wc3mm_invHov[i] = -1
         set wc3mm_invHovAny[i] = -1
         set wc3mm_invCarry[i] = -1
         set wc3mm_invMBtn[i] = 0
+        set wc3mm_invPendPhase[i] = 0
+        set wc3mm_invMOk[i] = false
+        set wc3mm_invSyncOk[i] = false
         set i = i + 1
     endloop
     call TriggerAddAction(c, function wc3mm_InvOnChat)
@@ -3731,13 +4493,17 @@ function wc3mm_InvInit takes nothing returns nothing
     call TriggerAddAction(s, function wc3mm_InvOnSelect)
     call TriggerAddAction(md, function wc3mm_InvOnMouseDown)
     call TriggerAddAction(mu, function wc3mm_InvOnMouseUp)
-    call BlzTriggerRegisterFrameEvent(wc, BlzGetOriginFrame(ORIGIN_FRAME_WORLD_FRAME, 0), FRAMEEVENT_MOUSE_UP)
-    call TriggerAddAction(wc, function wc3mm_InvOnWorldClick)
+    call TriggerAddAction(mm, function wc3mm_InvOnMouseMove)
     call TriggerAddAction(e, function wc3mm_InvOnEsc)
+    call TriggerAddAction(ui, function wc3mm_InvOnUseItem)
+    call TriggerAddAction(pw, function wc3mm_InvOnPawn)
+    call TriggerAddAction(sy, function wc3mm_InvOnSync)
     call TimerStart(CreateTimer(), 0.1, true, function wc3mm_InvPickTick)
-    call TimerStart(CreateTimer(), 0.1, true, function wc3mm_InvUseTick)
-    call TimerStart(CreateTimer(), 0.1, true, function wc3mm_InvDropTick)
+    call TimerStart(CreateTimer(), 0.05, true, function wc3mm_InvUseTick)
+    call TimerStart(CreateTimer(), 0.5, true, function wc3mm_InvHealTick)
     call TimerStart(CreateTimer(), 0.03, true, function wc3mm_InvPollMouse)
+    // kenh dong bo: moi may gui "ping"; khi nhan duoc thi su kien chuot cua nguoi choi do di qua BlzSendSyncData
+    call TimerStart(CreateTimer(), 0.50, false, function wc3mm_InvSyncPing)
     // UI tao sau khi wc3mm_BuildUI da nap TOC (wc3mm_custom)
     call TimerStart(CreateTimer(), 0.05, false, function wc3mm_InvBuildUI)
     set s = null
@@ -3745,8 +4511,11 @@ function wc3mm_InvInit takes nothing returns nothing
     set o = null
     set md = null
     set mu = null
-    set wc = null
+    set mm = null
     set e = null
+    set ui = null
+    set pw = null
+    set sy = null
 endfunction
 
 function wc3mm_Init takes nothing returns nothing
@@ -3772,6 +4541,7 @@ function wc3mm_Init takes nothing returns nothing
         set wc3mm_filt[i * 2] = ""
         set wc3mm_filt[i * 2 + 1] = ""
         set wc3mm_status[i] = ""
+        set wc3mm_utilCode[i] = ""
         set i = i + 1
     endloop
     call TriggerAddAction(t, function wc3mm_OnSelect)

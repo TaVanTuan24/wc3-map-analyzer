@@ -121,25 +121,56 @@
     boolean wc3mm_invUIReady = false
     boolean wc3mm_invShown = false
     boolean wc3mm_invSelfOrder = false
-    unit array wc3mm_invUseU
-    item array wc3mm_invUseIt
-    item array wc3mm_invUseOther
-    integer array wc3mm_invUseExt
-    integer array wc3mm_invUsePhys
-    integer array wc3mm_invUseChg
-    real array wc3mm_invUseT
-    boolean array wc3mm_invUseTgt
-    integer array wc3mm_invUseMode   // v5: 0 = UnitUseItem da kich hoat (dung ngay), 1 = cho thu lai UnitUseItem, 2 = item can chi muc tieu (da gui phim Numpad)
-    integer wc3mm_invDrN = 0
-    unit array wc3mm_invDrU
-    item array wc3mm_invDrI
-    real array wc3mm_invDrX
-    real array wc3mm_invDrY
-    real array wc3mm_invDrT
+    // ---- wc3mm_inv v6: dung item chu dong tu kho phu (pending-active) ----
+    unit array wc3mm_invPendHero
+    item array wc3mm_invPendItem
+    integer array wc3mm_invPendExt
+    integer array wc3mm_invPendNat
+    item array wc3mm_invPendDisp
+    integer array wc3mm_invPendPhase   // 0 = khong, 1 = cho gui phim Numpad, 2 = cho nguoi choi (con tro/ dung ngay), 3 = dang thuc hien lenh dung item, 4 = da dung (cho tra ve)
+    integer array wc3mm_invPendChg
+    integer array wc3mm_invPendUseOrd
+    real array wc3mm_invPendT
+    real array wc3mm_invPendKeyT
+    real array wc3mm_invPendOrdT
+    real array wc3mm_invPendRet
+    real array wc3mm_invPendUseT
+    constant real wc3mm_INV_PEND_DEADLINE = 8.0
+    // ---- wc3mm_inv v6: ban do tu kho phu cho cua hang ----
+    unit array wc3mm_invSellHero
+    item array wc3mm_invSellItem
+    unit array wc3mm_invSellShop
+    item array wc3mm_invSellDisp
+    integer array wc3mm_invSellExt
+    integer array wc3mm_invSellNat
+    integer array wc3mm_invSellOrd
+    real array wc3mm_invSellT
+    boolean array wc3mm_invSellPawned
+    unit wc3mm_invShopTmp = null
+    group wc3mm_invGrp = null
+    // ---- wc3mm_inv v6: toa do chuot the gioi (dong bo) + kenh BlzSendSyncData ----
+    real array wc3mm_invMX
+    real array wc3mm_invMY
+    boolean array wc3mm_invMOk
+    boolean array wc3mm_invSyncOk
+    real array wc3mm_invSelT
+    constant string wc3mm_INV_SYNC = "wc3inv"
     integer wc3mm_pkN = 0
     unit array wc3mm_pkU
     item array wc3mm_pkI
     boolean array wc3mm_pkMoved
     real array wc3mm_pkT
     boolean wc3mm_pkSelf = false
+    // ---- wc3mm_ v6.1: trang "Tiện ích" trong Menu F7 (gọi các chức năng udh_* / KEOQUAI_* gốc) ----
+    framehandle wc3mm_utilBox = null
+    framehandle wc3mm_utilRevBtn = null
+    framehandle wc3mm_utilSmBtn = null
+    framehandle wc3mm_utilPullTxt = null
+    framehandle wc3mm_utilCreateEdit = null
+    string array wc3mm_utilCode
+    // ---- wc3mm_ v6.2: điều khiển tạm thời unit của phe khác (ALLIANCE_SHARED_CONTROL / ADVANCED_CONTROL) ----
+    player array wc3mm_ctrlOwner
+    boolean array wc3mm_ctrlPrevBasic
+    boolean array wc3mm_ctrlPrevAdv
+    framehandle wc3mm_uCtrlBtn = null
     // ===== end wc3mm =====

@@ -1,4 +1,4 @@
-// wc3_inv18 - Phase 2: 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v6 - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -28,7 +28,7 @@ typedef uint32_t u32;
 
 /* ------------------------------------------------------------------ log */
 static FILE *g_log; static int g_lines, g_suppressed; static CRITICAL_SECTION g_lcs;
-#define LOG_MAX 600
+#define LOG_MAX 4000
 static void L(const char *fmt, ...) {
     if (!g_log) return;
     EnterCriticalSection(&g_lcs);
@@ -63,6 +63,10 @@ enum {
   N_BlzGetUnitBaseDamage, N_BlzSetUnitBaseDamage, N_BlzGetUnitArmor, N_BlzSetUnitArmor,
   N_BlzGetUnitMaxHP, N_BlzSetUnitMaxHP, N_BlzGetUnitMaxMana, N_BlzSetUnitMaxMana,
   N_GetHeroStr, N_SetHeroStr, N_GetHeroAgi, N_SetHeroAgi, N_GetHeroInt, N_SetHeroInt, N_IsUnitType,
+  N_STATS_END,
+  /* v6: optional natives, each feature degrades independently when missing */
+  N_UnitMakeAbilityPermanent = N_STATS_END, N_BlzGetAbilityRealLevelField, N_BlzGetUnitRealField, N_BlzSetUnitRealField,
+  N_BlzGetUnitAttackCooldown, N_BlzSetUnitAttackCooldown,
   N_COUNT
 };
 static const char *NAT_NAME[N_COUNT] = {
@@ -74,7 +78,9 @@ static const char *NAT_NAME[N_COUNT] = {
   "BlzGetItemAbility","BlzGetAbilityIntegerLevelField",
   "BlzGetUnitBaseDamage","BlzSetUnitBaseDamage","BlzGetUnitArmor","BlzSetUnitArmor",
   "BlzGetUnitMaxHP","BlzSetUnitMaxHP","BlzGetUnitMaxMana","BlzSetUnitMaxMana",
-  "GetHeroStr","SetHeroStr","GetHeroAgi","SetHeroAgi","GetHeroInt","SetHeroInt","IsUnitType" };
+  "GetHeroStr","SetHeroStr","GetHeroAgi","SetHeroAgi","GetHeroInt","SetHeroInt","IsUnitType",
+  "UnitMakeAbilityPermanent","BlzGetAbilityRealLevelField","BlzGetUnitRealField","BlzSetUnitRealField",
+  "BlzGetUnitAttackCooldown","BlzSetUnitAttackCooldown" };
 static const char *NAT_SIG[N_COUNT] = {
   "(Hunit;)I","(Hunit;I)Hitem;","(Hunit;Hitem;)B","(Hunit;Hitem;)B","(Hunit;I)Hitem;","(Hunit;II)B",
   "(Hunit;Hitem;)V","(Hunit;I)Hitem;","(Hunit;Hitem;I)B","(Hitem;)V","(Hunit;)V","(Hitem;)B",
@@ -84,7 +90,9 @@ static const char *NAT_SIG[N_COUNT] = {
   "(Hitem;I)Hability;","(Hability;Habilityintegerlevelfield;I)I",
   "(Hunit;I)I","(Hunit;II)V","(Hunit;)R","(Hunit;R)V",
   "(Hunit;)I","(Hunit;I)V","(Hunit;)I","(Hunit;I)V",
-  "(Hunit;B)I","(Hunit;IB)V","(Hunit;B)I","(Hunit;IB)V","(Hunit;B)I","(Hunit;IB)V","(Hunit;Hunittype;)B" };
+  "(Hunit;B)I","(Hunit;IB)V","(Hunit;B)I","(Hunit;IB)V","(Hunit;B)I","(Hunit;IB)V","(Hunit;Hunittype;)B",
+  "(Hunit;BI)B","(Hability;Habilityreallevelfield;I)R","(Hunit;Hunitrealfield;)R","(Hunit;Hunitrealfield;R)B",
+  "(Hunit;I)R","(Hunit;RI)V" };
 static uintptr_t g_rec[N_COUNT]; static u32 g_orig[N_COUNT];
 #define O1(n,a)     (((fn1)g_orig[n])(a))
 #define O2(n,a,b)   (((fn2)g_orig[n])(a,b))
@@ -111,19 +119,25 @@ static ventry g_v[MAXU];
    refs  = number of virtual-slot items of 'unit' that carry 'abil'
    added = WE called UnitAddAbility(unit, abil) (so we must remove it when refs reach 0 and no native item carries it)
    ap*   = stat delta WE applied directly for duplicate copies (always reverted exactly) */
-typedef struct { u32 unit, abil; int refs; int added; int ap_dmg, ap_arm, ap_hp, ap_mp, ap_str, ap_agi, ap_int; } aref;
+/* v6 stat kinds (duplicate copies / failed adds get these applied directly, always reverted exactly) */
+enum { ST_DMG, ST_ARM, ST_HP, ST_MP, ST_STR, ST_AGI, ST_INT, ST_HPR, ST_AS, ST_MS, ST_MPR, ST_N };
+/* fail   = UnitAddAbility refused the ability (requirements / not addable) -> stats of ALL copies applied directly
+   orphan = no virtual copy left but our hidden copy must stay because a native item carries the same rawcode
+            (removing it could strip the item's own instance) -> one copy's stats are compensated negatively */
+typedef struct { u32 unit, abil; int refs; int added; int fail; int orphan; int ap[ST_N]; } aref;
 static u32 g_slot_ab[MAXU][EXT][8]; static unsigned char g_slot_nab[MAXU][EXT];
 static int g_stats_ok;
 static void revert_all_stats(void);
 static aref g_a[MAXA];
 static float g_hx, g_hy; static int g_hide_ok;
 static int g_session;
+static int g_ilog;
 static volatile LONG g_pending_reset;
 
 static void reset_state(const char *why) {
     int n = 0; for (int i = 0; i < MAXU; i++) if (g_v[i].unit) n++;
     revert_all_stats();
-    memset(g_v, 0, sizeof g_v); memset(g_a, 0, sizeof g_a); memset(g_slot_nab, 0, sizeof g_slot_nab); g_hide_ok = 0; g_session++;
+    memset(g_v, 0, sizeof g_v); memset(g_a, 0, sizeof g_a); memset(g_slot_nab, 0, sizeof g_slot_nab); g_hide_ok = 0; g_session++; g_ilog = 0;
     L("[reset] session %d (%s), cleared %d unit entries", g_session, why, n);
 }
 static ventry *vfind(u32 u) {
@@ -159,7 +173,7 @@ static int vfree(ventry *e) { if (!e) return -1; for (int s = 0; s < EXT; s++) i
 static aref *afind(u32 u, u32 a, int create) {
     for (int i = 0; i < MAXA; i++) if (g_a[i].unit == u && g_a[i].abil == a) return &g_a[i];
     if (!create) return NULL;
-    for (int i = 0; i < MAXA; i++) if (!g_a[i].unit) { g_a[i].unit = u; g_a[i].abil = a; g_a[i].refs = 0; g_a[i].added = 0; return &g_a[i]; }
+    for (int i = 0; i < MAXA; i++) if (!g_a[i].unit) { memset(&g_a[i], 0, sizeof g_a[i]); g_a[i].unit = u; g_a[i].abil = a; return &g_a[i]; }
     L("[error] ability ref table full"); return NULL;
 }
 static u32 g_cnt_off, g_arr_off;  /* CItem: ability count / ability slot array (stride 0x14, raw id at +0x10) */
@@ -176,29 +190,55 @@ static int item_abils(u32 it, u32 *out, int max) {
     return n;
 }
 
-/* ------------------------------------------------------------------ v5: ability sync + duplicate stacking */
+/* ------------------------------------------------------------------ v6: ability sync + duplicate stacking */
 #define FC(a,b,c,d) (((u32)(a) << 24) | ((u32)(b) << 16) | ((u32)(c) << 8) | (u32)(d))
-enum { ST_DMG, ST_ARM, ST_HP, ST_MP, ST_STR, ST_AGI, ST_INT, ST_N };
 static const u32 ST_FIELD[ST_N] = { FC('I','a','t','t'), FC('I','d','e','f'), FC('I','l','i','f'), FC('I','m','a','n'),
-                                    FC('I','s','t','r'), FC('I','a','g','i'), FC('I','i','n','t') };
+                                    FC('I','s','t','r'), FC('I','a','g','i'), FC('I','i','n','t'), FC('I','h','p','r'),
+                                    FC('I','s','x','1'), FC('I','m','v','b'), FC('I','m','r','p') };
+static const char *ST_NAME[ST_N] = { "dmg", "arm", "hp", "mp", "str", "agi", "int", "hpregen", "atkspd", "movespd", "manaregen%" };
+/* real-valued fields are stored x1000 */
+static int st_real(int k) { return k == ST_AS || k == ST_MPR; }
+static int g_perm_ok, g_rfield_ok, g_ufield_ok, g_as_ok;
+#define UF_HPR FC('u','h','p','r')
+/* Which kinds can be applied directly for extra copies.
+   ST_MS : WC3 itself never stacks item move-speed bonuses -> nothing to add.
+   ST_MPR: % of the unit's base regen, no exact setter -> logged only. */
+static int st_applies(int k) {
+    if (!g_stats_ok) return 0;
+    if (k == ST_MS || k == ST_MPR) return 0;
+    if (k == ST_HPR) return g_ufield_ok;
+    if (k == ST_AS) return g_as_ok;
+    return 1;
+}
 static void item_abil_stats(u32 it, u32 ab, int *st) {
     memset(st, 0, ST_N * sizeof(int));
     if (!g_stats_ok) return;
     u32 h = O2(N_BlzGetItemAbility, it, ab); if (!h) return;
-    for (int k = 0; k < ST_N; k++) st[k] = (int)O3(N_BlzGetAbilityIntegerLevelField, h, ST_FIELD[k], 0);
+    for (int k = 0; k < ST_N; k++) {
+        if (st_real(k)) {
+            if (!g_rfield_ok) continue;
+            float f = f_of(O3(N_BlzGetAbilityRealLevelField, h, ST_FIELD[k], 0));
+            if (f != f || f > 1000.0f || f < -1000.0f) continue; /* NaN / garbage */
+            st[k] = (int)(f * 1000.0f + (f >= 0 ? 0.5f : -0.5f));
+        } else {
+            st[k] = (int)O3(N_BlzGetAbilityIntegerLevelField, h, ST_FIELD[k], 0);
+        }
+    }
 }
 static int unit_alive(u32 u) { return u && O1(N_GetUnitTypeId, u) != 0; }
-static int native_carries(u32 u, u32 ab) {
+static u32 native_item_with(u32 u, u32 ab) {
     for (int s = 0; s < 6; s++) {
         u32 it = O2(N_UnitItemInSlot, u, s); if (!it) continue;
         u32 ab2[8]; int n = item_abils(it, ab2, 8);
-        for (int i = 0; i < n; i++) if (ab2[i] == ab) return 1;
+        for (int i = 0; i < n; i++) if (ab2[i] == ab) return it;
     }
     return 0;
 }
+static int native_carries(u32 u, u32 ab) { return native_item_with(u, ab) != 0; }
 static void real_arg_call3(int n, u32 u, float v) { O2(n, u, (u32)(uintptr_t)&v); }
-static void apply_stat(u32 u, int k, int d, int is_hero) {
-    float f;
+/* move the directly-applied value of stat k from oldv to newv */
+static void apply_stat(u32 u, int k, int oldv, int newv, int is_hero) {
+    float f; int d = newv - oldv;
     if (!d || !g_stats_ok) return;
     switch (k) {
     case ST_DMG: O3(N_BlzSetUnitBaseDamage, u, (u32)((int)O2(N_BlzGetUnitBaseDamage, u, 0) + d), 0); break;
@@ -208,70 +248,113 @@ static void apply_stat(u32 u, int k, int d, int is_hero) {
     case ST_STR: if (is_hero) O3(N_SetHeroStr, u, (u32)((int)O2(N_GetHeroStr, u, 0) + d), 0); break;
     case ST_AGI: if (is_hero) O3(N_SetHeroAgi, u, (u32)((int)O2(N_GetHeroAgi, u, 0) + d), 0); break;
     case ST_INT: if (is_hero) O3(N_SetHeroInt, u, (u32)((int)O2(N_GetHeroInt, u, 0) + d), 0); break;
+    case ST_HPR:
+        if (g_ufield_ok) { f = f_of(O2(N_BlzGetUnitRealField, u, UF_HPR)) + (float)d; O3(N_BlzSetUnitRealField, u, UF_HPR, (u32)(uintptr_t)&f); }
+        break;
+    case ST_AS:
+        /* attack cooldown: cd_new = cd * (1 + old) / (1 + new)  (exactly reversible) */
+        if (g_as_ok) {
+            float a = 1.0f + (float)oldv / 1000.0f, b = 1.0f + (float)newv / 1000.0f;
+            f = f_of(O2(N_BlzGetUnitAttackCooldown, u, 0));
+            if (f > 0.0f && a > 0.05f && b > 0.05f) { f = f * a / b; O3(N_BlzSetUnitAttackCooldown, u, (u32)(uintptr_t)&f, 0); }
+        }
+        break;
+    default: break;
     }
 }
-static int *ap_of(aref *r, int k) {
-    switch (k) { case ST_DMG: return &r->ap_dmg; case ST_ARM: return &r->ap_arm; case ST_HP: return &r->ap_hp;
-                 case ST_MP: return &r->ap_mp; case ST_STR: return &r->ap_str; case ST_AGI: return &r->ap_agi; }
-    return &r->ap_int;
+static int vindex(ventry *e) { return (int)(e - g_v); }
+static void set_applied(aref *r, const int *want, int hero) {
+    for (int k = 0; k < ST_N; k++) {
+        int w = st_applies(k) ? want[k] : 0;
+        if (w != r->ap[k]) {
+            apply_stat(r->unit, k, r->ap[k], w, hero);
+            T("  abil %c%c%c%c direct-stat %s %+d -> %+d (u=%08X refs=%d added=%d fail=%d orphan=%d)", (r->abil >> 24) & 0xFF, (r->abil >> 16) & 0xFF,
+              (r->abil >> 8) & 0xFF, r->abil & 0xFF, ST_NAME[k], r->ap[k], w, r->unit, r->refs, r->added, r->fail, r->orphan);
+            r->ap[k] = w;
+        }
+    }
 }
 static void revert_applied(aref *r) {
-    if (!unit_alive(r->unit)) { for (int k = 0; k < ST_N; k++) *ap_of(r, k) = 0; return; }
+    int zero[ST_N]; memset(zero, 0, sizeof zero);
+    if (!unit_alive(r->unit)) { memset(r->ap, 0, sizeof r->ap); return; }
     int hero = g_stats_ok ? (O2(N_IsUnitType, r->unit, 0) != 0) : 0; /* UNIT_TYPE_HERO = ConvertUnitType(0) */
-    for (int k = 0; k < ST_N; k++) { int *ap = ap_of(r, k); if (*ap) { apply_stat(r->unit, k, -*ap, hero); *ap = 0; } }
+    set_applied(r, zero, hero);
 }
 static void revert_all_stats(void) { for (int i = 0; i < MAXA; i++) if (g_a[i].unit) revert_applied(&g_a[i]); }
-static int vindex(ventry *e) { return (int)(e - g_v); }
+
+#define C4(a) (char)(((a) >> 24) & 0xFF), (char)(((a) >> 16) & 0xFF), (char)(((a) >> 8) & 0xFF), (char)((a) & 0xFF)
+static int add_hidden(u32 u, aref *r, const char *why) {
+    u32 ok = O2(N_UnitAddAbility, u, r->abil);
+    if (!ok || !O2(N_GetUnitAbilityLevel, u, r->abil)) {
+        r->fail = 1; r->added = 0;
+        L("[abil] %c%c%c%c ADD FAILED on u=%08X (%s) -> its standard stats are applied directly", C4(r->abil), u, why);
+        return 0;
+    }
+    O3(N_BlzUnitHideAbility, u, r->abil, 1);
+    if (g_perm_ok) O3(N_UnitMakeAbilityPermanent, u, 1, r->abil);   /* survives morph / transform */
+    r->added = 1; r->fail = 0;
+    T("  abil %c%c%c%c ADD u=%08X refs=%d (%s)", C4(r->abil), u, r->refs, why);
+    return 1;
+}
+static void remove_ours(u32 u, aref *r) {
+    if (g_perm_ok) O3(N_UnitMakeAbilityPermanent, u, 0, r->abil);
+    O2(N_UnitRemoveAbility, u, r->abil);
+    T("  abil %c%c%c%c REMOVE u=%08X", C4(r->abil), u);
+}
 
 /* Bring the abilities of unit u in line with its virtual slots.
-   - refs > 0 and ability not present on the unit -> we add it (hidden).
-   - duplicate copies whose bonus is NOT produced by the engine (ability already present from another
-     copy: native item or our own add) -> add the standard item stat fields directly, tracked in ap*. */
+   - refs > 0 and ability missing on the unit -> add it (hidden, permanent). Lost later (morph) -> re-added.
+   - duplicate copies the engine does not produce (ability already present from another copy) and copies whose
+     add FAILED -> standard item stat fields applied directly (dmg/armor/hp/mp/str/agi/int/hp-regen/attack-speed). */
 static void sync_unit_abils(u32 u) {
     if (!u) return;
     ventry *e = vfind(u);
+    int alive = unit_alive(u);
+    int hero = (g_stats_ok && alive) ? (O2(N_IsUnitType, u, 0) != 0) : 0;
     for (int i = 0; i < MAXA; i++) {
         aref *r = &g_a[i];
         if (r->unit != u) continue;
+        int want[ST_N]; memset(want, 0, sizeof want);
         if (r->refs <= 0 || !e) {
+            u32 nit = (r->added && alive) ? native_item_with(u, r->abil) : 0;
+            if (nit && O2(N_GetUnitAbilityLevel, u, r->abil)) {
+                if (!r->orphan) { r->orphan = 1; L("[abil] %c%c%c%c orphan on u=%08X: a native item carries it too -> keep hidden copy, compensate one copy", C4(r->abil), u); }
+                if (r->refs < 0) r->refs = 0;
+                int st[ST_N]; item_abil_stats(nit, r->abil, st);
+                for (int k = 0; k < ST_N; k++) want[k] = -st[k];
+                set_applied(r, want, hero);
+                continue;
+            }
             revert_applied(r);
-            if (r->added && unit_alive(u) && !native_carries(u, r->abil)) O2(N_UnitRemoveAbility, u, r->abil);
+            if (r->added && alive && O2(N_GetUnitAbilityLevel, u, r->abil)) remove_ours(u, r);
             memset(r, 0, sizeof *r);
             continue;
         }
-        if (!r->added && O2(N_GetUnitAbilityLevel, u, r->abil) == 0) {
-            O2(N_UnitAddAbility, u, r->abil); O3(N_BlzUnitHideAbility, u, r->abil, 1); r->added = 1;
-            T("  abil %c%c%c%c ADD u=%08X refs=%d", (r->abil >> 24) & 0xFF, (r->abil >> 16) & 0xFF, (r->abil >> 8) & 0xFF, r->abil & 0xFF, u, r->refs);
+        if (r->orphan) { r->orphan = 0; }
+        if (alive && !r->fail) {
+            int lvl = (int)O2(N_GetUnitAbilityLevel, u, r->abil);
+            if (!r->added && lvl == 0) add_hidden(u, r, "new");
+            else if (r->added && lvl == 0) { L("[heal] %c%c%c%c lost on u=%08X (morph/trigger) -> re-added", C4(r->abil), u); r->added = 0; add_hidden(u, r, "heal"); }
         }
-        int want[ST_N]; memset(want, 0, sizeof want);
-        if (g_stats_ok) {
-            int copies = 0, first[ST_N]; memset(first, 0, sizeof first);
+        if (g_stats_ok && e) {
+            int copies = 0, total[ST_N], first[ST_N]; memset(total, 0, sizeof total); memset(first, 0, sizeof first);
             int vi = vindex(e);
             for (int s = 0; s < EXT; s++) {
                 if (!vslot_valid(e, s)) continue;
                 for (int q = 0; q < g_slot_nab[vi][s]; q++) if (g_slot_ab[vi][s][q] == r->abil) {
                     int st[ST_N]; item_abil_stats(e->item[s], r->abil, st);
-                    for (int k = 0; k < ST_N; k++) { want[k] += st[k]; if (!copies) first[k] = st[k]; }
+                    for (int k = 0; k < ST_N; k++) { total[k] += st[k]; if (!copies) first[k] = st[k]; }
                     copies++;
                 }
             }
             int covered;
             if (r->added) covered = 1;                             /* our add gives exactly one copy's bonus */
+            else if (r->fail) covered = 0;                         /* could not add: every copy applied directly */
             else if (native_carries(u, r->abil)) covered = 0;     /* engine bonus comes from the native copy */
-            else covered = copies;                                 /* present from elsewhere: don't guess, add nothing */
-            if (copies > covered) { /* want = sum of the (copies - covered) extra copies = total - covered*first */ }
-            for (int k = 0; k < ST_N; k++) want[k] = copies > covered ? want[k] - covered * first[k] : 0;
+            else covered = copies;                                 /* present from elsewhere (hero skill / map trigger): don't guess */
+            for (int k = 0; k < ST_N; k++) want[k] = copies > covered ? total[k] - covered * first[k] : 0;
         }
-        int hero = g_stats_ok ? (O2(N_IsUnitType, u, 0) != 0) : 0;
-        for (int k = 0; k < ST_N; k++) {
-            int *ap = ap_of(r, k);
-            if (want[k] != *ap) {
-                apply_stat(u, k, want[k] - *ap, hero);
-                T("  abil %c%c%c%c dup-stat k=%d %+d -> %+d (u=%08X refs=%d added=%d)", (r->abil >> 24) & 0xFF, (r->abil >> 16) & 0xFF,
-                  (r->abil >> 8) & 0xFF, r->abil & 0xFF, k, *ap, want[k], u, r->refs, r->added);
-                *ap = want[k];
-            }
-        }
+        set_applied(r, want, hero);
     }
 }
 static void apply_item(u32 u, u32 it, int add) {
@@ -279,11 +362,44 @@ static void apply_item(u32 u, u32 it, int add) {
     for (int i = 0; i < n; i++) {
         aref *r = afind(u, ab[i], add); if (!r) continue;
         if (add) r->refs++; else r->refs--;
-        T("  abil %c%c%c%c %s u=%08X refs=%d added=%d lvl=%d", (ab[i] >> 24) & 0xFF, (ab[i] >> 16) & 0xFF, (ab[i] >> 8) & 0xFF, ab[i] & 0xFF,
-          add ? "+" : "-", u, r->refs, r->added, (int)O2(N_GetUnitAbilityLevel, u, ab[i]));
+        T("  abil %c%c%c%c %s u=%08X refs=%d added=%d lvl=%d", C4(ab[i]), add ? "+" : "-", u, r->refs, r->added, (int)O2(N_GetUnitAbilityLevel, u, ab[i]));
     }
 }
 static void drop_unit_abils(u32 u) { for (int i = 0; i < MAXA; i++) if (g_a[i].unit == u) { revert_applied(&g_a[i]); memset(&g_a[i], 0, sizeof g_a[i]); } }
+
+/* v6: periodic self-heal, driven by a SYNCED JASS timer (UnitItemInSlot(null, -18019)) so every client does the same */
+static void heal_all(void) {
+    for (int i = 0; i < MAXU; i++) if (g_v[i].unit) sync_unit_abils(g_v[i].unit);
+    for (int i = 0; i < MAXA; i++) if (g_a[i].unit && !vfind(g_a[i].unit)) sync_unit_abils(g_a[i].unit);
+}
+
+/* v6: per-item diagnostics -> wc3_inv18.log */
+static int g_ilog;
+static void log_item(const char *what, u32 u, u32 it, int slot) {
+    if (!it || g_ilog >= 1500) return;
+    g_ilog++;
+    char buf[1400]; int p = 0;
+    u32 ab[8]; int n = item_abils(it, ab, 8);
+    u32 tid = O1(N_GetItemTypeId, it);
+    p += snprintf(buf + p, sizeof buf - p, "[item] %s slot %d (o %d) item='%c%c%c%c' h=%08X u=%08X abil_count=%d%s", what, slot, slot + 1, C4(tid), it, u, n,
+                  g_cnt_off ? "" : " (CItem offsets unresolved -> no stat transfer!)");
+    for (int q = 0; q < n && p < (int)sizeof buf - 160; q++) {
+        aref *r = afind(u, ab[q], 0);
+        int st[ST_N]; item_abil_stats(it, ab[q], st);
+        p += snprintf(buf + p, sizeof buf - p, " [abil%d='%c%c%c%c' add=%d fail=%d orphan=%d refs=%d herolvl=%d", q, C4(ab[q]),
+                      r ? r->added : 0, r ? r->fail : 0, r ? r->orphan : 0, r ? r->refs : 0, (int)O2(N_GetUnitAbilityLevel, u, ab[q]));
+        for (int k = 0; k < ST_N; k++) if (st[k]) {
+            if (st_real(k)) p += snprintf(buf + p, sizeof buf - p, " %s%+.3f", ST_NAME[k], st[k] / 1000.0);
+            else p += snprintf(buf + p, sizeof buf - p, " %s%+d", ST_NAME[k], st[k]);
+        }
+        if (r) for (int k = 0; k < ST_N; k++) if (r->ap[k]) {
+            if (st_real(k)) p += snprintf(buf + p, sizeof buf - p, " direct:%s%+.3f", ST_NAME[k], r->ap[k] / 1000.0);
+            else p += snprintf(buf + p, sizeof buf - p, " direct:%s%+d", ST_NAME[k], r->ap[k]);
+        }
+        p += snprintf(buf + p, sizeof buf - p, "]");
+    }
+    L("%s", buf);
+}
 
 static void hide_spot(void) {
     if (g_hide_ok) return;
@@ -301,6 +417,7 @@ static void stash(u32 u, ventry *e, int s, u32 it) {
       g_slot_nab[vi][s] = (unsigned char)n; }
     sync_unit_abils(u);
     T("[stash] u=%08X item=%08X type=%08X -> slot %d", u, it, e->itype[s], s + 6);
+    log_item("IN ", u, it, s + 6);
 }
 static u32 unstash(u32 u, ventry *e, int s, int place) {
     u32 it = e->item[s]; e->item[s] = 0; e->itype[s] = 0;
@@ -310,6 +427,7 @@ static u32 unstash(u32 u, ventry *e, int s, int place) {
     sync_unit_abils(u);
     if (place) { item_pos(it, UX(u), UY(u)); O2(N_SetItemVisible, it, 1); }
     T("[unstash] u=%08X item=%08X from slot %d place=%d", u, it, s + 6, place);
+    log_item("OUT", u, it, s + 6);
     return it;
 }
 static int powerup(u32 it) { return O1(N_IsItemPowerup, it) != 0; }
@@ -317,7 +435,10 @@ static int powerup(u32 it) { return O1(N_IsItemPowerup, it) != 0; }
 
 /* ------------------------------------------------------------------ v4: mouse poller (no new hooks)
    JASS arms with UnitDropItemSlot(null, null, 7771); the next UnitInventorySize(null) returns the
-   click edge + slot under the cursor (local UI hit-test), else 0. */
+   click edge + slot under the cursor (local UI hit-test), else 0:
+     100+s right-click slot s (0..13)   200+s left-click slot s   300 right-click elsewhere
+     400   left-click on the battlefield (v6: drop / sell the carried extended item)
+     500+s Ctrl + right-click extended slot s (v6: sell to nearest shop) */
 static volatile LONG g_mouse_poll_armed = 0;
 static int g_prev_rbtn = 0;
 static int g_prev_lbtn = 0;
@@ -365,24 +486,32 @@ static u32 mouse_poll(void) {
     wx = ((double)pt.x - x_off) / ui_w * 0.8;
     wy = (1.0 - (double)pt.y / ui_h) * 0.6;
     slot = mouse_slot_at(wx, wy);
-    if (r_edge) return (u32)(slot >= 0 ? 100 + slot : 300);
-    return (u32)(slot >= 0 ? 200 + slot : 0);
+    if (r_edge) {
+        /* v6: Ctrl + right-click on an extended slot = sell to the nearest shop */
+        if (slot >= 6 && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) return (u32)(500 + slot);
+        return (u32)(slot >= 0 ? 100 + slot : 300);
+    }
+    if (slot >= 0) return (u32)(200 + slot);
+    /* v6: left-click on the battlefield (above the console + extended bar, below the top bar) */
+    if (wy > 0.19 && wy < 0.565) return 400;
+    return 0;
 }
 
 /* v5: JASS asks (UnitDropItemSlot(null, null, 7780 + p), local player only) to press the native inventory
    hotkey of native slot p, so WC3 itself opens the targeting cursor for point/unit-target items. */
-static void send_numpad(int p) {
+static int send_numpad(int p) {
     static const WORD vk[6] = { VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD1, VK_NUMPAD2 };
-    if (p < 0 || p > 5) return;
+    if (p < 0 || p > 5) return 0;
     HWND hwnd = GetForegroundWindow(); DWORD pid = 0;
-    if (!hwnd) return;
+    if (!hwnd) return 0;
     GetWindowThreadProcessId(hwnd, &pid);
-    if (pid != GetCurrentProcessId()) { L("[numpad] game window not in foreground -> skipped slot %d", p); return; }
+    if (pid != GetCurrentProcessId()) { L("[numpad] game window not in foreground -> skipped slot %d", p); return 0; }
     UINT sc = MapVirtualKeyW(vk[p], MAPVK_VK_TO_VSC);
     LPARAM dn = 1 | ((LPARAM)sc << 16), up = dn | ((LPARAM)1 << 30) | ((LPARAM)1 << 31);
-    PostMessageW(hwnd, WM_KEYDOWN, vk[p], dn);
-    PostMessageW(hwnd, WM_KEYUP, vk[p], up);
-    L("[numpad] slot %d -> vk %02X", p, vk[p]);
+    BOOL a = PostMessageW(hwnd, WM_KEYDOWN, vk[p], dn);
+    BOOL b = PostMessageW(hwnd, WM_KEYUP, vk[p], up);
+    L("[numpad] slot %d -> vk %02X (%s)", p, vk[p], (a && b) ? "posted" : "PostMessage failed");
+    return (a && b) ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ hooks (all __cdecl) */
@@ -393,10 +522,17 @@ static u32 CD h_UnitInventorySize(u32 u) { SYNC();
         return mouse_poll();
     }
     u32 r = O1(N_UnitInventorySize, u);
-    if (r == 6) { sync_unit_abils(u); return 6 + EXT; }  /* v5: periodic self-heal (deferred ability removal) */
+    if (r == 6) return 6 + EXT;  /* v6: no state change here (called from local UI code) - self-heal runs from a synced timer */
     return r; }
 static u32 CD h_UnitItemInSlot(u32 u, u32 s) { SYNC();
     if ((int)s == -18018) { reset_state("blizzard.j signal"); return 0; }
+    if ((int)s == -18019) { heal_all(); return 0; }                       /* v6: synced periodic self-heal */
+    if ((int)s == -18021) {                                                /* v6: -invlog chat dump */
+        if (u) { L("[dump] u=%08X type=%08X", u, O1(N_GetUnitTypeId, u)); ventry *de = vfind(u);
+            for (int k = 0; k < 6; k++) { u32 it = O2(N_UnitItemInSlot, u, k); if (it) log_item("NAT", u, it, k); }
+            for (int k = 0; k < EXT; k++) if (vslot_valid(de, k)) log_item("EXT", u, de->item[k], k + 6); }
+        return 0;
+    }
     if (s < 6 || s >= 6 + EXT) return O2(N_UnitItemInSlot, u, s);
     ventry *e = vfind(u); return vslot_valid(e, s - 6) ? e->item[s - 6] : 0;
 }
@@ -447,7 +583,7 @@ static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     if (!u && !it && s == 7771) { g_mouse_poll_armed = 1; return 0; }
     int vs; ventry *o = vowner(it, &vs);
     int to_virtual = (s >= 6 && s < 6 + EXT);
-    if (!u && !it && s >= 7780 && s <= 7785) { send_numpad((int)s - 7780); return 0; }
+    if (!u && !it && s >= 7780 && s <= 7785) return (u32)send_numpad((int)s - 7780);
     if (!o && !to_virtual) { u32 r = O3(N_UnitDropItemSlot, u, it, s); if (u) sync_unit_abils(u); return r; }
     if (o && o->unit != u) return 0;
     if (!ext_unit(u)) return O3(N_UnitDropItemSlot, u, it, s);
@@ -675,7 +811,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 (14-slot inventory: 6 native + 8 extended, data-only native hooks) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v6 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -709,7 +845,14 @@ static DWORD WINAPI init_thread(LPVOID unused) {
             found = scan_natives();
             L("[F9] initial scan: %d/%d records found (%lu ms)", found, N_COUNT, GetTickCount() - t0);
             g_stats_ok = 1;
-            for (int k = N_REQUIRED; k < N_COUNT; k++) if (!g_rec[k] || !g_orig[k]) { g_stats_ok = 0; L("  optional native %-28s not found", NAT_NAME[k]); }
+            for (int k = N_REQUIRED; k < N_STATS_END; k++) if (!g_rec[k] || !g_orig[k]) { g_stats_ok = 0; L("  optional native %-28s not found", NAT_NAME[k]); }
+            for (int k = N_STATS_END; k < N_COUNT; k++) if (!g_rec[k] || !g_orig[k]) L("  optional native %-28s not found", NAT_NAME[k]);
+#define HAVE(k) (g_rec[k] && g_orig[k])
+            g_perm_ok = HAVE(N_UnitMakeAbilityPermanent);
+            g_rfield_ok = HAVE(N_BlzGetAbilityRealLevelField);
+            g_ufield_ok = HAVE(N_BlzGetUnitRealField) && HAVE(N_BlzSetUnitRealField);
+            g_as_ok = g_rfield_ok && HAVE(N_BlzGetUnitAttackCooldown) && HAVE(N_BlzSetUnitAttackCooldown);
+            L("v6 features: permanent-abils=%d real-fields=%d hp-regen-stack=%d attack-speed-stack=%d", g_perm_ok, g_rfield_ok, g_ufield_ok, g_as_ok);
             L("duplicate-item stat stacking: %s", g_stats_ok ? "enabled" : "DISABLED (optional natives missing)");
             if (found != N_REQUIRED) {
                 L("[F9] not all natives found -> NO hooks installed");
