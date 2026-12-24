@@ -1,0 +1,211 @@
+# -*- coding: utf-8 -*-
+"""v7.0: xuat cong thuc ghep do ra .pld (Preloader) cho So Tay Ghep Do F8 trong WC3 1.31.1 + chen JASS wc3cg_*."""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CUI = os.path.join(ROOT, "modmenu_custom_ui")
+sys.path.insert(0, CUI)
+sys.path.insert(0, ROOT)
+os.environ.setdefault("WC3TR_HOME", tempfile.mkdtemp(prefix="wc3pld_home_"))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("XDG_CONFIG_HOME", tempfile.mkdtemp(prefix="wc3pld_cfg_"))
+
+import wc3_craft as C          # noqa: E402
+import wc3_craft_pld as P      # noqa: E402
+
+DATA = os.path.join(ROOT, "wc3tr", "data")
+PJASS = os.path.join(DATA, "pjass")
+COMMON = os.path.join(DATA, "common_1311.j")
+HAS_PJASS = os.path.isfile(PJASS) and os.access(PJASS, os.X_OK) and os.path.isfile(COMMON)
+STRICT = ["+shadow", "+rb", "+filter", "+checklongnames", "+checknumberliterals", "+checkstringlength"]
+MAPS = os.environ.get("WC3_TEST_MAPS") or "/workspace/wc3_maps"
+MOCKIEM = os.path.join(MAPS, "MocKiem_v1.7.2.w3x")
+
+
+def pjass_ok(path):
+    out = []
+    for flags in (STRICT, []):
+        p = subprocess.run([PJASS, COMMON] + flags + [path], capture_output=True)
+        out.append((p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")))
+    return out
+
+
+def fake_db():
+    db = C.CraftDB()
+    db.map_name = 'Thử "Map" | v1.w3x'
+    db.items = {
+        "I001": dict(id="I001", name='Kiếm "Rồng" | Lửa\\Băng', icon="", kind="item"),
+        "I002": dict(id="I002", name="Đá\r\nThần\tBí", icon="", kind="item"),
+        "I003": dict(id="I003", name="Xúc tác\x01\x07", icon="", kind="item"),
+        "~Ngọc Tím": dict(id="~Ngọc Tím", name="Ngọc Tím", icon="", kind="virtual"),
+        "I009": dict(id="I009", name="Cuộn công thức (Thần Kiếm)", icon="", kind="item"),
+        "I00X": dict(id="I00X", name="Thần Kiếm " + "Siêu Dài " * 60, icon="", kind="item"),
+    }
+    db.sources["I002"].append(dict(kind="drop", text="Rơi từ Boss|Rồng (5%)\nđêm"))
+    db.sources["~Ngọc Tím"].append(dict(kind="shop", text="Shop \"Ngọc\" " + "rất xa " * 200))
+    db.auto = [
+        dict(key="k1", result="I001", result_name='Kiếm "Rồng" | Lửa\\Băng', qty=1, cat="combine", conf="high",
+             origin="backend", note="ghi chú\nxuống dòng",
+             requirements=dict(gold=1000, lumber=5, chance_pct=50, shop="Lò rèn | Bắc"),
+             ingredients=[dict(id="I002", qty=2, role=C.ROLE_ING), dict(id="~Ngọc Tím", qty=1, role=C.ROLE_ING),
+                          dict(id="I003", qty=1, role=C.ROLE_CAT)]),
+        dict(key="k2", result="I00X", result_name=db.items["I00X"]["name"], qty=1, cat="combine", conf="high",
+             origin="backend", note="x" * 900, requirements=dict(other="y" * 900),
+             ingredients=[dict(id="I001", qty=1, role=C.ROLE_ING), dict(id="I009", qty=1, role=C.ROLE_SCROLL)]),
+    ]
+    db._rebuild()
+    return db
+
+
+def parse_like_jass(path):
+    """mo phong wc3cg_Take: doc tung chuoi BlzSetAbilityTooltip('Agyv', "...", 0) -> ban ghi; tach theo '|'."""
+    txt = open(path, encoding="utf-8").read()
+    lits = re.findall(r"call BlzSetAbilityTooltip\('Agyv', \"((?:[^\"\\]|\\.)*)\", 0\)\r?\n\tcall ExecuteFunc\(\"wc3cg_Take\"\)", txt)
+    recs = [re.sub(r"\\(.)", lambda m: {"n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), s) for s in lits]
+    items, recipes = {}, []
+    for r in recs:
+        f = r.split("|")
+        if f[0] == "I":
+            assert len(f) == 4, r
+            items[f[1]] = f
+        elif f[0] == "R":
+            assert len(f) == 7, r
+            recipes.append(f)
+        elif f[0] == "B":
+            assert len(f) == 3, r
+        else:
+            assert f[0] == "H" and len(f) == 3, r
+    return recs, items, recipes
+
+
+def test_escape_and_clean():
+    assert P.jass_escape('a"b\\c\r\nd\x01e') == 'a\\"b\\\\c\\r\\nde'
+    assert P.clean("A|B\r\nC\tD |cffff0000Đỏ|r") == "A/B C D Đỏ"
+    assert P.clean("Boss|Rồng") == "Boss/Rồng"
+    assert P.clean("Kiếm Thánh Độc Cô") == "Kiếm Thánh Độc Cô"
+    s = P.cut("Độc Cô " * 300, 100)
+    assert P.ebytes(s) <= 100 and s.endswith("…")
+    s.encode("utf-8")       # khong vo ky tu UTF-8
+    assert P.is_raw("I06I") and not P.is_raw("~12") and not P.is_raw("~Ngọc")
+
+
+def test_fake_db_export(tmp_path):
+    db = fake_db()
+    out = str(tmp_path / "wc3mm_craft.pld")
+    st = P.export_craft_pld(db, out)
+    assert st["recipe_count"] == 2 and st["item_count"] == 6
+    assert st["max_line_bytes"] <= 800 and st["max_payload_bytes"] <= P.MAX_PAYLOAD
+    raw = open(out, "rb").read()
+    for line in raw.split(b"\r\n"):
+        assert len(line) <= 800
+        assert not any(b < 0x20 and b != 0x09 for b in line), line
+    recs, items, recipes = parse_like_jass(out)
+    assert recs[0].startswith("H|Thử \"Map\" / v1|2")
+    r1 = next(r for r in recipes if r[1] == "I001")
+    assert r1[2] == 'Kiếm "Rồng" / Lửa\\Băng'          # quote + backslash giu nguyen, '|' -> '/'
+    assert r1[3] == "M"                                   # I001 la ket qua VA nguyen lieu cua I00X
+    ing = [x.split(":") for x in r1[4].split(",")]
+    assert [x[2] for x in ing] == ["I", "I", "C"]
+    syn = ing[1][0]
+    assert syn.startswith("~") and len(syn.encode()) != 4 and syn in items and items[syn][2] == "Ngọc Tím"
+    assert "Vàng 1000" in r1[5] and "Tỉ lệ 50%" in r1[5] and "Lò rèn / Bắc" in r1[5] and "\n" not in r1[5]
+    assert r1[6] == "I00X"
+    rx = next(r for r in recipes if r[1] == "I00X")
+    assert rx[3] == "F" and P.ebytes(rx[5]) <= P.MAX_COND and rx[4].endswith(":S")
+    assert items["I002"][2] == "Đá Thần Bí" and "Boss/Rồng" in items["I002"][3]
+    if HAS_PJASS:
+        for rc, txt in pjass_ok(out):
+            assert rc == 0, txt
+
+
+@pytest.fixture(scope="module")
+def mockiem_db():
+    if not os.path.isfile(MOCKIEM):
+        pytest.skip("thieu map MocKiem_v1.7.2.w3x")
+    return P.db_from_map(MOCKIEM)
+
+
+def test_real_map_export_pjass(mockiem_db, tmp_path):
+    out = str(tmp_path / "wc3mm_craft.pld")
+    st = P.export_craft_pld(mockiem_db, out)
+    assert st["recipe_count"] == len(mockiem_db.recipes) >= 300
+    assert st["max_line_bytes"] <= 800
+    recs, items, recipes = parse_like_jass(out)
+    assert len(recipes) == st["recipe_count"]
+    for r in recipes:                                   # moi id nguyen lieu / ket qua deu co ban ghi I
+        assert r[1] in items
+        for x in r[4].split(","):
+            assert x.split(":")[0] in items
+        assert r[3] in ("F", "M", "O")
+    assert sum(1 for r in recipes if r[3] == "F") > 0 and sum(1 for r in recipes if r[3] == "M") > 0
+    if HAS_PJASS:
+        for rc, txt in pjass_ok(out):
+            assert rc == 0, txt
+
+
+def test_cli(mockiem_db, tmp_path):
+    out = str(tmp_path / "cli.pld")
+    p = subprocess.run([sys.executable, os.path.join(ROOT, "wc3_craft_pld.py"), MOCKIEM, out], capture_output=True,
+                       timeout=600, cwd=ROOT)
+    assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
+    assert os.path.getsize(out) > 10000
+
+
+def test_craft_tab_button_export(mockiem_db, tmp_path):
+    import wc3_qt_gui as G
+    import wc3_craft_ui as U
+    app = G.make_app()
+    tab = U.CraftTab(None)
+    tab.db = mockiem_db
+    tab.map_path = MOCKIEM
+    tab._set_enabled(True)
+    assert tab.b_pld.text() == "Xuất vào game (F8)" and tab.b_pld.isEnabled()
+    assert "CustomMapData\\wc3mm_craft.pld" in tab.b_pld.toolTip() and "F8" in tab.b_pld.toolTip()
+    out = str(tmp_path / "CustomMapData" / "wc3mm_craft.pld")
+    st = tab.export_pld(out, quiet=True)
+    assert st and st["recipe_count"] == len(mockiem_db.recipes) and st["map_name"] == "MocKiem_v1.7.2"
+    assert tab.default_pld_path() == os.path.abspath(out)      # nho duong dan lan truoc
+    app.processEvents()
+
+
+@pytest.mark.skipif(not HAS_PJASS, reason="khong co pjass")
+def test_blizzard_inject_with_crafting_guide(tmp_path):
+    import build_package as bp
+    # blizzard.j that cua nguoi dung (co udh_* / KEOQUAI_* ma tab Tien ich v6.x goi) - dung ban v6.2 da dong goi:
+    # inject() phai thay sach khoi wc3mm cu roi chen lai F7 + F8
+    src = os.environ.get("WC3_BASE_BLIZZARD") or "/workspace/wc3_inv_dll/v6.2/pkg/Scripts/blizzard.j"
+    if not os.path.isfile(src):
+        pytest.skip("thieu blizzard.j goc cua nguoi dung (WC3_BASE_BLIZZARD)")
+    base = open(src, encoding="utf-8").read()
+    g, f = bp.read_sources()
+    assert "wc3cg_Init" in f and "wc3mm_cgOpen" in g
+    out = bp.inject(base, g, f)
+    assert bp.inject(out, g, f) == out                          # chen lai khong doi
+    bp.check_preserved(base, out)
+    for fn in ("wc3mm_Init", "wc3mm_InvInit", "wc3cg_Init"):
+        assert out.count('call ExecuteFunc("%s")' % fn) == 1
+    assert "BlzFrameSetLevel" not in out
+    cg = open(os.path.join(CUI, "jass", "wc3cg_craft_ui.j"), encoding="utf-8").read()
+    assert "OSKEY_F8" in cg and '"-ghep"' in cg and '"-craft"' in cg
+    assert "function wc3cg_Take takes nothing" in cg and P.CALLBACK == "wc3cg_Take"
+    # 'Agyv' luu truoc / tra lai ngay sau Preloader
+    ld = re.search(r"^function wc3cg_LoadFromPreloader.*?^endfunction", cg, re.S | re.M).group(0)
+    assert ld.index("BlzGetAbilityTooltip('Agyv', 0)") < ld.index("call Preloader(") < ld.index("call BlzSetAbilityTooltip('Agyv', old, 0)")
+    # frame chi tao trong BuildUI (khong tao khi bam / lat trang)
+    for m in re.finditer(r"^function (wc3cg_\w+) takes.*?^endfunction", cg, re.S | re.M):
+        if "BlzCreateFrame" in m.group(0):
+            assert m.group(1) in ("wc3cg_BuildUI", "wc3cg_MkText", "wc3cg_MkBtn", "wc3cg_MkIcon", "wc3cg_MkSlot"), m.group(1)
+    # template dung trong wc3cg phai co trong FDF
+    fdf = open(os.path.join(CUI, "UI", "wc3mm.fdf"), encoding="utf-8").read()
+    for t in set(re.findall(r'"(WC3MM_\w+)"', cg)):
+        assert '"%s"' % t in fdf, t
+    p = str(tmp_path / "blizzard.j")
+    open(p, "wb").write(out.encode("utf-8"))
+    for rc, txt in pjass_ok(p):
+        assert rc == 0, txt

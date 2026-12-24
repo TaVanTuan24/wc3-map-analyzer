@@ -11,6 +11,7 @@ datas += [(os.path.join(here, "assets", "wc3_builtin.zip"), "assets")]   # icon 
 datas += [(os.path.join(fonts, f), os.path.join("assets", "fonts")) for f in os.listdir(fonts)]
 # v4.5 Dich AI: goi wc3tr + common.j / blizzard.j (1.27, 1.31.1) cho kiem tra JASS. KHONG dong goi file pjass (ELF Linux)
 # v4.6 Ghep do: wc3_craft (backend tinh), wc3_craft_ai (quet AI + doi chieu), wc3_craft_ui (tab Ghep do)
+# v7.1 F8: wc3_craft_pld (xuat cong thuc ra Documents\Warcraft III\CustomMapData\wc3mm_craft.pld cho nut "Xuat vao game (F8)")
 # v4.7 Cai dat AI: wc3_ai_settings (tai khoan/model/du phong, key DPAPI), wc3_ai_settings_ui (hop thoai + dong model gon)
 tr_data = os.path.join(here, "wc3tr", "data")
 datas += [(os.path.join(tr_data, f), os.path.join("wc3tr", "data")) for f in sorted(os.listdir(tr_data)) if f.lower().endswith(".j")]
@@ -37,7 +38,7 @@ a = Analysis(
     pathex=[here],
     datas=datas,
     hiddenimports=["wc3_craft_embed", "wc3_modmenu", "wc3_modmenu_jass", "wc3_modmenu_ui", "wc3_mpq", "wc3_objdata", "wc3_extract", "wc3_search", "wc3_slk", "wc3_lists", "wc3_qt_gui",
-                   "wc3_icons", "wc3_builtin", "wc3_objwriter", "wc3_mpq_writer", "wc3_edit", "wc3_edit_logic", "wc3_edit_ui", "wc3_slkwriter", "wc3_translate", "wc3_translate_ui", "wc3_craft", "wc3_craft_ai", "wc3_craft_ui", "wc3_lua", "wc3_campaign", "wc3_ai_settings", "wc3_ai_settings_ui", "wc3tr", "wc3tr.extract", "wc3tr.textfmt", "wc3tr.jassx", "wc3tr.objdata", "wc3tr.binspans", "wc3tr.wts", "wc3tr.glossary", "wc3tr.llm", "sqlite3", "ssl", "_ssl", "csv", "concurrent.futures", "mpyq", "PIL.Image", "PIL.BlpImagePlugin", "PIL.DdsImagePlugin", "PIL.JpegImagePlugin",
+                   "wc3_icons", "wc3_builtin", "wc3_objwriter", "wc3_mpq_writer", "wc3_edit", "wc3_edit_logic", "wc3_edit_ui", "wc3_slkwriter", "wc3_translate", "wc3_translate_ui", "wc3_craft", "wc3_craft_ai", "wc3_craft_ui", "wc3_craft_pld", "wc3_lua", "wc3_campaign", "wc3_ai_settings", "wc3_ai_settings_ui", "wc3tr", "wc3tr.extract", "wc3tr.textfmt", "wc3tr.jassx", "wc3tr.objdata", "wc3tr.binspans", "wc3tr.wts", "wc3tr.glossary", "wc3tr.llm", "sqlite3", "ssl", "_ssl", "csv", "concurrent.futures", "mpyq", "PIL.Image", "PIL.BlpImagePlugin", "PIL.DdsImagePlugin", "PIL.JpegImagePlugin",
                    "PIL.PngImagePlugin", "PIL.TgaImagePlugin", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets"],
     # ban exe dung GUI Qt; GUI tkinter cu van co o dang .py (wc3_rpg_analyzer_tk.py) nhung khong dong goi
     excludes=["unittest", "pydoc", "test", "tkinter", "_tkinter", "wc3_rpg_analyzer_tk"] + QT_EXCLUDE_MODULES + PIL_EXCLUDE,   # v4.5: giu ssl/_ssl/_hashlib (https toi API AI)

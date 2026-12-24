@@ -2548,6 +2548,13 @@ function wc3mm_Open takes integer pid, integer tab returns nothing
         return
     endif
     call wc3mm_StartScan()
+    // v7.0: dang mo So Tay Ghep Do (F8) -> an no truoc khi mo F7
+    if wc3mm_cgOpen[pid] then
+        set wc3mm_cgOpen[pid] = false
+        if wc3mm_cgPanel != null and GetLocalPlayer() == Player(pid) then
+            call BlzFrameSetVisible(wc3mm_cgPanel, false)
+        endif
+    endif
     set wc3mm_open[pid] = true
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3mm_panel, true)

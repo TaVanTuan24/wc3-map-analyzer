@@ -173,4 +173,7 @@
     boolean array wc3mm_ctrlPrevBasic
     boolean array wc3mm_ctrlPrevAdv
     framehandle wc3mm_uCtrlBtn = null
+    // ---- wc3mm_ v7.0: trang thai cua so So Tay Ghep Do (F8, wc3cg_*) de F7 / F8 khong mo cung luc ----
+    boolean array wc3mm_cgOpen
+    framehandle wc3mm_cgPanel = null
     // ===== end wc3mm =====

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
 
 import wc3_craft as C
 import wc3_craft_ai as CA
+import wc3_craft_pld as PLD
 import wc3_translate as T
 import wc3_ai_settings as A
 import wc3_ai_settings_ui as AU
@@ -978,9 +979,14 @@ class CraftTab(QWidget):
         self.b_ai = QPushButton("✦ Quét AI…")
         self.b_add = QPushButton("+ Công thức")
         self.b_png = QPushButton("⬇ Xuất PNG")
-        for b in (self.b_exp, self.b_col, self.b_ai, self.b_add, self.b_png):
+        # v7.0: xuat cong thuc ra CustomMapData\wc3mm_craft.pld -> xem trong game bang phim F8 (So Tay Ghep Do)
+        self.b_pld = QPushButton("Xuất vào game (F8)")
+        self.b_pld.setToolTip("Xuất công thức ghép đồ ra Documents\\Warcraft III\\CustomMapData\\wc3mm_craft.pld "
+                             "để xem bằng phím F8 trong Warcraft III 1.31.1")
+        for b in (self.b_exp, self.b_col, self.b_ai, self.b_add, self.b_png, self.b_pld):
             b.setObjectName("small")
             bl.addWidget(b)
+        self.b_pld.clicked.connect(lambda: self.export_pld())
         self.b_exp.clicked.connect(lambda: (self.canvas.expand_all(), self.popup.hide()))
         self.b_col.clicked.connect(lambda: (self.canvas.collapse_all(1), self.popup.hide()))
         self.b_ai.clicked.connect(self.open_ai)
@@ -1085,7 +1091,7 @@ class CraftTab(QWidget):
         self._set_enabled(False)
 
     def _set_enabled(self, on):
-        for b in (self.b_exp, self.b_col, self.b_ai, self.b_add, self.b_png):
+        for b in (self.b_exp, self.b_col, self.b_ai, self.b_add, self.b_png, self.b_pld):
             b.setEnabled(on)
         self.zoom_bar.setVisible(bool(on))
         self._place_zoom_bar()
@@ -1511,6 +1517,126 @@ class CraftTab(QWidget):
         if out and self.main is not None and hasattr(self.main, "log"):
             self.main.log("[Ghép đồ] Đã xuất PNG: %s" % out)
         return out
+
+    # ---------- v7.0: xuat .pld cho So Tay Ghep Do trong game (F8)
+    PLD_GAME_DIR = r"D:\Games\Warcraft-3-131\CustomMapData"
+
+    @staticmethod
+    def _pld_settings():
+        from PySide6.QtCore import QSettings
+        return QSettings("WC3RPGAnalyzer", "CraftTab")
+
+    @staticmethod
+    def documents_dirs():
+        r"""v7.1: cac thu muc Documents co the co (thu muc that cua Windows, ke ca khi OneDrive chuyen huong)."""
+        docs = []
+        try:
+            from PySide6.QtCore import QStandardPaths
+            d = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
+            if d:
+                docs.append(os.path.normpath(d))
+        except Exception:  # noqa: BLE001
+            pass
+        if os.name == "nt" or sys.platform.startswith("win"):
+            home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+            docs.append(os.path.join(home, "OneDrive", "Documents"))
+            docs.append(os.path.join(home, "Documents"))
+        else:
+            docs.append(os.path.join(os.path.expanduser("~"), "Documents"))
+        out, seen = [], set()
+        for d in docs:
+            k = os.path.normcase(os.path.abspath(d))
+            if k not in seen:
+                seen.add(k)
+                out.append(d)
+        return out
+
+    @classmethod
+    def documents_craft_dir(cls):
+        r"""v7.1: <Documents>\Warcraft III\CustomMapData - WC3 1.31.1 doc Preloader("wc3mm_craft.pld") tu day.
+        Uu tien Documents nao da co thu muc "Warcraft III" (tao CustomMapData neu chua co)."""
+        docs = cls.documents_dirs()
+        for d in docs:
+            w3 = os.path.join(d, "Warcraft III")
+            if os.path.isdir(w3):
+                cmd = os.path.join(w3, "CustomMapData")
+                if not os.path.isdir(cmd):
+                    try:
+                        os.makedirs(cmd, exist_ok=True)
+                    except OSError:
+                        pass
+                return cmd
+        for d in docs:
+            if os.path.isdir(d):
+                return os.path.join(d, "Warcraft III", "CustomMapData")
+        return os.path.join(docs[0], "Warcraft III", "CustomMapData") if docs else None
+
+    def default_pld_path(self):
+        r"""duong dan goi y (v7.1): lan luu truoc -> <Documents>\Warcraft III\CustomMapData
+        -> D:\Games\Warcraft-3-131\CustomMapData -> thu muc output -> home."""
+        last = ""
+        try:
+            last = str(self._pld_settings().value("pld_last_path", "") or "")
+        except Exception:  # noqa: BLE001
+            last = ""
+        if last and os.path.isdir(os.path.dirname(last)):
+            return last
+        try:
+            dd = self.documents_craft_dir()
+        except Exception:  # noqa: BLE001
+            dd = None
+        # Documents ton tai (hoac da co Warcraft III\CustomMapData) -> goi y duong dan do
+        if dd and (os.path.isdir(dd) or os.path.isdir(os.path.dirname(os.path.dirname(dd)))):
+            return os.path.join(dd, PLD.DEFAULT_NAME)
+        for d in (self.PLD_GAME_DIR, self.output_dir, os.path.expanduser("~")):
+            if d and os.path.isdir(d):
+                return os.path.join(d, PLD.DEFAULT_NAME)
+        if dd:
+            return os.path.join(dd, PLD.DEFAULT_NAME)
+        return PLD.DEFAULT_NAME
+
+    def export_pld(self, path=None, quiet=False):
+        """Xuat toan bo cong thuc (gom ca sua tay / AI da nhan) ra file .pld cho phim F8 trong game."""
+        if self.db is None or not self.db.recipes:
+            if not quiet:
+                QMessageBox.information(self, "Xuất vào game (F8)", "Chưa có công thức ghép đồ nào để xuất.")
+            return None
+        if path is None:
+            path, _ = QFileDialog.getSaveFileName(self, "Xuất công thức vào game (F8) - lưu vào Documents\\Warcraft III\\CustomMapData",
+                                                  self.default_pld_path(), "Preloader Warcraft III (*.pld)")
+            if not path:
+                return None
+            if not path.lower().endswith(".pld"):
+                path += ".pld"
+        stem = os.path.splitext(os.path.basename(self.map_path or self.db.map_name or ""))[0]
+        try:
+            st = PLD.export_craft_pld(self.db, path, map_name=stem)
+        except Exception as e:  # noqa: BLE001
+            if not quiet:
+                QMessageBox.warning(self, "Xuất vào game (F8)", "Không xuất được file .pld:\n%s" % e)
+            return None
+        try:
+            self._pld_settings().setValue("pld_last_path", st["out_path"])
+        except Exception:  # noqa: BLE001
+            pass
+        if self.main is not None and hasattr(self.main, "log"):
+            self.main.log("[Ghép đồ] Đã xuất %d công thức vào game (F8): %s" % (st["recipe_count"], st["out_path"]))
+        if not quiet:
+            warn = ""
+            if os.path.basename(path).lower() != PLD.DEFAULT_NAME:
+                warn = ("\n\n⚠ Game chỉ đọc đúng tên file %s - hãy đổi tên file hoặc lưu lại đúng tên." % PLD.DEFAULT_NAME)
+            elif os.path.basename(os.path.dirname(st["out_path"])).lower() != "custommapdata":
+                warn = ("\n\n⚠ File cần nằm trong thư mục Documents\\Warcraft III\\CustomMapData "
+                        "(vd C:\\Users\\<tên>\\Documents\\Warcraft III\\CustomMapData hoặc "
+                        "C:\\Users\\<tên>\\OneDrive\\Documents\\Warcraft III\\CustomMapData).")
+            QMessageBox.information(
+                self, "Xuất vào game (F8)",
+                "Đã xuất %d công thức (%d item, %s KB) của map %s ra:\n%s\n\n"
+                "Trong Warcraft III 1.31.1: vào map rồi bấm F8 (hoặc gõ -ghep) để mở Sổ Tay Ghép Đồ.\n"
+                "Nếu đang trong trận: bấm nút \"Nạp lại\" trong cửa sổ F8 (hoặc gõ -ghep nap).%s"
+                % (st["recipe_count"], st["item_count"], round(st["size_bytes"] / 1024.0, 1), st["map_name"],
+                   st["out_path"], warn))
+        return st
 
     # ---------- hop thoai
     def open_edit(self, iid, new=False, seed=None):
