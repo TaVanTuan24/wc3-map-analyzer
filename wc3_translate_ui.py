@@ -904,11 +904,22 @@ class TranslateTab(QWidget):
         self.cache_chk.setChecked(True)
         v2.addWidget(self.rep_chk)
         v2.addWidget(self.cache_chk)
-        self.save_btn = QPushButton("⬇  Lưu _VI.w3x")
+        # v4.25: 2 che do xuat tach bach
+        self.save_btn = QPushButton("⬇  Chỉ xuất dòng đã duyệt")
         self.save_btn.setObjectName("gold")
         self.save_btn.setMinimumHeight(46)
-        self.save_btn.clicked.connect(self.do_save)
+        self.save_btn.setToolTip("Chỉ ghi các dòng ĐÃ DUYỆT vào file ở trên (<map>_VI.w3x). "
+                                 "Dòng chưa duyệt giữ nguyên chữ gốc. Map gốc không bị thay đổi.")
+        self.save_btn.clicked.connect(lambda _c=False: self.do_save(T.EXPORT_APPROVED))
         v2.addWidget(self.save_btn)
+        self.draft_btn = QPushButton("📝  Xuất bản nháp")
+        self.draft_btn.setMinimumHeight(40)
+        self.draft_btn.setToolTip("Ghi dòng đã duyệt + dòng đã dịch nhưng CHƯA duyệt vào file bản nháp riêng "
+                                  "(<tên file ở trên>_nhap.w3x). Map gốc không bị thay đổi.")
+        self.draft_btn.clicked.connect(lambda _c=False: self.do_save(T.EXPORT_DRAFT))
+        v2.addWidget(self.draft_btn)
+        self.draft_lbl = lbl("", "trSub", wrap=True)
+        v2.addWidget(self.draft_lbl)
         self.save_prog = QProgressBar()
         self.save_prog.setRange(0, 0)
         self.save_prog.hide()
@@ -970,9 +981,12 @@ class TranslateTab(QWidget):
         self.rb_en.setEnabled(True)
         self.out_path = T.vi_path(mt.path)
         self.out_ed.setText(self.out_path)
+        self._update_draft_lbl()
+        if not getattr(self, "_draft_lbl_connected", False):
+            self.out_ed.textChanged.connect(self._update_draft_lbl)
+            self._draft_lbl_connected = True
         self.out_lbl.setText("File xuất: <b>%s</b>" % html.escape(os.path.basename(self.out_path)))
         self.out_lbl.setTextFormat(Qt.RichText)
-        self.save_btn.setText("⬇  Lưu %s" % os.path.basename(self.out_path))
         T.seed_glossary(pr, mt, self.grp_chk["name"].isChecked())
         self._refresh_counts()
         self._rebuild_rows()
@@ -1727,10 +1741,27 @@ class TranslateTab(QWidget):
         if p:
             self.out_ed.setText(p)
 
-    def do_save(self):
+    def _update_draft_lbl(self, *_a):
+        base = self.out_ed.text().strip() or (T.vi_path(self.mt.path) if self.mt else "")
+        self.draft_lbl.setText("Bản nháp sẽ lưu riêng: %s" % os.path.basename(T.draft_path_for(base)) if base else "")
+
+    def draft_out_path(self):
+        base = self.out_ed.text().strip() or T.vi_path(self.mt.path)
+        return T.draft_path_for(base)
+
+    def do_save(self, mode=T.EXPORT_APPROVED):
+        """mode: T.EXPORT_APPROVED ("Chỉ xuất dòng đã duyệt") | T.EXPORT_DRAFT ("Xuất bản nháp")."""
+        if mode not in T.EXPORT_MODES:
+            mode = T.EXPORT_APPROVED
         if not self.mt or (self.saver and self.saver.isRunning()):
             return
-        out = self.out_ed.text().strip() or T.vi_path(self.mt.path)
+        if mode == T.EXPORT_DRAFT:
+            out = self.draft_out_path()
+        else:
+            out = self.out_ed.text().strip() or T.vi_path(self.mt.path)
+            if os.path.splitext(os.path.basename(out))[0].lower().endswith("_nhap"):
+                self._msg("Tên file xuất đang kết thúc bằng _nhap (dành cho bản nháp) – chọn tên khác cho bản đã duyệt.")
+                return
         if os.path.normcase(os.path.abspath(out)) == os.path.normcase(self.mt.path):
             self._msg("Không được ghi đè map gốc – chọn tên khác.")
             return
@@ -1740,14 +1771,15 @@ class TranslateTab(QWidget):
                 return
         self._save_project()
         self.save_btn.setEnabled(False)
+        self.draft_btn.setEnabled(False)
         self.save_prog.show()
-        self.save_res.setText("Đang lưu…")
+        self.save_res.setText("Đang lưu (%s)…" % T.EXPORT_LABELS[mode])
         vers = self.jass_versions()
         mt, ents, pr = self.mt, self.ents, self.project
         rep = self.rep_chk.isChecked()
 
         def job(step):
-            r = T.save_vi(mt, ents, pr, out, vers, log=None, progress=step)
+            r = T.export_vi(mt, ents, pr, mode, out, vers, log=None, progress=step)
             if r.get("ok") and rep:
                 cp = os.path.splitext(out)[0] + "_bao_cao.csv"
                 T.export_report_csv(ents, pr, cp)
@@ -1764,6 +1796,7 @@ class TranslateTab(QWidget):
         self.last_save = res
         self.save_prog.hide()
         self.save_btn.setEnabled(True)
+        self.draft_btn.setEnabled(True)
         self._set_checks(res.get("checks") or [])
         if res.get("ok"):
             if not self.cache_chk.isChecked():
@@ -1772,8 +1805,8 @@ class TranslateTab(QWidget):
                     os.remove(os.path.join(self.project.dir, "cache.db"))
                 except OSError:
                     pass
-            self.save_res.setText("<span style='color:%s'>✓ Đã lưu</span> <b>%s</b> (%s MB)%s" % (
-                GREEN, html.escape(res["out"]), ("%.1f" % (res.get("size", 0) / 1e6)).replace(".", ","),
+            self.save_res.setText("<span style='color:%s'>✓ Đã lưu (%s)</span> <b>%s</b> (%s MB)%s" % (
+                GREEN, html.escape(T.EXPORT_LABELS.get(res.get("mode"), "")), html.escape(res["out"]), ("%.1f" % (res.get("size", 0) / 1e6)).replace(".", ","),
                 ("<br>Báo cáo: %s" % html.escape(res["report"])) if res.get("report") else ""))
             self.check_state.setText("<span style='color:%s'>Tất cả kiểm tra đạt.</span>" % GREEN)
             self.log("[+] Dịch AI: đã lưu %s" % res["out"])
