@@ -150,8 +150,7 @@ def generate():
         L.append("    call wc3mm_AddJob(%d, %d, %d, %s)  // %s" % (k, ord(p[0]), ord(p[1]), "true" if full else "false", p))
     L += ["    set wc3mm_blPos = 0", "    set wc3mm_scJob = 0", "    set wc3mm_scPos = 0", "    set wc3mm_scPhase = 0",
           "    set wc3mm_scDone = false",
-          "    // Hoan quet SCAN_DELAY giay de map khoi dong muot (mo F7 som thi quet ngay)",
-          "    call TimerStart(CreateTimer(), wc3mm_SCAN_DELAY, false, function wc3mm_ScanDelayed)",
+          "    // v7.2: KHONG tu quet khi vao map - chi quet khi bam nut Quet (act 305) tren tab Item / Unit",
           "endfunction", END]
     return "\n".join(L), len(ids), J
 

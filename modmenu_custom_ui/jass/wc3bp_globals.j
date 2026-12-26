@@ -1,0 +1,56 @@
+    // ===== wc3bp Balo 90 o (F6 / -balo / -bp) + tran do khi nhat do / mua do (v8.0) =====
+    constant integer wc3bp_SLOTS = 90
+    constant integer wc3bp_PER_PAGE = 30
+    constant integer wc3bp_PAGES = 3
+    constant real wc3bp_PICK_NEAR = 250.0
+    constant real wc3bp_PICK_RANGE = 160.0
+    constant real wc3bp_SHOP_RANGE = 1200.0
+    constant real wc3bp_SHOP_LEAVE = 1400.0
+    item array wc3bp_items
+    boolean array wc3bp_invul
+    real wc3bp_hideX = 0.0
+    real wc3bp_hideY = 0.0
+    integer array wc3bp_page
+    integer array wc3bp_sel
+    integer array wc3bp_hov
+    boolean array wc3bp_keyHeld
+    string array wc3bp_status
+    unit array wc3bp_lastHero
+    integer wc3bp_sweepT = 0
+    framehandle wc3bp_panel = null
+    framehandle wc3bp_title = null
+    framehandle wc3bp_selIcon = null
+    framehandle wc3bp_selName = null
+    framehandle wc3bp_selInfo = null
+    framehandle wc3bp_body = null
+    framehandle wc3bp_heroTxt = null
+    framehandle wc3bp_hint = null
+    framehandle wc3bp_statusTxt = null
+    framehandle array wc3bp_pageBtn
+    framehandle array wc3bp_actBtn
+    framehandle array wc3bp_sBg
+    framehandle array wc3bp_sIcon
+    framehandle array wc3bp_sBtn
+    framehandle array wc3bp_sSel
+    framehandle array wc3bp_sChg
+    trigger wc3bp_clickTrig = null
+    trigger wc3bp_hoverTrig = null
+    group wc3bp_grp = null
+    timer wc3bp_kickTmr = null
+    timer wc3bp_buyTmr = null
+    unit array wc3bp_stopU
+    integer wc3bp_stopN = 0
+    unit array wc3bp_shop
+    unit array wc3bp_shopHero
+    boolean array wc3bp_shopArm
+    item array wc3bp_park
+    unit array wc3bp_parkHero
+    integer array wc3bp_parkSlot
+    boolean array wc3bp_parkInv
+    real array wc3bp_parkL
+    real array wc3bp_parkM
+    real array wc3bp_parkX
+    real array wc3bp_parkY
+    item array wc3bp_buyItem
+    unit array wc3bp_buyHero
+    // ===== end wc3bp =====

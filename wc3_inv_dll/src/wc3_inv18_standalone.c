@@ -131,6 +131,9 @@ static void revert_all_stats(void);
 static aref g_a[MAXA];
 static float g_hx, g_hy; static int g_hide_ok;
 static int g_session;
+/* v7.3: kho phu cong chi so ON/OFF (F7 > Tien ich). 1 = o 6..13 cong ability/chi so nhu cu (mac dinh),
+   0 = o 6..13 chi chua do. refs / g_slot_ab van duoc cap nhat khi OFF de bat lai la ap dung dung. */
+static int g_ext_stats_on = 1;
 static int g_ilog;
 static volatile LONG g_pending_reset;
 
@@ -138,6 +141,7 @@ static void reset_state(const char *why) {
     int n = 0; for (int i = 0; i < MAXU; i++) if (g_v[i].unit) n++;
     revert_all_stats();
     memset(g_v, 0, sizeof g_v); memset(g_a, 0, sizeof g_a); memset(g_slot_nab, 0, sizeof g_slot_nab); g_hide_ok = 0; g_session++; g_ilog = 0;
+    g_ext_stats_on = 1; /* v7.3: moi tran bat dau voi kho phu cong chi so = ON */
     L("[reset] session %d (%s), cleared %d unit entries", g_session, why, n);
 }
 static ventry *vfind(u32 u) {
@@ -315,6 +319,31 @@ static void sync_unit_abils(u32 u) {
         aref *r = &g_a[i];
         if (r->unit != u) continue;
         int want[ST_N]; memset(want, 0, sizeof want);
+        /* v7.3 OFF: o ao van con do (refs > 0) nhung khong duoc cong gi.
+           - go phan chi so truc tiep (ban sao trung / add that bai) ve 0
+           - ability an do ta them: go, TRU KHI mot item o that 0..5 cung mang rawcode do (go se lam mat
+             ability cua item that) -> giu lai; ability con lai la cua item that nen KHONG bu am.
+           - ban ghi KHONG bi xoa: refs / added / fail giu nguyen de khi bat lai tinh lai dung. */
+        if (!g_ext_stats_on && r->refs > 0 && e) {
+            if (alive) {
+                u32 nit = r->added ? native_item_with(u, r->abil) : 0;
+                if (r->added && nit && O2(N_GetUnitAbilityLevel, u, r->abil)) {
+                    /* giong nhanh orphan (refs <= 0): giu ability, bu am dung 1 ban sao cua item o that */
+                    int st[ST_N]; item_abil_stats(nit, r->abil, st);
+                    for (int k = 0; k < ST_N; k++) want[k] = -st[k];
+                    if (!r->orphan) { r->orphan = 1; L("[extstats] %c%c%c%c u=%08X: OFF, a native item carries it too -> keep hidden copy, compensate one copy", C4(r->abil), u); }
+                } else if (r->added && O2(N_GetUnitAbilityLevel, u, r->abil)) {
+                    {
+                        remove_ours(u, r);
+                        r->added = 0; r->orphan = 0;
+                    }
+                }
+                set_applied(r, want, hero);
+            } else {
+                memset(r->ap, 0, sizeof r->ap);
+            }
+            continue;
+        }
         if (r->refs <= 0 || !e) {
             u32 nit = (r->added && alive) ? native_item_with(u, r->abil) : 0;
             if (nit && O2(N_GetUnitAbilityLevel, u, r->abil)) {
@@ -527,6 +556,15 @@ static u32 CD h_UnitInventorySize(u32 u) { SYNC();
 static u32 CD h_UnitItemInSlot(u32 u, u32 s) { SYNC();
     if ((int)s == -18018) { reset_state("blizzard.j signal"); return 0; }
     if ((int)s == -18019) { heal_all(); return 0; }                       /* v6: synced periodic self-heal */
+    if ((int)s == -18022 || (int)s == -18023) {                             /* v7.3: F7 Tien ich - kho phu cong chi so OFF / ON (dong bo) */
+        int on = ((int)s == -18023);
+        if (on != g_ext_stats_on) {
+            g_ext_stats_on = on;
+            L("[extstats] extended-slot stats %s", on ? "ON" : "OFF");
+            heal_all();   /* OFF: go ability/chi so cua o 6..13 ; ON: ap dung lai cho do dang nam o 6..13 */
+        }
+        return 0;
+    }
     if ((int)s == -18021) {                                                /* v6: -invlog chat dump */
         if (u) { L("[dump] u=%08X type=%08X", u, O1(N_GetUnitTypeId, u)); ventry *de = vfind(u);
             for (int k = 0; k < 6; k++) { u32 it = O2(N_UnitItemInSlot, u, k); if (it) log_item("NAT", u, it, k); }

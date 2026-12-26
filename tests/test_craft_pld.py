@@ -209,3 +209,38 @@ def test_blizzard_inject_with_crafting_guide(tmp_path):
     open(p, "wb").write(out.encode("utf-8"))
     for rc, txt in pjass_ok(p):
         assert rc == 0, txt
+
+
+def test_export_direct_write_fallback_when_tmp_blocked(tmp_path, monkeypatch):
+    """v7.1: Windows Defender CFA / OneDrive chan tao .tmp (FileNotFoundError) -> ghi thang vao file dich."""
+    db = fake_db()
+    ref = str(tmp_path / "ref" / "wc3mm_craft.pld")
+    P.export_craft_pld(db, ref)
+    want = open(ref, "rb").read()
+
+    real_open = open
+
+    def blocked_open(path, mode="r", *a, **k):
+        if str(path).endswith(".tmp") and "w" in mode:
+            raise FileNotFoundError(2, "No such file or directory", str(path))
+        return real_open(path, mode, *a, **k)
+
+    monkeypatch.setattr("builtins.open", blocked_open)
+    out = str(tmp_path / "docs" / "Warcraft III" / "CustomMapData" / "wc3mm_craft.pld")
+    st = P.export_craft_pld(db, out)
+    monkeypatch.undo()
+    assert open(out, "rb").read() == want
+    assert st["out_path"] == os.path.abspath(out) and st["recipe_count"] == 2
+    assert not os.path.exists(out + ".tmp")
+
+    # .tmp ghi duoc nhung os.replace bi chan + con sot file .tmp -> don dep va ghi thang
+    out2 = str(tmp_path / "docs2" / "wc3mm_craft.pld")
+
+    def blocked_replace(src, dst):
+        raise PermissionError(13, "Permission denied", str(dst))
+
+    monkeypatch.setattr(P.os, "replace", blocked_replace)
+    P.export_craft_pld(db, out2)
+    monkeypatch.undo()
+    assert open(out2, "rb").read() == want
+    assert not os.path.exists(out2 + ".tmp")

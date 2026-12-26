@@ -509,7 +509,11 @@ function wc3mm_ScanLabel takes nothing returns string
     if wc3mm_scDone then
         return "|cff7fd17fĐã quét xong|r"
     endif
-    if not wc3mm_scStarted or wc3mm_blN + wc3mm_jN <= 0 then
+    if not wc3mm_scStarted then
+        // v7.2: chi quet khi nguoi choi bam nut Quet
+        return "|cff999999Chưa quét|r"
+    endif
+    if wc3mm_blN + wc3mm_jN <= 0 then
         return "|cff999999Chờ quét...|r"
     endif
     return "|cff999999Đang quét " + I2S((wc3mm_blPos + wc3mm_scJob * 200) * 100 / (wc3mm_blN + wc3mm_jN * 200)) + "%|r"
@@ -582,9 +586,14 @@ function wc3mm_RenderList takes integer pid returns nothing
         endif
         set k = k + 1
     endloop
-    set s = "Trang " + I2S(wc3mm_page[pid] + 1) + "/" + I2S(pages) + "  (" + I2S(cnt) + " kết quả)"
-    if not wc3mm_scDone then
-        set s = s + "  " + wc3mm_ScanLabel()
+    if not wc3mm_scStarted then
+        // v7.2: chua bam Quet -> danh sach trong, bao ly do
+        set s = "|cff999999Chưa quét — bấm nút Quét để quét Item & Unit|r"
+    else
+        set s = "Trang " + I2S(wc3mm_page[pid] + 1) + "/" + I2S(pages) + "  (" + I2S(cnt) + " kết quả)"
+        if not wc3mm_scDone then
+            set s = s + "  " + wc3mm_ScanLabel()
+        endif
     endif
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_pageTxt, s)
@@ -616,12 +625,133 @@ endfunction
 //   630 Gọi Shop Goblin (5s)
 //   640 -> | 641 <- | 642 lên | 643 xuống
 //   650 Tạo | 651 Quét Item | 652 Quét Unit | 510 ô nhập rawcode
+//   611 bật/tắt kho đồ phụ cộng chỉ số (v7.3)
+//   660 Camera Gần -200 | 661 Camera Xa +200 | 662 Camera Mặc định | 663 bật/tắt Khóa camera (v7.4)
 
 function wc3mm_UtilUnfocus takes integer pid, framehandle f returns nothing
     if f != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetEnable(f, false)
         call BlzFrameSetEnable(f, true)
     endif
+endfunction
+
+//===========================================================================
+// wc3mm v7.4 - Camera xa / gan (tab Tien ich F7 + lenh chat -cam <so>)
+// Khoang cach 800..5000 (mac dinh 1650). Khi khoa, timer 0.50s wc3mm_UtilTick ap lai
+// TARGET_DISTANCE + FARZ de con lan chuot / trigger cua map khong ghi de.
+// FARZ = max(5000, d * 2.5 + 2000) de khong bi den man hinh khi keo camera ra xa.
+// Moi loi goi SetCameraField nam trong if GetLocalPlayer() == Player(pid) (khong desync).
+//===========================================================================
+function wc3mm_ApplyCam takes integer pid, real dur returns nothing
+    local real d = wc3mm_camDist[pid]
+    local real fz = 5000.0
+    if d * 2.5 + 2000.0 > fz then
+        set fz = d * 2.5 + 2000.0
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call SetCameraField(CAMERA_FIELD_TARGET_DISTANCE, d, dur)
+        call SetCameraField(CAMERA_FIELD_FARZ, fz, dur)
+    endif
+endfunction
+
+// Dat khoang cach (gioi han 800..5000), khoa va ap ngay
+function wc3mm_CamSet takes integer pid, real d returns nothing
+    if d < 800.0 then
+        set d = 800.0
+    elseif d > 5000.0 then
+        set d = 5000.0
+    endif
+    set wc3mm_camDist[pid] = d
+    set wc3mm_camLock[pid] = true
+    call wc3mm_ApplyCam(pid, 0.20)
+endfunction
+
+function wc3mm_CamStep takes integer pid, real delta returns nothing
+    call wc3mm_CamSet(pid, wc3mm_camDist[pid] + delta)
+endfunction
+
+// Mac dinh: 1650, bo khoa, FARZ 5000 (tra camera ve cho map tu dieu khien)
+function wc3mm_CamReset takes integer pid returns nothing
+    set wc3mm_camDist[pid] = 1650.0
+    set wc3mm_camLock[pid] = false
+    if GetLocalPlayer() == Player(pid) then
+        call SetCameraField(CAMERA_FIELD_TARGET_DISTANCE, 1650.0, 0.20)
+        call SetCameraField(CAMERA_FIELD_FARZ, 5000.0, 0.20)
+    endif
+endfunction
+
+function wc3mm_CamToggleLock takes integer pid returns nothing
+    set wc3mm_camLock[pid] = not wc3mm_camLock[pid]
+    if wc3mm_camLock[pid] then
+        call wc3mm_ApplyCam(pid, 0.20)
+    endif
+endfunction
+
+// Lenh chat: -cam <so> (800..5000, tu khoa) | -cam 0 (mac dinh) | -cam (xem trang thai)
+function wc3mm_CamOnChat takes nothing returns nothing
+    local player p = GetTriggerPlayer()
+    local integer pid = GetPlayerId(p)
+    local string s = GetEventPlayerChatString()
+    local integer n = StringLength(s)
+    local integer i = 4
+    local integer k
+    local string arg
+    local string ch
+    local boolean num = true
+    local real v
+    if StringCase(SubString(s, 0, 4), false) != "-cam" then
+        set p = null
+        return
+    endif
+    if n > 4 and SubString(s, 4, 5) != " " then
+        set p = null
+        return
+    endif
+    loop
+        exitwhen i >= n
+        exitwhen SubString(s, i, i + 1) != " "
+        set i = i + 1
+    endloop
+    set k = n
+    loop
+        exitwhen k <= i
+        exitwhen SubString(s, k - 1, k) != " "
+        set k = k - 1
+    endloop
+    set arg = SubString(s, i, k)
+    if arg == "" then
+        if wc3mm_camLock[pid] then
+            call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "|cffe8c46a[Camera]|r Khoảng cách: |cfff5e6b3" + I2S(R2I(wc3mm_camDist[pid])) + "|r, khóa: |cff00ff00ON|r. Dùng: -cam <800..5000> | -cam 0 (mặc định)")
+        else
+            call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "|cffe8c46a[Camera]|r Khóa: |cffff4040OFF|r (camera theo map). Dùng: -cam <800..5000> | -cam 0 (mặc định)")
+        endif
+        set p = null
+        return
+    endif
+    set k = 0
+    loop
+        exitwhen k >= StringLength(arg)
+        set ch = SubString(arg, k, k + 1)
+        if S2I(ch) == 0 and ch != "0" and ch != "." then
+            set num = false
+        endif
+        set k = k + 1
+    endloop
+    if not num then
+        call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "|cffe8c46a[Camera]|r Sai cú pháp. Dùng: -cam <800..5000> | -cam 0 (mặc định)")
+        set p = null
+        return
+    endif
+    set v = S2R(arg)
+    if v == 0.0 then
+        call wc3mm_CamReset(pid)
+        call DisplayTimedTextToPlayer(p, 0, 0, 6.0, "|cffe8c46a[Camera]|r Về mặc định 1650, khóa: |cffff4040OFF|r")
+    else
+        call wc3mm_CamSet(pid, v)
+        call DisplayTimedTextToPlayer(p, 0, 0, 6.0, "|cffe8c46a[Camera]|r Khoảng cách: |cfff5e6b3" + I2S(R2I(wc3mm_camDist[pid])) + "|r, khóa: |cff00ff00ON|r")
+    endif
+    // Nhan tren tab Tien ich tu cap nhat boi wc3mm_UtilTick (0.50s) khi tab dang mo
+    set p = null
 endfunction
 
 // Hiện trạng thái thật (kể cả khi người chơi vừa gõ lệnh chat -rev / -smove / -pull...)
@@ -650,6 +780,26 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilPullTxt, s)
     endif
+    if wc3mm_invExtStats then
+        set s = "Kho phụ +chỉ số: |cff00ff00ON|r"
+    else
+        set s = "Kho phụ +chỉ số: |cffff4040OFF|r"
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilExtStatBtn, s)
+    endif
+    // v7.4: Camera
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilCamTxt, "|cffe8c46aCamera|r |cfff5e6b3" + I2S(R2I(wc3mm_camDist[pid])) + "|r")
+    endif
+    if wc3mm_camLock[pid] then
+        set s = "Khóa: |cff00ff00ON|r"
+    else
+        set s = "Khóa: |cffff4040OFF|r"
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilCamLockBtn, s)
+    endif
     if wc3mm_ctrlOwner[pid] != null then
         set s = "ĐK tạm phe khác: |cff00ff00ON|r"
     else
@@ -663,6 +813,15 @@ endfunction
 // Cập nhật định kỳ 0.5s khi trang Tiện ích đang mở
 function wc3mm_UtilTick takes nothing returns nothing
     local integer p = 0
+    // v7.4: giu khoa camera (ke ca khi menu F7 dang dong)
+    loop
+        exitwhen p >= bj_MAX_PLAYERS
+        if wc3mm_camLock[p] then
+            call wc3mm_ApplyCam(p, 0.15)
+        endif
+        set p = p + 1
+    endloop
+    set p = 0
     if wc3mm_utilBox == null then
         return
     endif
@@ -950,6 +1109,20 @@ function wc3mm_UtilToggleTempCtrl takes player p returns nothing
     set p = null
 endfunction
 
+// v7.3: bat/tat viec kho do phu (8 o mo rong 6..13) cong ability / chi so cua item.
+// Goi trong su kien click frame (dong bo) nen moi may goi DLL cung luc, cung trang thai.
+// DLL: UnitItemInSlot(null, -18022) = OFF, UnitItemInSlot(null, -18023) = ON. Khong co DLL thi khong lam gi.
+function wc3mm_UtilToggleExtStats takes player p returns nothing
+    set wc3mm_invExtStats = not wc3mm_invExtStats
+    if wc3mm_invExtStats then
+        call UnitItemInSlot(null, -18023)
+        call DisplayTimedTextToPlayer(p, 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Kho đồ phụ cộng chỉ số: |cff00ff00BẬT|r")
+    else
+        call UnitItemInSlot(null, -18022)
+        call DisplayTimedTextToPlayer(p, 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Kho đồ phụ cộng chỉ số: |cffff4040TẮT|r (chỉ chứa đồ)")
+    endif
+endfunction
+
 // Xử lý click các nút trang Tiện ích. Trả về true nếu act thuộc trang này.
 function wc3mm_UtilClick takes integer pid, integer act returns boolean
     local player p = Player(pid)
@@ -961,6 +1134,8 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call wc3mm_UtilReviveStep(p, pid, 10)
     elseif act == 610 then
         call udh_SetSuperMove(p, pid, udh_SuperMoveOn[pid])
+    elseif act == 611 then
+        call wc3mm_UtilToggleExtStats(p)
     elseif act == 620 then
         call wc3mm_UtilPull(p)
     elseif act == 621 then
@@ -985,6 +1160,14 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call udh_StartScan(p, "I", "CMCitem\\AllItems.txt")
     elseif act == 652 then
         call udh_StartScan(p, "houen", "CMCitem\\AllUnits.txt")
+    elseif act == 660 then
+        call wc3mm_CamStep(pid, -200.0)
+    elseif act == 661 then
+        call wc3mm_CamStep(pid, 200.0)
+    elseif act == 662 then
+        call wc3mm_CamReset(pid)
+    elseif act == 663 then
+        call wc3mm_CamToggleLock(pid)
     else
         set p = null
         return false
@@ -2524,8 +2707,7 @@ function wc3mm_InitCatalog takes nothing returns nothing
     set wc3mm_scPos = 0
     set wc3mm_scPhase = 0
     set wc3mm_scDone = false
-    // Hoan quet SCAN_DELAY giay de map khoi dong muot (mo F7 som thi quet ngay)
-    call TimerStart(CreateTimer(), wc3mm_SCAN_DELAY, false, function wc3mm_ScanDelayed)
+    // v7.2: KHONG tu quet khi vao map - chi quet khi bam nut Quet (act 305) tren tab Item / Unit
 endfunction
 // <<WC3MM_GENERATED_END>>
 
@@ -2547,12 +2729,19 @@ function wc3mm_Open takes integer pid, integer tab returns nothing
         call wc3mm_Msg(pid, "Giao diện Mod Menu chưa sẵn sàng, thử lại sau 1 giây.")
         return
     endif
-    call wc3mm_StartScan()
+    // v7.2: mo F7 KHONG tu quet Item/Unit (tranh lag) - chi quet khi bam nut Quet
     // v7.0: dang mo So Tay Ghep Do (F8) -> an no truoc khi mo F7
     if wc3mm_cgOpen[pid] then
         set wc3mm_cgOpen[pid] = false
         if wc3mm_cgPanel != null and GetLocalPlayer() == Player(pid) then
             call BlzFrameSetVisible(wc3mm_cgPanel, false)
+        endif
+    endif
+    // v8.0: dang mo Balo (F6) -> an no truoc khi mo F7
+    if wc3mm_bpOpen[pid] then
+        set wc3mm_bpOpen[pid] = false
+        if wc3mm_bpPanel != null and GetLocalPlayer() == Player(pid) then
+            call BlzFrameSetVisible(wc3mm_bpPanel, false)
         endif
     endif
     set wc3mm_open[pid] = true
@@ -2835,6 +3024,21 @@ function wc3mm_OnClick takes nothing returns nothing
     elseif act == 303 then
         set wc3mm_step[pid] = wc3mm_NextStep(wc3mm_step[pid])
         call wc3mm_RenderStats(pid)
+    elseif act == 305 then
+        // v7.2: nut Quet tren tab Item / Unit
+        call wc3mm_HideTip(pid)
+        if wc3mm_scDone then
+            call wc3mm_Msg(pid, "Đã quét xong Item & Unit.")
+        elseif wc3mm_scStarted then
+            call wc3mm_Msg(pid, "Đang quét Item & Unit, vui lòng chờ...")
+        else
+            call wc3mm_StartScan()
+            call wc3mm_Msg(pid, "Bắt đầu quét Item & Unit...")
+        endif
+        call wc3mm_RenderTitle(pid)
+        if mode == 0 or mode == 1 then
+            call wc3mm_RenderList(pid)
+        endif
     endif
 endfunction
 
@@ -3053,35 +3257,43 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
         set wc3mm_tabOn[4] = wc3mm_MkBtn(wc3mm_panel, "", "> Tiện ích <", 0.365, -0.052, 0.108, 0.03, 5)
     endif
     // ---- Auto Revive ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aAuto Revive|r |cffb8a27a(-rev)|r", 0.026, -0.096, 0.16, 0.028)
-    set wc3mm_utilRevBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Auto Revive: OFF", 0.196, -0.096, 0.164, 0.028, 600)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-10%", 0.366, -0.096, 0.051, 0.028, 601)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+10%", 0.423, -0.096, 0.051, 0.028, 602)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aAuto Revive|r |cffb8a27a(-rev)|r", 0.026, -0.092, 0.16, 0.028)
+    set wc3mm_utilRevBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Auto Revive: OFF", 0.196, -0.092, 0.164, 0.028, 600)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-10%", 0.366, -0.092, 0.051, 0.028, 601)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+10%", 0.423, -0.092, 0.051, 0.028, 602)
     // ---- Super Move ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aSuper Move|r |cffb8a27a(-smove)|r", 0.026, -0.132, 0.16, 0.028)
-    set wc3mm_utilSmBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Super Move: OFF", 0.196, -0.132, 0.164, 0.028, 610)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aSuper Move|r |cffb8a27a(-smove)|r", 0.026, -0.124, 0.16, 0.028)
+    // v7.3: nut Super Move hep lai 0.164 -> 0.136, ben phai la nut kho phu cong chi so (giong hang Shop Goblin y=-0.236)
+    set wc3mm_utilSmBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Super Move: OFF", 0.196, -0.124, 0.136, 0.028, 610)
+    set wc3mm_utilExtStatBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kho phụ +chỉ số: ON", 0.338, -0.124, 0.136, 0.028, 611)
     // ---- Kéo quái ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aKéo quái|r |cffb8a27a(-pull / -unpull)|r", 0.026, -0.170, 0.26, 0.024)
-    set wc3mm_utilPullTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.290, -0.170, 0.184, 0.024)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo loại chọn", 0.026, -0.198, 0.144, 0.028, 620)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.198, 0.144, 0.028, 621)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.198, 0.144, 0.028, 622)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aKéo quái|r |cffb8a27a(-pull / -unpull)|r", 0.026, -0.155, 0.26, 0.022)
+    set wc3mm_utilPullTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.290, -0.155, 0.184, 0.022)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo loại chọn", 0.026, -0.180, 0.144, 0.028, 620)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.180, 0.144, 0.028, 621)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.180, 0.144, 0.028, 622)
     // ---- Shop Goblin ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aShop Goblin|r |cffb8a27a(phím V)|r", 0.026, -0.236, 0.16, 0.028)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gọi Shop Goblin (5s)", 0.196, -0.236, 0.136, 0.028, 630)
-    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.338, -0.236, 0.136, 0.028, 631)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aShop Goblin|r |cffb8a27a(phím V)|r", 0.026, -0.212, 0.16, 0.028)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gọi Shop Goblin (5s)", 0.196, -0.212, 0.136, 0.028, 630)
+    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.338, -0.212, 0.136, 0.028, 631)
     // ---- 4 thao tác unit ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.274, 0.30, 0.022)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo unit về Hero [->]", 0.026, -0.298, 0.220, 0.028, 640)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.298, 0.220, 0.028, 641)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.330, 0.220, 0.028, 642)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.330, 0.220, 0.028, 643)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.243, 0.30, 0.020)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo unit về Hero [->]", 0.026, -0.265, 0.220, 0.028, 640)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.265, 0.220, 0.028, 641)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.296, 0.220, 0.028, 642)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.296, 0.220, 0.028, 643)
     // ---- Tạo đồ / unit + quét map ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aTạo|r |cffb8a27a(-create)|r", 0.026, -0.368, 0.072, 0.028)
-    set wc3mm_utilCreateEdit = wc3mm_MkEdit(wc3mm_utilBox, 0.100, -0.368, 0.066, 0.028, 510)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tạo", 0.170, -0.368, 0.046, 0.028, 650)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Item (-sitem)", 0.224, -0.368, 0.122, 0.028, 651)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Unit (-sunit)", 0.352, -0.368, 0.122, 0.028, 652)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aTạo|r |cffb8a27a(-create)|r", 0.026, -0.328, 0.072, 0.028)
+    set wc3mm_utilCreateEdit = wc3mm_MkEdit(wc3mm_utilBox, 0.100, -0.328, 0.066, 0.028, 510)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tạo", 0.170, -0.328, 0.046, 0.028, 650)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Item (-sitem)", 0.224, -0.328, 0.122, 0.028, 651)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Unit (-sunit)", 0.352, -0.328, 0.122, 0.028, 652)
+    // ---- v7.4: Camera xa / gan (-cam <so> / -cam 0) ----
+    set wc3mm_utilCamTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aCamera|r |cfff5e6b31650|r", 0.026, -0.360, 0.140, 0.028)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gần -200", 0.172, -0.360, 0.072, 0.028, 660)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xa +200", 0.248, -0.360, 0.068, 0.028, 661)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mặc định", 0.320, -0.360, 0.074, 0.028, 662)
+    set wc3mm_utilCamLockBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Khóa: OFF", 0.398, -0.360, 0.076, 0.028, 663)
     call BlzFrameSetVisible(wc3mm_utilBox, false)
     call TimerStart(CreateTimer(), 0.50, true, function wc3mm_UtilTick)
 endfunction
@@ -3136,9 +3348,11 @@ function wc3mm_BuildUI takes nothing returns nothing
     call wc3mm_MkText(wc3mm_statBox, "WC3MM_Label", "|cffb8a27a-/+ theo Bước; nhập số rồi Đặt/Enter|r", 0.152, -0.36, 0.32, 0.024)
     // ---- Tab 2/3: Item / Unit (luoi 8x5 = 40 icon) ----
     call wc3mm_MkText(wc3mm_listBox, "WC3MM_Label", "Lọc:", 0.026, -0.092, 0.035, 0.024)
-    set wc3mm_filterEdit = wc3mm_MkEdit(wc3mm_listBox, 0.062, -0.09, 0.15, 0.028, 500)
-    set wc3mm_typeBtn = wc3mm_MkBtn(wc3mm_listBox, "WC3MM_ActionButton", "Loại: Tất cả", 0.218, -0.09, 0.11, 0.028, 304)
-    set wc3mm_ownerBtn = wc3mm_MkBtn(wc3mm_listBox, "WC3MM_ActionButton", "Chủ", 0.333, -0.09, 0.141, 0.028, 302)
+    // v7.2: o Loc hep lai 0.15 -> 0.08, Loai/Chu dich trai 0.07 de chua nut Quet ben phai (khong chong len nhau)
+    set wc3mm_filterEdit = wc3mm_MkEdit(wc3mm_listBox, 0.062, -0.09, 0.08, 0.028, 500)
+    set wc3mm_typeBtn = wc3mm_MkBtn(wc3mm_listBox, "WC3MM_ActionButton", "Loại: Tất cả", 0.148, -0.09, 0.11, 0.028, 304)
+    set wc3mm_ownerBtn = wc3mm_MkBtn(wc3mm_listBox, "WC3MM_ActionButton", "Chủ", 0.263, -0.09, 0.141, 0.028, 302)
+    set wc3mm_scanBtn = wc3mm_MkBtn(wc3mm_listBox, "WC3MM_ActionButton", "Quét", 0.410, -0.09, 0.064, 0.028, 305)
     set r = 0
     loop
         exitwhen r >= 40
@@ -4160,27 +4374,7 @@ function wc3mm_InvOnOrder takes nothing returns nothing
             call wc3mm_InvPendFinish(pid)
         endif
     endif
-    loop
-        exitwhen i >= wc3mm_pkN
-        if wc3mm_pkU[i] == u then
-            set wc3mm_pkN = wc3mm_pkN - 1
-            set wc3mm_pkU[i] = wc3mm_pkU[wc3mm_pkN]
-            set wc3mm_pkI[i] = wc3mm_pkI[wc3mm_pkN]
-            set wc3mm_pkMoved[i] = wc3mm_pkMoved[wc3mm_pkN]
-            set wc3mm_pkT[i] = wc3mm_pkT[wc3mm_pkN]
-            set wc3mm_pkU[wc3mm_pkN] = null
-            set wc3mm_pkI[wc3mm_pkN] = null
-            exitwhen true
-        endif
-        set i = i + 1
-    endloop
-    if it != null and wc3mm_pkN < 64 and not IsItemOwned(it) and UnitInventorySize(u) == 6 + wc3mm_INV_EXT and wc3mm_InvFreePhys(u) < 0 and wc3mm_InvFreeExt(u) >= 0 then
-        set wc3mm_pkU[wc3mm_pkN] = u
-        set wc3mm_pkI[wc3mm_pkN] = it
-        set wc3mm_pkMoved[wc3mm_pkN] = false
-        set wc3mm_pkT[wc3mm_pkN] = 0.0
-        set wc3mm_pkN = wc3mm_pkN + 1
-    endif
+    // v8.0: hang doi tu nhat (6 o chinh day -> o phu -> Balo) chuyen sang wc3bp_OnOrder / wc3bp_PkTick
     set u = null
     set it = null
 endfunction
@@ -4202,40 +4396,7 @@ function wc3mm_InvPickTick takes nothing returns nothing
         endif
         set i = i + 1
     endloop
-    set i = 0
-    loop
-        exitwhen i >= wc3mm_pkN
-        set u = wc3mm_pkU[i]
-        set it = wc3mm_pkI[i]
-        set done = true
-        if GetUnitTypeId(u) != 0 and GetWidgetLife(u) > 0.405 and GetItemTypeId(it) != 0 and not IsItemOwned(it) and IsItemVisible(it) then
-            set dx = GetItemX(it) - GetUnitX(u)
-            set dy = GetItemY(it) - GetUnitY(u)
-            set wc3mm_pkT[i] = wc3mm_pkT[i] + 0.1
-            if dx * dx + dy * dy <= 160.0 * 160.0 then
-                call UnitAddItem(u, it)
-            elseif wc3mm_pkT[i] < 20.0 then
-                set done = false
-                if not wc3mm_pkMoved[i] and GetUnitCurrentOrder(u) == 0 then
-                    set wc3mm_pkMoved[i] = true
-                    set wc3mm_pkSelf = true
-                    call IssuePointOrder(u, "move", GetItemX(it), GetItemY(it))
-                    set wc3mm_pkSelf = false
-                endif
-            endif
-        endif
-        if done then
-            set wc3mm_pkN = wc3mm_pkN - 1
-            set wc3mm_pkU[i] = wc3mm_pkU[wc3mm_pkN]
-            set wc3mm_pkI[i] = wc3mm_pkI[wc3mm_pkN]
-            set wc3mm_pkMoved[i] = wc3mm_pkMoved[wc3mm_pkN]
-            set wc3mm_pkT[i] = wc3mm_pkT[wc3mm_pkN]
-            set wc3mm_pkU[wc3mm_pkN] = null
-            set wc3mm_pkI[wc3mm_pkN] = null
-        else
-            set i = i + 1
-        endif
-    endloop
+    // v8.0: nhat do khi day 6 o chinh do wc3bp_PkTick (0.05s) xu ly
     set u = null
     set it = null
 endfunction
@@ -4528,6 +4689,7 @@ endfunction
 function wc3mm_Init takes nothing returns nothing
     local trigger t = CreateTrigger()
     local trigger c = CreateTrigger()
+    local trigger cc = CreateTrigger()
     local integer i = 0
     local rect wb = GetWorldBounds()
     set wc3mm_ht = InitHashtable()
@@ -4541,6 +4703,9 @@ function wc3mm_Init takes nothing returns nothing
         exitwhen i >= bj_MAX_PLAYERS
         call TriggerRegisterPlayerUnitEvent(t, Player(i), EVENT_PLAYER_UNIT_SELECTED, null)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-mod", false)
+        call TriggerRegisterPlayerChatEvent(cc, Player(i), "-cam", false)
+        set wc3mm_camDist[i] = 1650.0
+        set wc3mm_camLock[i] = false
         set wc3mm_step[i] = 10
         set wc3mm_tab[i] = 1
         set wc3mm_hover[i] = -1
@@ -4553,7 +4718,9 @@ function wc3mm_Init takes nothing returns nothing
     endloop
     call TriggerAddAction(t, function wc3mm_OnSelect)
     call TriggerAddAction(c, function wc3mm_OnChat)
+    call TriggerAddAction(cc, function wc3mm_CamOnChat)
     call wc3mm_InitUI()
+    set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
     // de Tui +12 luon khoi tao trong thread JASS rieng.
     set t = null

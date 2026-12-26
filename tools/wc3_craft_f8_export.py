@@ -179,6 +179,15 @@ def default_out_path():
     return os.path.join(dst, "wc3mm_craft.pld")
 
 
+def fallback_out_path():
+    """thu muc canh file .exe (khi dong goi) hoac thu muc lam viec hien tai -> wc3mm_craft.pld."""
+    if getattr(sys, "frozen", False):
+        d = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        d = os.getcwd()
+    return os.path.join(d, "wc3mm_craft.pld")
+
+
 # ---------------------------------------------------------------- main
 def pause(enabled):
     if not enabled:
@@ -219,6 +228,9 @@ def main(argv=None):
 
     map_path = args[0].strip('"') if args else None
     out_path = args[1].strip('"') if len(args) > 1 else None
+    out_explicit = len(args) > 1
+    used_fallback = False
+    write_err = None
 
     if not map_path:
         print("Chưa chọn map - đang mở hộp thoại chọn file...")
@@ -260,7 +272,18 @@ def main(argv=None):
             print("File cũ (nếu có) sẽ KHÔNG bị ghi đè.")
             pause(do_pause)
             return 4
-        st = PLD.export_craft_pld(db, out_path, map_name=stem)
+        try:
+            st = PLD.export_craft_pld(db, out_path, map_name=stem)
+        except (FileNotFoundError, PermissionError) as we:
+            fb = fallback_out_path()
+            if out_explicit or os.path.normcase(os.path.abspath(fb)) == os.path.normcase(os.path.abspath(out_path)):
+                raise
+            try:
+                st = PLD.export_craft_pld(db, fb, map_name=stem)
+            except OSError:
+                raise we
+            used_fallback = True
+            write_err = we
     except Exception as e:  # noqa: BLE001
         print("\nLỖI: Không xuất được công thức từ map này.")
         print("  Lý do: %s: %s" % (type(e).__name__, e))
@@ -268,6 +291,17 @@ def main(argv=None):
             traceback.print_exc()
         pause(do_pause)
         return 5
+
+    if used_fallback:
+        print("")
+        print("CẢNH BÁO: Không ghi được vào %s" % out_path)
+        print("  Lý do: %s: %s" % (type(write_err).__name__, write_err))
+        print("  - Windows Security (Controlled Folder Access) hoặc OneDrive đang chặn file .exe ghi trực tiếp vào thư mục Documents.")
+        print("  - File đã được xuất dự phòng tại: %s" % st["out_path"])
+        print("    Bạn có thể copy file này vào Documents\\Warcraft III\\CustomMapData\\wc3mm_craft.pld để dùng ngay.")
+        print("  - Hoặc mở Windows Security → Protection history (hoặc Ransomware protection → Allow an app through")
+        print("    Controlled folder access) để cho phép %s ghi thẳng vào Documents từ lần sau."
+              % os.path.basename(sys.executable if getattr(sys, "frozen", False) else "WC3_Craft_F8_Export.exe"))
 
     print("")
     print("ĐÃ XUẤT XONG!")
@@ -278,7 +312,7 @@ def main(argv=None):
     print("  File đã lưu  : %s" % st["out_path"])
     if os.path.basename(st["out_path"]).lower() != "wc3mm_craft.pld":
         print("  ⚠ Game chỉ đọc đúng tên file wc3mm_craft.pld - hãy đổi tên file này.")
-    elif os.path.basename(os.path.dirname(st["out_path"])).lower() != "custommapdata":
+    elif os.path.basename(os.path.dirname(st["out_path"])).lower() != "custommapdata" and not used_fallback:
         print("  ⚠ File cần nằm trong Documents\\Warcraft III\\CustomMapData để game đọc được.")
     print("")
     print('Vào game bấm F8 (hoặc bấm "Nạp lại" / gõ -ghep nap nếu đang trong trận).')

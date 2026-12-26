@@ -72,4 +72,25 @@
     trigger wc3cg_clickTrig = null
     trigger wc3cg_editTrig = null
     trigger wc3cg_hoverTrig = null
+    // wc3cg_pin* (v8.1): ghim cong thuc (HUD ben trai man hinh, duoi icon Hero) - du lieu cuc bo moi may, chi de hien thi
+    constant integer wc3cg_PIN_MAX = 3
+    constant real wc3cg_PIN_X = 0.005
+    constant real wc3cg_PIN_Y = 0.460
+    constant real wc3cg_PIN_W = 0.152
+    framehandle wc3cg_par = null
+    integer array wc3cg_pinN
+    integer array wc3cg_pinR
+    string array wc3cg_pinId
+    boolean array wc3cg_pinMin
+    boolean wc3cg_pinShown = false
+    integer wc3cg_pinTk = 0
+    framehandle wc3cg_pinBtn = null
+    framehandle wc3cg_pinPanel = null
+    framehandle wc3cg_pinHead = null
+    framehandle wc3cg_pinTog = null
+    framehandle array wc3cg_pcBtn
+    framehandle array wc3cg_pcIcon
+    framehandle array wc3cg_pcTitle
+    framehandle array wc3cg_pcBody
+    framehandle array wc3cg_pcX
     // ===== end wc3cg =====

@@ -27,9 +27,11 @@ sys.path.insert(0, REPO)
 INIT_CALL = '    call ExecuteFunc("wc3mm_Init")'
 FUNC_RE = re.compile(r"^function\s+(\w+)\s+takes.*?^endfunction[ \t]*\r?\n", re.S | re.M)
 # v7.0: cac khoi do tool chen vao: Mod Menu F7 / Kho do phu (wc3mm_) + So Tay Ghep Do F8 (wc3cg_)
-OURS = ("wc3mm_", "wc3cg_")
-MARKERS = ("===== wc3mm Mod Menu", "===== end wc3mm =====", "===== wc3cg ", "===== end wc3cg =====")
-EXTRA_INITS = ("wc3mm_InvInit", "wc3cg_Init")
+# v8.0: + Balo 90 o F6 / tran do khi nhat - mua (wc3bp_)
+OURS = ("wc3mm_", "wc3bp_", "wc3cg_")
+MARKERS = ("===== wc3mm Mod Menu", "===== end wc3mm =====", "===== wc3bp ", "===== end wc3bp =====",
+           "===== wc3cg ", "===== end wc3cg =====")
+EXTRA_INITS = ("wc3mm_InvInit", "wc3bp_Init", "wc3cg_Init")
 
 
 def _ours_line(l):
@@ -101,9 +103,16 @@ def inject(base_text, globals_j, funcs_j):
 
 
 def read_sources(with_craft=True):
-    """-> (globals_j, funcs_j): Mod Menu F7 + Kho do phu (+ So Tay Ghep Do F8 neu co file wc3cg_*.j)."""
+    """-> (globals_j, funcs_j): Mod Menu F7 + Kho do phu + Balo F6 (wc3bp_*.j) (+ So Tay Ghep Do F8 neu co file wc3cg_*.j).
+
+    Thu tu ham: wc3mm_* -> wc3bp_* (dung ham wc3mm_) -> wc3cg_* (dem ca do trong Balo)."""
     g = _read(os.path.join(HERE, "jass", "wc3mm_globals.j"))
     f = _read(os.path.join(HERE, "jass", "wc3mm_custom_ui.j"))
+    bp_g = os.path.join(HERE, "jass", "wc3bp_globals.j")
+    bp_f = os.path.join(HERE, "jass", "wc3bp_backpack_ui.j")
+    if os.path.isfile(bp_g) and os.path.isfile(bp_f):
+        g = g.rstrip("\n") + "\n" + _read(bp_g)
+        f = f.rstrip("\n") + "\n\n" + _read(bp_f)
     cg_g = os.path.join(HERE, "jass", "wc3cg_globals.j")
     cg_f = os.path.join(HERE, "jass", "wc3cg_craft_ui.j")
     if with_craft and os.path.isfile(cg_g) and os.path.isfile(cg_f):

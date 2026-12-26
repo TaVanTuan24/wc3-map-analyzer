@@ -70,6 +70,8 @@
     integer array wc3mm_utype
     integer wc3mm_fType = 0
     framehandle wc3mm_typeBtn = null
+    // ---- wc3mm_ v7.2: nut Quet Item/Unit theo yeu cau (khong tu quet khi vao map / mo F7) ----
+    framehandle wc3mm_scanBtn = null
     real wc3mm_probeX = 0.0
     real wc3mm_probeY = 0.0
     integer array wc3mm_blId
@@ -176,4 +178,15 @@
     // ---- wc3mm_ v7.0: trang thai cua so So Tay Ghep Do (F8, wc3cg_*) de F7 / F8 khong mo cung luc ----
     boolean array wc3mm_cgOpen
     framehandle wc3mm_cgPanel = null
+    // ---- wc3mm_ v7.3: kho do phu (o 6..13) cong chi so ON/OFF (F7 > Tien ich). Bao DLL bang UnitItemInSlot(null, -18022/-18023) ----
+    boolean wc3mm_invExtStats = true
+    framehandle wc3mm_utilExtStatBtn = null
+    // ---- wc3mm_ v7.4: Camera xa / gan (F7 > Tien ich). Chi goi SetCameraField trong GetLocalPlayer() == Player(pid) ----
+    real array wc3mm_camDist
+    boolean array wc3mm_camLock
+    framehandle wc3mm_utilCamTxt = null
+    framehandle wc3mm_utilCamLockBtn = null
+    // ---- wc3mm_ v8.0: trang thai cua so Balo (F6, wc3bp_*) de F6 / F7 / F8 khong mo cung luc ----
+    boolean array wc3mm_bpOpen
+    framehandle wc3mm_bpPanel = null
     // ===== end wc3mm =====
