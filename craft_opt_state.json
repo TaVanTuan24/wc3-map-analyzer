@@ -1,6 +1,6 @@
 {
   "round": 7,
-  "updated_at": "2026-12-27 21:38:56 UTC+7",
+  "updated_at": "2026-12-27 21:45:32 UTC+7",
   "repo": "/workspace/wc3_tool_mod_menu",
   "branch": "feat/inv18",
   "version": "v8.14",
@@ -4106,5 +4106,15 @@
     "range_pool_drops: mang item toan cuc (set arr[k]='Ixxx') + CreateItemLoc(arr[GetRandomInt(lo,hi)]) trong trigger chet co dieu kien loai unit; bo trigger chet chung khong neu loai unit; bo hero nguoi choi; chi nhan item trong item_ids. Daemonic Sword drop_items 296 -> 298, n_drop_src 296 -> 312. Tr1NiTY da duoc nhan tu truoc nen khong doi.",
     "Them 3 map RPG thuong tu EpicWar vao BENCH_MAPS (32 map)."
   ],
-  "tests_round7": "tests/test_craft*.py: 90 passed (gom tests/test_craft_v814.py, 4 test); bench 32 map pjass 0/0, 0 regression"
+  "tests_round7": "tests/test_craft*.py: 90 passed (gom tests/test_craft_v814.py, 4 test); bench 32 map pjass 0/0, 0 regression",
+  "exe_round7": {
+    "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
+    "bytes": 10346161,
+    "sha256": "1e54dd653416e2f97bb60cd1d1de8e88534857f7924a5a3c0e9104aa1a645445",
+    "smoke": "Wine: Twilight Eve Evo, The Sacrifice, DarkyDaemonic Sword khớp từng byte với Linux Python (2 lần mỗi map)"
+  },
+  "commits_round7": [
+    "e5a683d",
+    "a696497"
+  ]
 }

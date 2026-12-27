@@ -300,3 +300,10 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (32/32 map pjass
 - Thêm tests/test_craft_v814.py (4 test); pytest tests/test_craft*.py: 90 passed.
 
 - Sửa thứ tự uid ổn định trong pool_death_drops (duyệt sorted thay vì set) để .pld không đổi giữa các lần chạy: trước khi sửa, The Sacrifice cho .pld khác nhau giữa các lần chạy do thứ tự set phụ thuộc hash seed.
+- Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10.346.161 bytes, sha256 1e54dd653416e2f97bb60cd1d1de8e88534857f7924a5a3c0e9104aa1a645445), spec giữ assets/wc3_builtin.zip. Smoke-test Wine (chạy 2 lần mỗi map): Twilight' Eve Evo v7.44b, The Sacrifice RPG và DarkyDaemonic Sword khớp từng byte với Linux Python.
+- Commit e5a683d + a696497 đã push lên feat/inv18.
+
+### Còn tồn (vòng sau)
+- Masin 2: rawcode protector và lưới rect.
+- Guilds of Hyppos: chưa có nguồn Boss.
+- Nickba, Fantasy Life, Black Road, DeathRing (77 CreateItemLoc tại udg_A_Point), CoT RPG, Ragos: boss-drop/công thức còn thiếu.
