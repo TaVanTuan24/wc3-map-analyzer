@@ -1,9 +1,9 @@
 {
-  "round": 8,
-  "updated_at": "2026-12-27 22:12:47 UTC+7",
+  "round": 9,
+  "updated_at": "2026-12-27 22:47:37 UTC+7",
   "repo": "/workspace/wc3_tool_mod_menu",
   "branch": "feat/inv18",
-  "version": "v8.15",
+  "version": "v8.16",
   "metrics_note": "uid_items = số item có rawcode Boss/Shop cho nút Tìm; drop_items = số item có nguồn rơi; n_drop_src = số bản ghi nguồn rơi",
   "maps_tested": [
     {
@@ -4922,5 +4922,1527 @@
   },
   "commits_round8": [
     "54e7a02"
-  ]
+  ],
+  "new_maps_round9": [
+    {
+      "file": "359157_Fantasy_World_RPG_15.03_F4_Reforged.w3x",
+      "epicwar_id": 359157,
+      "name": "Fantasy World RPG v15.03 F4"
+    },
+    {
+      "file": "33972_Ragos ORPG (7.50).w3x",
+      "epicwar_id": 33972,
+      "name": "Ragos ORPG 7.50"
+    },
+    {
+      "file": "11921_COT RPG Plains of Medea v2.4x.w3x",
+      "epicwar_id": 11921,
+      "name": "COT RPG Plains of Medea v2.4x"
+    }
+  ],
+  "r9_before": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "shop_items": 99,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 32,
+      "secs": 1.7,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 50 công thức (hàm fw)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 50 công thức (hàm fw)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 32 item",
+        "[Ghép đồ] JASS: 50 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "shop_items": 101,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 61,
+      "secs": 1.8,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 61 item",
+        "[Ghép đồ] JASS: 37 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 56,
+      "items": 220,
+      "uid_items": 163,
+      "drop_items": 97,
+      "shop_items": 66,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 97,
+      "secs": 1.5,
+      "log": [
+        "[Ghép đồ] Công thức nâng cấp theo ô hành trang: 46 công thức (hàm Trig_Upgrade_Armor_Actions, Trig_Upgrade_Earring_Actions, Trig_Upgrade_Gloves_Actions, Trig_Upgrade_Helmet_Actions, Trig_Upgrade_Instrument_Actions, Trig_Upgrade_Necklace_Actions, Trig_Upgrade_Ring_Actions, Trig_Upgrade_Shield_Actions, Trig_Upgrade_Weapons_Actions)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 46 công thức (hàm Trig_Upgrade_Armor_Actions, Trig_Upgrade_Earring_Actions, Trig_Upgrade_Gloves_Actions, Trig_Upgrade_Helmet_Actions, Trig_Upgrade_Instrument_Actions, Trig_Upgrade_Necklace_Actions, Trig_Upgrade_Ring_Actions, Trig_Upgrade_Shield_Actions, Trig_Upgrade_Weapons_Actions)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 97 item",
+        "[Ghép đồ] JASS: 56 công thức, 317 lệnh tạo item khác"
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "shop_items": 209,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 1.4,
+      "log": [
+        "[Ghép đồ] JASS: 0 công thức, 11 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 406 công thức (493 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 653,
+      "uid_items": 444,
+      "drop_items": 298,
+      "shop_items": 251,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 312,
+      "secs": 6.8,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 296 item",
+        "[Ghép đồ] Boss/quái chết rơi đồ từ mảng toàn cục theo khoảng GetRandomInt: 16 item",
+        "[Ghép đồ] JASS: 256 công thức, 1012 lệnh tạo item khác"
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "shop_items": 98,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 251,
+      "secs": 3.8,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 251 item",
+        "[Ghép đồ] JASS: 13 công thức, 364 lệnh tạo item khác"
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 175,
+      "uid_items": 147,
+      "drop_items": 14,
+      "shop_items": 133,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 23,
+      "secs": 1.7,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 4 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 8 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 8 nguồn rơi",
+        "[Ghép đồ] JASS: 16 công thức, 69 lệnh tạo item khác"
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "shop_items": 408,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 345,
+      "secs": 8.4,
+      "log": [
+        "[Ghép đồ] Bảng rơi nhiều lớp (Boss/loại quái): 345 item",
+        "[Ghép đồ] JASS: 3 công thức, 72 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 20 công thức (20 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "shop_items": 12,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 3.8,
+      "log": [
+        "[Ghép đồ] JASS: 27 công thức, 134 lệnh tạo item khác"
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "shop_items": 83,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 7.4,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 515 công thức (hàm MOx, m1x)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 515 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 156,
+      "uid_items": 143,
+      "drop_items": 36,
+      "shop_items": 109,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 51,
+      "secs": 6.6,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 25 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 11 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 3 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 12 nguồn rơi",
+        "[Ghép đồ] JASS: 8 công thức, 184 lệnh tạo item khác"
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "shop_items": 1,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 1157,
+      "secs": 3.6,
+      "log": [
+        "[Ghép đồ] Công thức bảng tham số (kết quả, thợ, công thức, cặp nguyên liệu/số lượng): 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng rơi dạng tham số (unit, tỉ lệ, item ...): 387 item",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 387 item",
+        "[Ghép đồ] JASS: 100 công thức, 23 lệnh tạo item khác"
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "shop_items": 84,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 33,
+      "secs": 0.7,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 33 item",
+        "[Ghép đồ] JASS: 7 công thức, 44 lệnh tạo item khác"
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 63,
+      "secs": 2.5,
+      "log": [
+        "[Ghép đồ] Công thức mảng song song cùng chỉ số: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 63 item",
+        "[Ghép đồ] JASS: 46 công thức, 84 lệnh tạo item khác"
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 36,
+      "uid_items": 35,
+      "drop_items": 27,
+      "shop_items": 17,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 110,
+      "secs": 0.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 4 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 17 nguồn rơi",
+        "[Ghép đồ] JASS: 0 công thức, 20 lệnh tạo item khác"
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 392,
+      "uid_items": 231,
+      "drop_items": 133,
+      "shop_items": 119,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 276,
+      "secs": 4.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 85 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 36 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 20 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 6 nguồn rơi",
+        "[Ghép đồ] JASS: 36 công thức, 250 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 26 công thức (1 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 696,
+      "uid_items": 456,
+      "drop_items": 138,
+      "shop_items": 318,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 138,
+      "secs": 4.8,
+      "log": [
+        "[Ghép đồ] Công thức gán biến + gọi hàm đăng ký: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 2 item",
+        "[Ghép đồ] Boss chết rơi đồ từ pool mảng: 136 item",
+        "[Ghép đồ] JASS: 219 công thức, 194 lệnh tạo item khác"
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "shop_items": 10,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 175,
+      "secs": 1.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 175 item",
+        "[Ghép đồ] JASS: 160 công thức, 1205 lệnh tạo item khác"
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 233,
+      "uid_items": 163,
+      "drop_items": 83,
+      "shop_items": 113,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 203,
+      "secs": 0.9,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 83 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 115 nguồn rơi",
+        "[Ghép đồ] JASS: 87 công thức, 25 lệnh tạo item khác"
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "shop_items": 79,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 6.9,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 533 công thức (hàm FRC, FRP)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 533 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "shop_items": 80,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 891,
+      "secs": 8.0,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 522 công thức (hàm Lbx)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 379 item",
+        "[Ghép đồ] JASS: 522 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 703,
+      "uid_items": 473,
+      "drop_items": 160,
+      "shop_items": 315,
+      "carrier": "Asid",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 174,
+      "secs": 3.8,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 138 item",
+        "[Ghép đồ] Boss chết rơi đồ từ pool mảng: 21 item",
+        "[Ghép đồ] JASS: 210 công thức, 180 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 7 công thức (33 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "shop_items": 186,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 3425,
+      "secs": 4.9,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1022 item",
+        "[Ghép đồ] JASS: 323 công thức, 3658 lệnh tạo item khác"
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 183,
+      "uid_items": 183,
+      "drop_items": 41,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 153,
+      "secs": 1.1,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 7 item",
+        "[Ghép đồ] Drop set cua unit dat san (war3mapUnits.doo): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 7 nguồn rơi",
+        "[Ghép đồ] JASS: 0 công thức, 15 lệnh tạo item khác"
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 116,
+      "uid_items": 61,
+      "drop_items": 20,
+      "shop_items": 52,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 107,
+      "secs": 0.7,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 14 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 16 nguồn rơi",
+        "[Ghép đồ] JASS: 36 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 189,
+      "uid_items": 163,
+      "drop_items": 88,
+      "shop_items": 76,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 113,
+      "secs": 1.0,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 87 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 2 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 17 nguồn rơi",
+        "[Ghép đồ] JASS: 14 công thức, 173 lệnh tạo item khác"
+      ]
+    },
+    "183869_Dacia Orpg 1.29 PROS.w3x": {
+      "recipes": 80,
+      "items": 337,
+      "uid_items": 234,
+      "drop_items": 195,
+      "shop_items": 45,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 209,
+      "secs": 1.2,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 195 item",
+        "[Ghép đồ] JASS: 40 công thức, 123 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 40 công thức (40 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "321_Wars of Warcraft ORPG.w3x": {
+      "recipes": 17,
+      "items": 109,
+      "uid_items": 92,
+      "drop_items": 70,
+      "shop_items": 25,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 100,
+      "secs": 2.0,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 6 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 6 nguồn rơi",
+        "[Ghép đồ] JASS: 17 công thức, 14 lệnh tạo item khác"
+      ]
+    },
+    "213259_Golden Gods Orpg v2.6 Prot.w3x": {
+      "recipes": 106,
+      "items": 165,
+      "uid_items": 33,
+      "drop_items": 15,
+      "shop_items": 18,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 17,
+      "secs": 0.7,
+      "log": [
+        "[Ghép đồ] Công thức theo chỉ số mảng item: 81 công thức (hàm Oq, fQ, hq, kP, mQ, nQ, os, qq, rq, tP, vQ, yQ)",
+        "[Ghép đồ] Công thức nâng cấp theo ô hành trang: 3 công thức (hàm Pp)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 84 công thức (hàm Oq, Pp, fQ, hq, kP, mQ, nQ, os, qq, rq, tP, vQ, yQ)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 15 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 2 item",
+        "[Ghép đồ] JASS: 106 công thức, 60 lệnh tạo item khác"
+      ]
+    },
+    "9530_DeathRing's RPG 4.1b BETA.w3x": {
+      "recipes": 7,
+      "items": 124,
+      "uid_items": 98,
+      "drop_items": 74,
+      "shop_items": 51,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 220,
+      "secs": 0.9,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 8 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 49 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 25 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 57 nguồn rơi",
+        "[Ghép đồ] JASS: 7 công thức, 95 lệnh tạo item khác"
+      ]
+    },
+    "11904_opt- CoT RPG v5.4.w3x": {
+      "recipes": 5,
+      "items": 175,
+      "uid_items": 167,
+      "drop_items": 30,
+      "shop_items": 148,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 45,
+      "secs": 1.4,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 23 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 9 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 3 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 5 nguồn rơi",
+        "[Ghép đồ] JASS: 5 công thức, 40 lệnh tạo item khác"
+      ]
+    },
+    "14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x": {
+      "recipes": 6,
+      "items": 153,
+      "uid_items": 141,
+      "drop_items": 19,
+      "shop_items": 122,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 40,
+      "secs": 0.6,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 18 item",
+        "[Ghép đồ] JASS: 3 công thức, 41 lệnh tạo item khác"
+      ]
+    },
+    "661_FFOpenRPG4.1.w3x": {
+      "recipes": 20,
+      "items": 161,
+      "uid_items": 155,
+      "drop_items": 74,
+      "shop_items": 113,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 269,
+      "secs": 1.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 65 item",
+        "[Ghép đồ] JASS: 20 công thức, 410 lệnh tạo item khác"
+      ]
+    },
+    "511_WOA Remix.w3x": {
+      "recipes": 23,
+      "items": 118,
+      "uid_items": 104,
+      "drop_items": 83,
+      "shop_items": 37,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 184,
+      "secs": 2.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 5 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 34 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 12 nguồn rơi",
+        "[Ghép đồ] JASS: 23 công thức, 22 lệnh tạo item khác"
+      ]
+    },
+    "4597_Julian's_RPG_1.1.w3x": {
+      "recipes": 10,
+      "items": 171,
+      "uid_items": 156,
+      "drop_items": 149,
+      "shop_items": 95,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 405,
+      "secs": 7.0,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 64 item",
+        "[Ghép đồ] Drop set cua unit dat san (war3mapUnits.doo): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 28 nguồn rơi",
+        "[Ghép đồ] JASS: 10 công thức, 14 lệnh tạo item khác"
+      ]
+    },
+    "11921_COT RPG Plains of Medea v2.4x.w3x": {
+      "recipes": 7,
+      "items": 187,
+      "uid_items": 178,
+      "drop_items": 37,
+      "shop_items": 149,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 40,
+      "secs": 0.8,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 35 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 3 nguồn rơi",
+        "[Ghép đồ] JASS: 7 công thức, 36 lệnh tạo item khác"
+      ]
+    },
+    "33972_Ragos ORPG (7.50).w3x": {
+      "recipes": 8,
+      "items": 195,
+      "uid_items": 183,
+      "drop_items": 70,
+      "shop_items": 122,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 207,
+      "secs": 1.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 12 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 3 nguồn rơi",
+        "[Ghép đồ] JASS: 2 công thức, 4 lệnh tạo item khác"
+      ]
+    },
+    "359157_Fantasy_World_RPG_15.03_F4_Reforged.w3x": {
+      "recipes": 129,
+      "items": 562,
+      "uid_items": 343,
+      "drop_items": 11,
+      "shop_items": 332,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 11,
+      "secs": 6.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 11 item",
+        "[Ghép đồ] JASS: 129 công thức, 54 lệnh tạo item khác"
+      ]
+    }
+  },
+  "r9_after": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "shop_items": 99,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 32,
+      "secs": 2.1,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 50 công thức (hàm fw)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 50 công thức (hàm fw)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 32 item",
+        "[Ghép đồ] JASS: 50 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "shop_items": 101,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 61,
+      "secs": 2.8,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 61 item",
+        "[Ghép đồ] JASS: 37 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 56,
+      "items": 220,
+      "uid_items": 163,
+      "drop_items": 97,
+      "shop_items": 66,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 97,
+      "secs": 5.3,
+      "log": [
+        "[Ghép đồ] Công thức nâng cấp theo ô hành trang: 46 công thức (hàm Trig_Upgrade_Armor_Actions, Trig_Upgrade_Earring_Actions, Trig_Upgrade_Gloves_Actions, Trig_Upgrade_Helmet_Actions, Trig_Upgrade_Instrument_Actions, Trig_Upgrade_Necklace_Actions, Trig_Upgrade_Ring_Actions, Trig_Upgrade_Shield_Actions, Trig_Upgrade_Weapons_Actions)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 46 công thức (hàm Trig_Upgrade_Armor_Actions, Trig_Upgrade_Earring_Actions, Trig_Upgrade_Gloves_Actions, Trig_Upgrade_Helmet_Actions, Trig_Upgrade_Instrument_Actions, Trig_Upgrade_Necklace_Actions, Trig_Upgrade_Ring_Actions, Trig_Upgrade_Shield_Actions, Trig_Upgrade_Weapons_Actions)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 97 item",
+        "[Ghép đồ] JASS: 56 công thức, 317 lệnh tạo item khác"
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "shop_items": 209,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 2.2,
+      "log": [
+        "[Ghép đồ] JASS: 0 công thức, 11 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 406 công thức (493 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 653,
+      "uid_items": 444,
+      "drop_items": 298,
+      "shop_items": 251,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 316,
+      "secs": 34.8,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 296 item",
+        "[Ghép đồ] Boss/quái chết rơi đồ từ mảng toàn cục theo khoảng GetRandomInt: 16 item",
+        "[Ghép đồ] Trigger chết theo biến loại unit / nhóm hashtable: 4 item",
+        "[Ghép đồ] JASS: 256 công thức, 1012 lệnh tạo item khác"
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "shop_items": 98,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 251,
+      "secs": 10.3,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 251 item",
+        "[Ghép đồ] JASS: 13 công thức, 364 lệnh tạo item khác"
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 175,
+      "uid_items": 147,
+      "drop_items": 14,
+      "shop_items": 133,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 23,
+      "secs": 3.7,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 4 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 8 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 8 nguồn rơi",
+        "[Ghép đồ] JASS: 16 công thức, 69 lệnh tạo item khác"
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "shop_items": 408,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 345,
+      "secs": 9.7,
+      "log": [
+        "[Ghép đồ] Bảng rơi nhiều lớp (Boss/loại quái): 345 item",
+        "[Ghép đồ] JASS: 3 công thức, 72 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 20 công thức (20 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "shop_items": 12,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 6.7,
+      "log": [
+        "[Ghép đồ] JASS: 27 công thức, 134 lệnh tạo item khác"
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "shop_items": 83,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 8.3,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 515 công thức (hàm MOx, m1x)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 515 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 156,
+      "uid_items": 143,
+      "drop_items": 36,
+      "shop_items": 109,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 51,
+      "secs": 34.4,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 25 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 11 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 3 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 12 nguồn rơi",
+        "[Ghép đồ] JASS: 8 công thức, 184 lệnh tạo item khác"
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "shop_items": 1,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 1157,
+      "secs": 4.1,
+      "log": [
+        "[Ghép đồ] Công thức bảng tham số (kết quả, thợ, công thức, cặp nguyên liệu/số lượng): 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng rơi dạng tham số (unit, tỉ lệ, item ...): 387 item",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 387 item",
+        "[Ghép đồ] JASS: 100 công thức, 23 lệnh tạo item khác"
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "shop_items": 84,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 33,
+      "secs": 1.0,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 33 item",
+        "[Ghép đồ] JASS: 7 công thức, 44 lệnh tạo item khác"
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 376,
+      "uid_items": 296,
+      "drop_items": 165,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 201,
+      "secs": 6.6,
+      "log": [
+        "[Ghép đồ] Công thức mảng song song cùng chỉ số: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 63 item",
+        "[Ghép đồ] Trigger chết theo biến loại unit / nhóm hashtable: 138 item",
+        "[Ghép đồ] JASS: 46 công thức, 84 lệnh tạo item khác"
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 36,
+      "uid_items": 35,
+      "drop_items": 27,
+      "shop_items": 17,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 110,
+      "secs": 3.9,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 4 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 17 nguồn rơi",
+        "[Ghép đồ] JASS: 0 công thức, 20 lệnh tạo item khác"
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 392,
+      "uid_items": 231,
+      "drop_items": 133,
+      "shop_items": 119,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 276,
+      "secs": 23.9,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 85 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 36 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 20 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 6 nguồn rơi",
+        "[Ghép đồ] JASS: 36 công thức, 250 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 26 công thức (1 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 696,
+      "uid_items": 456,
+      "drop_items": 138,
+      "shop_items": 318,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 138,
+      "secs": 6.9,
+      "log": [
+        "[Ghép đồ] Công thức gán biến + gọi hàm đăng ký: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 2 item",
+        "[Ghép đồ] Boss chết rơi đồ từ pool mảng: 136 item",
+        "[Ghép đồ] JASS: 219 công thức, 194 lệnh tạo item khác"
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "shop_items": 10,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 175,
+      "secs": 3.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 175 item",
+        "[Ghép đồ] JASS: 160 công thức, 1205 lệnh tạo item khác"
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 233,
+      "uid_items": 163,
+      "drop_items": 83,
+      "shop_items": 113,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 203,
+      "secs": 2.0,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 83 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 115 nguồn rơi",
+        "[Ghép đồ] JASS: 87 công thức, 25 lệnh tạo item khác"
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "shop_items": 79,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 7.0,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 533 công thức (hàm FRC, FRP)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 533 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "shop_items": 80,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 891,
+      "secs": 7.8,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 522 công thức (hàm Lbx)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 379 item",
+        "[Ghép đồ] JASS: 522 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 703,
+      "uid_items": 473,
+      "drop_items": 160,
+      "shop_items": 315,
+      "carrier": "Asid",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 174,
+      "secs": 8.4,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 138 item",
+        "[Ghép đồ] Boss chết rơi đồ từ pool mảng: 21 item",
+        "[Ghép đồ] JASS: 210 công thức, 180 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 7 công thức (33 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "shop_items": 186,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 3425,
+      "secs": 6.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1022 item",
+        "[Ghép đồ] JASS: 323 công thức, 3658 lệnh tạo item khác"
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 183,
+      "uid_items": 183,
+      "drop_items": 41,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 153,
+      "secs": 5.1,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 7 item",
+        "[Ghép đồ] Drop set cua unit dat san (war3mapUnits.doo): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 7 nguồn rơi",
+        "[Ghép đồ] JASS: 0 công thức, 15 lệnh tạo item khác"
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 116,
+      "uid_items": 61,
+      "drop_items": 20,
+      "shop_items": 52,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 107,
+      "secs": 1.7,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 14 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 16 nguồn rơi",
+        "[Ghép đồ] JASS: 36 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 189,
+      "uid_items": 163,
+      "drop_items": 88,
+      "shop_items": 76,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 113,
+      "secs": 3.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 87 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 2 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 17 nguồn rơi",
+        "[Ghép đồ] JASS: 14 công thức, 173 lệnh tạo item khác"
+      ]
+    },
+    "183869_Dacia Orpg 1.29 PROS.w3x": {
+      "recipes": 80,
+      "items": 337,
+      "uid_items": 234,
+      "drop_items": 195,
+      "shop_items": 45,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 209,
+      "secs": 6.0,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 195 item",
+        "[Ghép đồ] JASS: 40 công thức, 123 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 40 công thức (40 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "321_Wars of Warcraft ORPG.w3x": {
+      "recipes": 17,
+      "items": 109,
+      "uid_items": 92,
+      "drop_items": 70,
+      "shop_items": 25,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 100,
+      "secs": 2.3,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 6 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 6 nguồn rơi",
+        "[Ghép đồ] JASS: 17 công thức, 14 lệnh tạo item khác"
+      ]
+    },
+    "213259_Golden Gods Orpg v2.6 Prot.w3x": {
+      "recipes": 106,
+      "items": 165,
+      "uid_items": 33,
+      "drop_items": 15,
+      "shop_items": 18,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 17,
+      "secs": 1.1,
+      "log": [
+        "[Ghép đồ] Công thức theo chỉ số mảng item: 81 công thức (hàm Oq, fQ, hq, kP, mQ, nQ, os, qq, rq, tP, vQ, yQ)",
+        "[Ghép đồ] Công thức nâng cấp theo ô hành trang: 3 công thức (hàm Pp)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 84 công thức (hàm Oq, Pp, fQ, hq, kP, mQ, nQ, os, qq, rq, tP, vQ, yQ)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 15 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 2 item",
+        "[Ghép đồ] JASS: 106 công thức, 60 lệnh tạo item khác"
+      ]
+    },
+    "9530_DeathRing's RPG 4.1b BETA.w3x": {
+      "recipes": 7,
+      "items": 124,
+      "uid_items": 98,
+      "drop_items": 74,
+      "shop_items": 51,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 220,
+      "secs": 1.8,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 8 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 49 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 25 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 57 nguồn rơi",
+        "[Ghép đồ] JASS: 7 công thức, 95 lệnh tạo item khác"
+      ]
+    },
+    "11904_opt- CoT RPG v5.4.w3x": {
+      "recipes": 5,
+      "items": 175,
+      "uid_items": 167,
+      "drop_items": 30,
+      "shop_items": 148,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 45,
+      "secs": 3.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 23 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 9 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 3 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 5 nguồn rơi",
+        "[Ghép đồ] JASS: 5 công thức, 40 lệnh tạo item khác"
+      ]
+    },
+    "14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x": {
+      "recipes": 6,
+      "items": 153,
+      "uid_items": 141,
+      "drop_items": 19,
+      "shop_items": 122,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 40,
+      "secs": 0.8,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 18 item",
+        "[Ghép đồ] JASS: 3 công thức, 41 lệnh tạo item khác"
+      ]
+    },
+    "661_FFOpenRPG4.1.w3x": {
+      "recipes": 20,
+      "items": 161,
+      "uid_items": 155,
+      "drop_items": 74,
+      "shop_items": 113,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 269,
+      "secs": 1.9,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 65 item",
+        "[Ghép đồ] JASS: 20 công thức, 410 lệnh tạo item khác"
+      ]
+    },
+    "511_WOA Remix.w3x": {
+      "recipes": 23,
+      "items": 118,
+      "uid_items": 104,
+      "drop_items": 83,
+      "shop_items": 37,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 184,
+      "secs": 3.7,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 5 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 34 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 12 nguồn rơi",
+        "[Ghép đồ] JASS: 23 công thức, 22 lệnh tạo item khác"
+      ]
+    },
+    "4597_Julian's_RPG_1.1.w3x": {
+      "recipes": 10,
+      "items": 171,
+      "uid_items": 156,
+      "drop_items": 149,
+      "shop_items": 95,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 405,
+      "secs": 8.2,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 64 item",
+        "[Ghép đồ] Drop set cua unit dat san (war3mapUnits.doo): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 28 nguồn rơi",
+        "[Ghép đồ] JASS: 10 công thức, 14 lệnh tạo item khác"
+      ]
+    },
+    "11921_COT RPG Plains of Medea v2.4x.w3x": {
+      "recipes": 7,
+      "items": 187,
+      "uid_items": 178,
+      "drop_items": 37,
+      "shop_items": 149,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 40,
+      "secs": 2.4,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 35 item",
+        "[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): 1 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 3 nguồn rơi",
+        "[Ghép đồ] JASS: 7 công thức, 36 lệnh tạo item khác"
+      ]
+    },
+    "33972_Ragos ORPG (7.50).w3x": {
+      "recipes": 8,
+      "items": 195,
+      "uid_items": 183,
+      "drop_items": 70,
+      "shop_items": 122,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 207,
+      "secs": 4.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 12 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 3 nguồn rơi",
+        "[Ghép đồ] JASS: 2 công thức, 4 lệnh tạo item khác"
+      ]
+    },
+    "359157_Fantasy_World_RPG_15.03_F4_Reforged.w3x": {
+      "recipes": 129,
+      "items": 564,
+      "uid_items": 345,
+      "drop_items": 13,
+      "shop_items": 332,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 13,
+      "secs": 8.2,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 11 item",
+        "[Ghép đồ] Trigger chết theo biến loại unit / nhóm hashtable: 2 item",
+        "[Ghép đồ] JASS: 129 công thức, 54 lệnh tạo item khác"
+      ]
+    }
+  },
+  "changes_round9": [
+    "typed_alias_drops: bien integer cuc bo giu loai unit chet (ut==id hoac HaveSavedInteger nhom toi 40 loai), wrapper CreateItem/PlaceRandomItem va mang item cuc bo trong nhanh trigger chet; dieu kien trigger chi lay cung khoi tao trigger co su kien chet."
+  ],
+  "tests_round9": "tests/test_craft*.py: 102 passed (gom tests/test_craft_v816.py, 6 test); bench 38 map pjass 0/0, 0 regression",
+  "exe_round9": {
+    "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
+    "bytes": 10358967,
+    "sha256": "d9201d4fa1a06fd4bdfe4a62185c17f12a74809c550731ba3c402e86a781dd73",
+    "smoke": "Wine: The Black Road 1.39b3.5, Fantasy World RPG 15.03, DarkyDaemonic Sword 6.79 khớp từng byte với Linux Python (2 lần mỗi map)"
+  }
 }

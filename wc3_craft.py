@@ -3786,6 +3786,245 @@ def slot_upgrade_recipes(sc, names, min_recipes=3):
 
 
 
+# ================================================================ v8.16: loai unit chet qua bien integer cuc bo + nhom hashtable + wrapper/mang cuc bo
+_TA_DYING = r"(?:GetTriggerUnit\s*\(\s*\)|GetDyingUnit\s*\(\s*\))"
+_TA_UALIAS = re.compile(r"^\s*(?:local\s+unit\s+|set\s+)(\w+)\s*=\s*" + _TA_DYING + r"\s*$")
+_TA_SETARR = re.compile(r"^\s*set\s+(\w+)\s*\[\s*([^\]]+?)\s*\]\s*=\s*(.+?)\s*$")
+_TA_IDTOK = r"('[^']{4}'|\$[0-9A-Fa-f]{1,8}|-?\d{6,10})"
+
+
+def _ta_death_jobs(sc, unit_names):
+    """-> {ham_action: [set(ham_condition), set(unit tu dang ky bien unit)]} cua trigger chet.
+    Bien trigger dung lai nhieu lan (set l=CreateTrigger() lap lai): chi lay dieu kien duoc gan
+    trong cung khoi tao trigger co dang ky su kien chet, tranh ghep dieu kien cua su kien khac."""
+    blocks = []   # (trigger var, death?, [conds], [actions])
+    for n in sc.order:
+        cur = None
+        for l in sc.F[n][3]:
+            m = re.match(r"\s*set\s+(\w+(?:\[[^\]]*\])?)\s*=\s*CreateTrigger\(\)", l)
+            if m:
+                cur = [m.group(1), False, [], []]
+                blocks.append(cur)
+                continue
+            if cur is None:
+                continue
+            if "TriggerRegister" in l and _DEATH_EV.search(l):
+                mr = _REG_LINE.search(l.strip())
+                if mr and mr.group(1) == cur[0]:
+                    cur[1] = True
+                continue
+            m = re.search(r"TriggerAddCondition\(\s*(\w+(?:\[[^\]]*\])?)\s*,\s*Condition\(\s*function\s+(\w+)", l)
+            if m and m.group(1) == cur[0]:
+                cur[2].append(m.group(2))
+                continue
+            m = re.search(r"TriggerAddAction\(\s*(\w+(?:\[[^\]]*\])?)\s*,\s*function\s+(\w+)", l)
+            if m and m.group(1) == cur[0]:
+                cur[3].append(m.group(2))
+    ncreate = collections.Counter(b[0] for b in blocks)
+    jobs = {}
+    death_trigs = set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            if "TriggerRegister" in l and _DEATH_EV.search(l):
+                m = _REG_LINE.search(l.strip())
+                if m:
+                    death_trigs.add(m.group(1))
+    seen_block_actions = set()
+    for tv, dth, conds, acts in blocks:
+        if not dth:
+            continue
+        for a in acts:
+            j = jobs.setdefault(a, [set(), set()])
+            j[0] |= set(conds)
+            seen_block_actions.add(a)
+    # trigger tao bang bien toan cuc gg_trg_* (khong qua set x=CreateTrigger trong ham): dung bang trigger
+    for tv, t in sc.trig.items():
+        if tv not in death_trigs or ncreate.get(tv, 0) > 1:
+            continue
+        for a in t["actions"]:
+            if a in seen_block_actions:
+                continue
+            j = jobs.setdefault(a, [set(), set()])
+            j[0] |= set(t["conds"])
+    try:
+        uvars = unit_var_types(sc, unit_names)
+        for f, us in unit_death_actions(sc, uvars, unit_names).items():
+            j = jobs.setdefault(f, [set(), set()])
+            j[1] |= set(us)
+    except Exception:  # noqa: BLE001
+        pass
+    return jobs
+
+
+def _ta_aliases(lines):
+    ualias = set()
+    for l in lines:
+        m = _TA_UALIAS.match(l)
+        if m:
+            ualias.add(m.group(1))
+    dpat = "(?:" + _TA_DYING + "".join(r"|\b" + re.escape(a) + r"\b" for a in sorted(ualias)) + ")"
+    ialias = set()
+    rx = re.compile(r"^\s*(?:local\s+integer\s+|set\s+)(\w+)\s*=\s*GetUnitTypeId\s*\(\s*" + dpat + r"\s*\)\s*$")
+    for l in lines:
+        m = rx.match(l)
+        if m:
+            ialias.add(m.group(1))
+    return dpat, ialias
+
+
+def _ta_cond_units(sc, text, dpat, ialias, htg, unit_names, gconst, max_group, depth=0, seen=None):
+    seen = seen if seen is not None else set()
+    out = set()
+    ty = "(?:GetUnitTypeId\\s*\\(\\s*" + dpat + r"\s*\)" + "".join(r"|\b" + re.escape(a) + r"\b" for a in sorted(ialias)) + ")"
+    for rx in (ty + r"\s*==\s*" + _TA_IDTOK, _TA_IDTOK + r"\s*==\s*" + ty):
+        for m in re.finditer(rx, text):
+            v = id_of(m.group(1), unit_names) or gconst.get(m.group(1))
+            if v and v in unit_names:
+                out.add(v)
+    for m in re.finditer(r"HaveSaved(?:Integer|Boolean)\s*\(\s*(\w+)\s*,\s*\(*\s*(\w+)\s*\)*\s*,\s*\(*\s*" + ty + r"\s*\)*\s*\)", text):
+        g = htg.get((m.group(1), m.group(2)), set())
+        if 0 < len(g) <= max_group:
+            out |= set(g)
+    if depth < 3:
+        for f in re.findall(r"\b(\w+)\s*\(\s*\)", text):
+            if f in sc.F and f not in seen and not f.startswith(("Get", "Is", "Have")):
+                seen.add(f)
+                fl = sc.F[f][3]
+                fd, fi = _ta_aliases(fl)
+                out |= _ta_cond_units(sc, "\n".join(fl), fd, fi | ialias, htg, unit_names, gconst, max_group, depth + 1, seen)
+    return out
+
+
+def _ta_arg_items(a, item_ids, gconst, arr):
+    a2 = re.sub(r"\s+", "", unparen(a or ""))
+    v = id_of(a2, item_ids) or gconst.get(a2)
+    if v:
+        return {v} if v in item_ids else set()
+    m = re.match(r"^(\w+)\[", a2)
+    if m and m.group(1) in arr:
+        return set(arr[m.group(1)].values())
+    return set()
+
+
+def _ta_created(l, item_ids, gconst, wraps, pools, arr):
+    out = set()
+    for m in re.finditer(r"\b(CreateItem|CreateItemLoc|UnitAddItemByIdSwapped|UnitAddItemById|BlzCreateItemWithSkin)\s*\(", l):
+        args, _ = split_args(l[m.end():])
+        k = 1 if m.group(1) == "UnitAddItemById" else 0
+        if k < len(args):
+            out |= _ta_arg_items(args[k], item_ids, gconst, arr)
+    for m in re.finditer(r"\b(\w+)\s*\(", l):
+        f = m.group(1)
+        if f in wraps:
+            kind, k = wraps[f]
+            args, _ = split_args(l[m.end():])
+            if k < len(args):
+                if kind == "id":
+                    out |= _ta_arg_items(args[k], item_ids, gconst, arr)
+                else:
+                    out |= set(pools.get(re.sub(r"\s+", "", unparen(args[k])), []))
+        elif f == "PlaceRandomItem":
+            args, _ = split_args(l[m.end():])
+            if args:
+                out |= set(pools.get(re.sub(r"\s+", "", unparen(args[0])), []))
+    return {i for i in out if i in item_ids}
+
+
+def typed_alias_drops(sc, unit_names, item_ids, max_group=40, max_ctx=48):
+    """v8.16: trigger chet luu unit chet / loai unit chet vao bien cuc bo
+    (local unit u=GetTriggerUnit(); local integer ut=GetUnitTypeId(u)) roi re nhanh theo
+    ut=='xxxx' hoac HaveSavedInteger(ht, nhom, ut) (nhom toi da max_group loai). Trong nhanh,
+    item duoc tao truc tiep, qua ham wrapper (F(id,..) -> CreateItem(id,..), F(pool,..) -> PlaceRandomItem)
+    hoac qua mang cuc bo (set arr[k]='Ixxx' ... wrapper(arr[GetRandomInt(lo,hi)],..)).
+    -> {item: [unit]} (bo hero nguoi choi, chi item thuoc item_ids, uid sap xep)."""
+    heroes = playable_hero_types(sc, unit_names)
+    htg = ht_unit_groups(sc, unit_names)
+    wraps = item_create_wrappers(sc)
+    pools = item_pools(sc, item_ids)
+    gconst = global_id_consts(sc)
+    out = collections.defaultdict(set)
+
+    def scan(fn, base, depth, seen):
+        if fn not in sc.F or depth > 3:
+            return
+        lines = sc.F[fn][3]
+        dpat, ialias = _ta_aliases(lines)
+        # stack: (units cua nhanh, nhanh co dieu kien loai unit rieng?)
+        stack = [(set(base), False)]
+        arr = collections.defaultdict(dict)
+        for raw in lines:
+            l = raw.strip()
+            if not l or l.startswith("//"):
+                continue
+            if re.match(r"^if\b", l) and l.endswith("then"):
+                neg = bool(re.match(r"^if\s*\(?\s*not\b", l))
+                u = set() if neg else _ta_cond_units(sc, l, dpat, ialias, htg, unit_names, gconst, max_group)
+                stack.append((u, True) if u else (set(stack[-1][0]), False))
+                continue
+            if l.startswith("elseif"):
+                if len(stack) > 1:
+                    neg = " not" in l
+                    u = set() if neg else _ta_cond_units(sc, l, dpat, ialias, htg, unit_names, gconst, max_group)
+                    stack[-1] = (u, True) if u else (set(), False)
+                continue
+            if l == "else":
+                if len(stack) > 1:
+                    # nhanh else cua dieu kien loai unit: khong gan loai do
+                    parent = stack[-2][0]
+                    stack[-1] = (set(), True) if stack[-1][1] else (set(parent), False)
+                continue
+            if l.startswith("endif"):
+                if len(stack) > 1:
+                    stack.pop()
+                continue
+            m = _TA_SETARR.match(l)
+            if m:
+                iid = id_of(unparen(m.group(3)).strip(), item_ids) or gconst.get(unparen(m.group(3)).strip())
+                if iid and iid in item_ids:
+                    arr[m.group(1)][m.group(2)] = iid
+                else:
+                    arr[m.group(1)].pop(m.group(2), None)
+                continue
+            ctx = set()
+            for units, _own in reversed(stack):
+                if units:
+                    ctx = set(units)
+                    break
+            ctx -= heroes
+            if ctx and len(ctx) <= max_ctx:
+                for iid in sorted(_ta_created(l, item_ids, gconst, wraps, pools, arr)):
+                    out[iid] |= ctx
+            if depth < 3:
+                refs = set(re.findall(r"\bfunction\s+(\w+)", l))
+                mc = re.match(r"^call\s+(\w+)\s*\(", l)
+                if mc:
+                    refs.add(mc.group(1))
+                for f in sorted(refs):
+                    if f in sc.F and f not in seen and f not in wraps:
+                        seen.add(f)
+                        scan(f, ctx, depth + 1, seen)
+
+    for fn in sorted(_ta_death_jobs(sc, unit_names)):
+        conds, reg_units = _ta_death_jobs(sc, unit_names)[fn]
+        if fn not in sc.F:
+            continue
+        lines = sc.F[fn][3]
+        dpat, ialias = _ta_aliases(lines)
+        base = {u for u in reg_units if u in unit_names}
+        for c in sorted(conds):
+            if c in sc.F:
+                cl = sc.F[c][3]
+                cd, ci = _ta_aliases(cl)
+                base |= _ta_cond_units(sc, "\n".join(cl), cd, ci, htg, unit_names, gconst, max_group)
+        scan(fn, base - heroes, 0, {fn})
+    res = {}
+    for k in sorted(out):
+        v = sorted(u for u in out[k] if u not in heroes and is_raw_uid(u))
+        if v:
+            res[k] = v
+    return res
+
+
 def norm_name(n):
     n = strip_codes(n)
     n = re.sub(r"\s*\[?\s*[Cc]ấp\s*(\d+)\s*\]?", r" [cấp \1]", n)
@@ -4711,6 +4950,30 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): %d item" % n_dld)
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (điểm quái chết): %s" % e)
+            try:                                # v8.16: loai unit chet qua bien integer cuc bo + nhom hashtable + wrapper/mang cuc bo
+                tad = typed_alias_drops(sc, unit_names, set(names))
+                n_tad = 0
+                for i in sorted(tad):
+                    if i not in names:
+                        continue
+                    us = sorted(u for u in tad[i] if is_raw_uid(u))
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="typed-alias")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                    n_tad += 1
+                if n_tad:
+                    log("[Ghép đồ] Trigger chết theo biến loại unit / nhóm hashtable: %d item" % n_tad)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (biến loại unit chết): %s" % e)
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0
