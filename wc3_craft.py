@@ -2146,6 +2146,7 @@ def death_drops(sc, unit_names, item_ids, max_range=80, max_group=12, max_ctx=40
                 v = id_of(m.group(1), unit_names) or gconst.get(m.group(1))
                 if v and v in unit_names:
                     out.add(v)
+        out |= {u for u in _arr_cond_units(sc, text, d) if u in unit_names}
         for m in re.finditer(r"HaveSavedInteger\(\s*(\w+)\s*,\s*\(*\s*(\w+)\s*\)*\s*,\s*GetUnitTypeId\(\s*" + d + r"\s*\)\s*\)", text):
             g = htg.get((m.group(1), m.group(2)), set())
             if len(g) <= max_group:        # nhom Boss nho; nhom quai thuong (hang chuc loai) -> bo, tranh nhieu
@@ -3318,6 +3319,46 @@ def _pd_lines(sc, fn):
     return [l.strip() for l in sc.F[fn][3]] if fn in sc.F else []
 
 
+def _unit_type_arrays(sc):
+    """v8.18: mang loai unit toan cuc: set arr[k]='nwwf' -> {arr: {k: rawcode}}; o bi gan 2 gia tri khac nhau thi bo."""
+    cache = getattr(sc, "_ut_arr_cache", None)
+    if cache is not None:
+        return cache
+    vals = collections.defaultdict(lambda: collections.defaultdict(set))
+    for l in sc.lines:
+        m = re.match(r"^\s*set\s+(\w+)\s*\[\s*(\d+|'[^']')\s*\]\s*=\s*(.+?)\s*$", l)
+        if m:
+            v = lit_id(m.group(3).strip())
+            if v:
+                k = m.group(2)
+                k = int(k) if k.isdigit() else ord(k[1])
+                vals[m.group(1)][k].add(v)
+    out = {a: {k: next(iter(s)) for k, s in sorted(ent.items()) if len(s) == 1} for a, ent in vals.items()}
+    try:
+        sc._ut_arr_cache = out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _arr_cond_units(sc, text, dpat):
+    """v8.18: GetUnitTypeId(<quai chet>) == arr[k] (hoac nguoc lai) -> loai unit tu mang hang so."""
+    if "[" not in text or "GetUnitTypeId" not in text:
+        return set()
+    arrs = _unit_type_arrays(sc)
+    ty = r"GetUnitTypeId\s*\(\s*" + dpat + r"\s*\)"
+    ref = r"(\w+)\s*\[\s*(\d+|'[^']')\s*\]"
+    out = set()
+    for rx in (ty + r"\s*==\s*" + ref, ref + r"\s*==\s*" + ty):
+        for m in re.finditer(rx, text):
+            k = m.group(2)
+            k = int(k) if k.isdigit() else ord(k[1])
+            v = arrs.get(m.group(1), {}).get(k)
+            if v:
+                out.add(v)
+    return out
+
+
 def _pd_cond_units(sc, expr, depth=0, seen=None):
     """Loai unit chet ma bieu thuc dieu kien (hoac ham boolean duoc goi) kiem tra bang ==."""
     seen = seen if seen is not None else set()
@@ -3330,6 +3371,7 @@ def _pd_cond_units(sc, expr, depth=0, seen=None):
         v = lit_id(m.group(1))
         if v:
             out.add(v)
+    out |= _arr_cond_units(sc, expr, r"(?:GetTriggerUnit\s*\(\s*\)|GetDyingUnit\s*\(\s*\))")
     if depth < 3:
         for m in _PD_CALL.finditer(expr):
             f = m.group(1)
@@ -3881,6 +3923,7 @@ def _ta_cond_units(sc, text, dpat, ialias, htg, unit_names, gconst, max_group, d
             v = id_of(m.group(1), unit_names) or gconst.get(m.group(1))
             if v and v in unit_names:
                 out.add(v)
+    out |= {u for u in _arr_cond_units(sc, text, ty) if u in unit_names}
     for m in re.finditer(r"HaveSaved(?:Integer|Boolean)\s*\(\s*(\w+)\s*,\s*\(*\s*(\w+)\s*\)*\s*,\s*\(*\s*" + ty + r"\s*\)*\s*\)", text):
         g = htg.get((m.group(1), m.group(2)), set())
         if 0 < len(g) <= max_group:
@@ -4474,6 +4517,59 @@ def profile_shops(files, unit_names):
     return out
 
 
+
+# ================================================================ v8.18: RandomDistAddItem voi ti le la ky tu JASS / hex / bieu thuc
+def _rd_chance(tok):
+    """Ti le cua RandomDistAddItem(item, ti le) -> int > 0, -1 neu la bieu thuc khac 0 (khong ro gia tri), None neu 0/rong.
+    Ky tu don JASS la ma ASCII: 'd' = 100, '2' = 50."""
+    t = (tok or "").strip()
+    while len(t) >= 2 and t[0] == "(" and t[-1] == ")":
+        t = t[1:-1].strip()
+    if not t:
+        return None
+    if re.fullmatch(r"\d+", t):
+        v = int(t)
+        return v if v > 0 else None
+    m = re.fullmatch(r"'([^'\\\\]|\\\\.)'", t)
+    if m:
+        s = m.group(1)
+        if len(s) == 2:
+            v = {"n": 10, "t": 9, "r": 13}.get(s[1], ord(s[1]))
+        else:
+            v = ord(s)
+        return v if v > 0 else None
+    m = re.fullmatch(r"\$([0-9A-Fa-f]+)|0[xX]([0-9A-Fa-f]+)", t)
+    if m:
+        v = int(m.group(1) or m.group(2), 16)
+        return v if v > 0 else None
+    if t in ("-1", "false", "null"):
+        return None
+    return -1
+
+
+def _rd_item_token(tok, item_ids=None):
+    """Doi so item cua RandomDistAddItem: 'Ixxx', $hex, gg_item_*, hoac rawcode thap phan (chi khi thuoc item_ids)."""
+    t = (tok or "").strip()
+    if t in ("-1", "0", "- 1"):
+        return None
+    v = lit_id(t)
+    if v:
+        return v
+    if item_ids:
+        return dec_id(t, item_ids)
+    return None
+
+
+def _rd_item_ids(objects):
+    w3t = (objects or {}).get("w3t") or {}
+    out = set()
+    for o in (w3t.get("custom") or []) + (w3t.get("original") or []):
+        for k in ("new_id", "old_id"):
+            if o.get(k):
+                out.add(o[k])
+    return out
+
+
 def jass_sources(sc, objects, unit_names, plain_grants, recipe_fns, files=None):
     """-> {item_id: [ {kind, text, ref} ]}"""
     src = collections.defaultdict(list)
@@ -4505,6 +4601,7 @@ def jass_sources(sc, objects, unit_names, plain_grants, recipe_fns, files=None):
             nm = strip_codes(mm.get("unam") or unit_names.get(uid) or uid)
             for x in str(mm["usei"]).split(","):
                 add(x.strip(), "shop", "Bán tại %s" % nm, uid)
+    rd_items = _rd_item_ids(objects)
     F = sc.F
     fn2unit = collections.defaultdict(list)
     for n in sc.order:
@@ -4536,15 +4633,20 @@ def jass_sources(sc, objects, unit_names, plain_grants, recipe_fns, files=None):
                 last_unit = lit_id(m.group(1))
             if t.startswith("call RandomDistReset"):
                 cur = []
-            m = re.match(r"call RandomDistAddItem\((.+?),\s*(\d+)\)", t)
+            m = re.match(r"call\s+RandomDistAddItem\s*\(", t)
             if m and cur is not None:
-                cur.append((lit_id(m.group(1)), int(m.group(2))))
+                rd_args, _ = split_args(t[m.end():])
+                if len(rd_args) >= 2:
+                    ch = _rd_chance(rd_args[1])
+                    if ch is not None:
+                        cur.append((_rd_item_token(rd_args[0], rd_items), ch))
             if cur is not None and (t.startswith("call UnitDropItem") or "RandomDistChoose" in t):
                 units = fn2unit.get(n) or ([last_unit] if last_unit else [])
                 who = ", ".join(strip_codes(unit_names.get(u, u)) for u in units if u) or n
                 for iid, ch in cur:
                     if iid:
-                        add(iid, "drop", "Rơi từ %s (%d%%)" % (who, ch), n, uids=[u for u in units if is_raw_uid(u)])
+                        txt = "Rơi từ %s (%d%%)" % (who, ch) if ch > 0 else "Rơi từ %s" % who
+                        add(iid, "drop", txt, n, uids=[u for u in units if is_raw_uid(u)])
                 cur = None
     # quest / trigger / dat san: lenh cho item khong tieu hao nguyen lieu
     for g in plain_grants:

@@ -488,3 +488,68 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (41/41 map pjass
 - .pld của 41 map giống nhau giữa 2 lần chạy (deterministic).
 
 - Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10365670 bytes, sha256 a147384c1ef8c8d3ee3ebc4a9a291afb7670eed45532108e6d6e4c68834e02ea), spec giữ assets/wc3_builtin.zip. Smoke-test Wine (2 lần mỗi map): Fantasy World RPG 15.03 (177705 bytes), Rise of the Horde RPG 1.21 (35995 bytes) và The Black Road 1.39b3.5 (76929 bytes) khớp từng byte với Linux Python (cùng tên map không đuôi .w3x). So với .pld của bench chỉ khác dòng tiêu đề H| vì bench truyền tên file kèm .w3x.
+
+## Vòng 11 (2026-12-28 00:43:44 UTC+7) - v8.18
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (44/44 map pjass [0, 0], 0 map tụt chỉ số).
+
+| Map | Trước (r11_before, v8.17) | Sau v8.18 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 56 / 220 / 163 / 97 / 97 | 56 / 220 / 163 / 97 / 97 |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 0 | **406 / 547 / 209 / 0 / 14** |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 653 / 444 / 298 / 316 | 283 / 653 / 444 / 298 / 316 |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 175 / 147 / 14 / 23 | 17 / 175 / 147 / 14 / 23 |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 763 / 736 / 345 / 345 | 23 / 763 / 736 / 345 / 345 |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 501 / 1 / 0 / 0 | **27 / 502 / 1 / 0 / 2** |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 156 / 143 / 36 / 51 | 8 / 156 / 143 / 36 / 51 |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 376 / 296 / 165 / 201 | 46 / 376 / 296 / 165 / 201 |
+| 355750_WarChasers Edition Final.w3x | 0 / 36 / 35 / 27 / 110 | 0 / 36 / 35 / 27 / 110 |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 392 / 231 / 133 / 276 | **63 / 392 / 231 / 133 / 336** |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 696 / 456 / 138 / 138 | 225 / 696 / 456 / 138 / 138 |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 233 / 163 / 83 / 203 | **87 / 233 / 163 / 83 / 238** |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 703 / 473 / 160 / 174 | 243 / 703 / 473 / 160 / 174 |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| 892_TheImagicaRPGv3.8.w3x | 0 / 183 / 183 / 41 / 153 | 0 / 183 / 183 / 41 / 153 |
+| 2265_LEGENDS Divinity.w3x | 36 / 116 / 61 / 20 / 107 | 36 / 116 / 61 / 20 / 107 |
+| 102619_Tr1NiTY's ORPG v1.3 -P-.w3x | 14 / 189 / 163 / 88 / 113 | 14 / 189 / 163 / 88 / 113 |
+| 183869_Dacia Orpg 1.29 PROS.w3x | 80 / 337 / 234 / 195 / 209 | 80 / 337 / 234 / 195 / 209 |
+| 321_Wars of Warcraft ORPG.w3x | 17 / 109 / 92 / 70 / 100 | 17 / 109 / 92 / 70 / 100 |
+| 213259_Golden Gods Orpg v2.6 Prot.w3x | 106 / 165 / 33 / 15 / 17 | 106 / 165 / 33 / 15 / 17 |
+| 9530_DeathRing's RPG 4.1b BETA.w3x | 7 / 124 / 98 / 74 / 220 | **7 / 124 / 98 / 74 / 222** |
+| 11904_opt- CoT RPG v5.4.w3x | 5 / 175 / 167 / 30 / 45 | **5 / 179 / 169 / 32 / 70** |
+| 14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x | 6 / 153 / 141 / 19 / 40 | 6 / 153 / 141 / 19 / 40 |
+| 661_FFOpenRPG4.1.w3x | 20 / 161 / 155 / 74 / 269 | 20 / 161 / 155 / 74 / 269 |
+| 511_WOA Remix.w3x | 23 / 118 / 104 / 83 / 184 | 23 / 118 / 104 / 83 / 184 |
+| 4597_Julian's_RPG_1.1.w3x | 10 / 171 / 156 / 149 / 405 | 10 / 171 / 156 / 149 / 405 |
+| 11921_COT RPG Plains of Medea v2.4x.w3x | 7 / 187 / 178 / 37 / 40 | **7 / 190 / 181 / 41 / 86** |
+| 33972_Ragos ORPG (7.50).w3x | 8 / 195 / 183 / 70 / 207 | **8 / 195 / 183 / 70 / 215** |
+| 359157_Fantasy_World_RPG_15.03_F4_Reforged.w3x | 129 / 797 / 663 / 347 / 348 | 129 / 797 / 663 / 347 / 348 |
+| 359139_Rise of the Horde RPG 1.21.w3x | 2 / 193 / 155 / 74 / 197 | **2 / 193 / 159 / 78 / 199** |
+| 91165_Final Fantasy ORPG 1.18.w3x | 20 / 166 / 160 / 79 / 122 | 20 / 166 / 160 / 79 / 122 |
+| 18828_Ragos ORPG The Frozen Throne (6.00).w3x | 8 / 147 / 133 / 13 / 26 | 8 / 147 / 133 / 13 / 26 |
+| 119359_Dragon Heart's ORPG 1.4b.w3x | 12 / 113 / 95 / 63 / 67 | 12 / 113 / 95 / 63 / 67 |
+| 67637_Forlorn ORPG v.3.1.1.w3x | 13 / 197 / 178 / 133 / 133 | 13 / 197 / 178 / 133 / 133 |
+| 213_WaugriffsCOTRPG3.1.w3x | 1 / 166 / 163 / 38 / 85 | 1 / 166 / 163 / 38 / 85 |
+| **Tổng 44 map** | 4273 / 15548 / 10802 / 6250 / 12628 | **4273 / 15556 / 10811 / 6260 / 12822** |
+
+3 map mới vòng 11 (EpicWar, đã tải ở vòng 10 nhưng chưa đưa vào benchmark): Dragon Heart's ORPG 1.4b (119359), Forlorn ORPG v3.1.1 (67637), Waugriff's COT RPG 3.1 (213). Cả 3 đọc được script + object data, không có lời gọi DzAPI. Danh sách 44 map ghi trong BENCH_MAPS của /workspace/wc3_craft_bench/bench.py. Mục tiêu dừng ở 50 map.
+
+### Thay đổi kỹ thuật
+- RandomDistAddItem với tỉ lệ ký tự JASS (wc3_craft.py, jass_sources): đối số thứ 2 trước đây chỉ nhận số thập phân (\d+). Nay nhận ký tự đơn JASS ('d' = 100, '2' = 50, 'x' = 120), số hex $.. / 0x.., số trong ngoặc, và biểu thức khác 0 (ghi nguồn không kèm %). Tỉ lệ 0 / -1 bị bỏ. Đối số item nhận thêm rawcode thập phân khi thuộc danh sách item của war3map.w3t. Hàm World Editor *_DropItems của CoT/Medea hay ghi tỉ lệ 100% bằng 'd', nên các dòng đó bị bỏ qua trước đây; nguồn rơi được ghi với ref = tên hàm rồi unit_death_actions gắn uid quái/boss.
+- we_unit_death_drops / _drop_fn_items đã đọc item qua id_of (có rawcode thập phân) và không phụ thuộc tỉ lệ, nên không cần sửa.
+- Mảng loại unit toàn cục (_unit_type_arrays + _arr_cond_units): GetUnitTypeId(GetDyingUnit()/GetTriggerUnit()) == arr[k] hoặc ngược lại, với set arr[k]='xxxx'; ô bị gán hai giá trị khác nhau thì bỏ. Gắn vào _pd_cond_units (pool_death_drops, range_pool_drops, dying_loc_drops), death_drops và typed_alias_drops. Lọc unit_names; danh sách sắp xếp sorted.
+- Soi mẫu: COT Plains of Medea: I02I Berzerks blood lust Rơi từ Othr (100%); I041 Key of Valor Rơi từ Nbbc (100%); I04B Jewel of the Horde Rơi từ Opgh (100%). CoT RPG 5.4: drop_items 30 -> 32, n_drop_src 45 -> 70. Rise of the Horde 1.21: I00X Shadow Orb Fragment Rơi từ Berserk Elemental (n005); I05F Druid Pouch Rơi từ Frost Wolf, Giant Frost Wolf (n032, nwwg); I04I Enchanted Gemstone Rơi từ Orc Warlock, Raider, Grunt; I05Z Druid Pouch Rơi từ Blue Dragon, Elder Hydra.
+- GoH RPG: 14 nguồn rơi mới không có uid (hàm jjii11i gắn vào destructable chết, rawcode item thập phân), nên drop_items vẫn 0.
+
+### Kiểm thử
+- Thêm tests/test_craft_v818.py (8 test: dạng tỉ lệ, tỉ lệ 0 bị bỏ, rawcode thập phân, jass_sources với 'd'/0x, số thập phân giữ nguyên, tra mảng loại unit + ô xung đột, không nhận unit không phải quái chết, deterministic); pytest tests/test_craft*.py: 116 passed.
+- .pld của 44 map giống nhau giữa 2 lần chạy (deterministic).
