@@ -4299,6 +4299,134 @@ def ht_registry_drops(sc, unit_names, item_ids):
     return res
 
 
+# ================================================================ v8.19: mang item toan cuc doc theo chi so hang so / khoang GetRandomInt (chi so thap phan, hex $xx, ky tu JASS 'c')
+def _ia_index(tok):
+    """Chi so mang: 12 / $0C / 'c' -> int; khac -> None."""
+    tok = (tok or "").strip()
+    if re.fullmatch(r"\d+", tok):
+        return int(tok)
+    m = re.fullmatch(r"\$([0-9A-Fa-f]+)", tok)
+    if m:
+        return int(m.group(1), 16)
+    m = re.fullmatch(r"'(.)'", tok)
+    if m:
+        return ord(m.group(1))
+    return None
+
+
+_IA_SET = re.compile(r"^set\s+(\w+)\s*\[([^\]]+)\]\s*=\s*(.+)$")
+_IA_READ = re.compile(r"\b(?:CreateItem|CreateItemLoc|UnitAddItemById|UnitAddItemByIdSwapped|BlzCreateItemWithSkin)\s*\(")
+_IA_ARG = re.compile(r"^(\w+)\s*\[\s*(?:GetRandomInt\s*\(\s*([^,]+),\s*([^()]+)\)|([^\[\]]+))\s*\]$")
+_IA_UVAR = re.compile(r"(?:GetDyingUnit|GetTriggerUnit)\s*\(\s*\)\s*==\s*(\w+(?:\[[^\]]+\])?)"
+                      r"|(\w+(?:\[[^\]]+\])?)\s*==\s*(?:GetDyingUnit|GetTriggerUnit)\s*\(\s*\)")
+
+
+def indexed_array_drops(sc, unit_names, item_ids):
+    """v8.19: mang item toan cuc (set arr[k]='Ixxx', k la so thap phan, hex $xx hoac ky tu JASS 'c').
+    Trigger chet co dieu kien neu loai unit chet (GetUnitTypeId(GetDyingUnit()/GetTriggerUnit())=='u',
+    ke ca qua mang loai unit) hoac so sanh unit chet voi bien unit (GetDyingUnit()==q[2], bien -> loai),
+    va action (hoac ham duoc goi, sau <= 3 lop) tao item tu arr[chi so hang] hoac arr[GetRandomInt(lo, hi)]
+    -> cac item arr[lo..hi] roi tu loai unit do. Chi nhan trigger co it nhat mot lan doc chi so dang hex/ky tu
+    hoac dieu kien so sanh bien unit, de khong doi cac mau da xu ly truoc. Trigger chet chung khong neu loai
+    unit bi bo. Bo hero nguoi choi, chi nhan item trong item_ids. -> {item: [unit]} (sorted)"""
+    table = collections.defaultdict(dict)
+    conflict = set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            m = _IA_SET.match(l.strip())
+            if not m:
+                continue
+            k = _ia_index(m.group(2))
+            if k is None:
+                continue
+            v = lit_id(unparen(m.group(3).strip()))
+            if v and v in item_ids:
+                old = table[m.group(1)].get(k)
+                if old is not None and old != v:
+                    conflict.add((m.group(1), k))
+                table[m.group(1)][k] = v
+    for a, k in conflict:
+        table[a].pop(k, None)
+    if not table:
+        return {}
+    uvars = unit_var_types(sc, unit_names)
+    heroes = playable_hero_types(sc, unit_names)
+    death = set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            if "TriggerRegister" in l and _DEATH_EV.search(l):
+                m = _REG_LINE.search(l.strip())
+                if m:
+                    death.add(m.group(1))
+    out = collections.defaultdict(set)
+    for tv in sorted(sc.trig):
+        if tv not in death:
+            continue
+        t = sc.trig[tv]
+        units = set()
+        uvar_hit = False
+        for c in sorted(t["conds"]):
+            txt = " ".join(_pd_lines(sc, c))
+            units |= _pd_cond_units(sc, txt)
+            texts = [txt]
+            for f in re.findall(r"\b(\w+)\s*\(", txt):
+                if f in sc.F and sc.F[f][2].strip() == "boolean":
+                    texts.append(" ".join(_pd_lines(sc, f)))
+            for tx in texts:
+                if "!=" in tx:
+                    continue
+                for m in _IA_UVAR.finditer(tx):
+                    v = re.sub(r"\s+", "", m.group(1) or m.group(2) or "")
+                    if v in uvars:
+                        units.add(uvars[v])
+                        uvar_hit = True
+        units = {u for u in units if u in unit_names and u not in heroes}
+        if not units:
+            continue
+        items = set()
+        special = uvar_hit
+        seen = set()
+        stack = [(a, 0) for a in t["actions"]]
+        while stack:
+            f, d = stack.pop()
+            if f in seen or f not in sc.F or d > 3:
+                continue
+            seen.add(f)
+            for l in _pd_lines(sc, f):
+                for m in _IA_READ.finditer(l):
+                    args, _ = split_args(l[m.end():])
+                    if not args:
+                        continue
+                    mm = _IA_ARG.match(unparen(args[0].strip()))
+                    if not mm or mm.group(1) not in table:
+                        continue
+                    arr = mm.group(1)
+                    if mm.group(2) is not None:
+                        lo, hi = _ia_index(mm.group(2)), _ia_index(mm.group(3))
+                        if lo is None or hi is None or hi < lo or hi - lo > 400:
+                            continue
+                        toks = (mm.group(2), mm.group(3))
+                    else:
+                        lo = hi = _ia_index(mm.group(4))
+                        if lo is None:
+                            continue
+                        toks = (mm.group(4),)
+                    if any(not x.strip().isdigit() for x in toks):
+                        special = True
+                    for k in range(lo, hi + 1):
+                        it = table[arr].get(k)
+                        if it:
+                            items.add(it)
+                for c in re.findall(r"\bfunction\s+(\w+)|\bcall\s+(\w+)\s*\(", l):
+                    c = c[0] or c[1]
+                    if c in sc.F and c not in seen:
+                        stack.append((c, d + 1))
+        if items and special:
+            for it in sorted(items):
+                out[it] |= units
+    return {it: sorted(out[it]) for it in sorted(out)}
+
+
 def norm_name(n):
     n = strip_codes(n)
     n = re.sub(r"\s*\[?\s*[Cc]ấp\s*(\d+)\s*\]?", r" [cấp \1]", n)
@@ -5331,6 +5459,30 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Bảng rơi đăng ký vào hashtable theo loại unit: %d item" % n_hrd)
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (bảng rơi hashtable theo loại unit): %s" % e)
+            try:                                # v8.19: mang item toan cuc doc theo chi so hex/ky tu hoac Boss so sanh qua bien unit
+                iad = indexed_array_drops(sc, unit_names, set(names))
+                n_iad = 0
+                for i in sorted(iad):
+                    if i not in names:
+                        continue
+                    us = sorted(u for u in iad[i] if is_raw_uid(u))
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="indexed-array")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                    n_iad += 1
+                if n_iad:
+                    log("[Ghép đồ] Boss/quái chết rơi đồ từ mảng item theo chỉ số: %d item" % n_iad)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (mảng item theo chỉ số): %s" % e)
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0
