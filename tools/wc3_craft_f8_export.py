@@ -15,7 +15,7 @@ import os
 import sys
 import traceback
 
-VERSION = "v8.3"
+VERSION = "v8.3.1"
 TITLE = "WC3 Craft F8 Export " + VERSION
 
 
@@ -346,6 +346,9 @@ def main(argv=None):
     print("  Item         : %d" % st["item_count"])
     print("  Có Shop/Boss : %d item (nút Tìm trong F8 / thẻ ghim lia camera tới nơi bán / rơi)" % st.get("uid_item_count", 0))
     print("  Kích thước   : %d byte (%.1f KB)" % (st["size_bytes"], st["size_bytes"] / 1024.0))
+    if st.get("carrier", "Agyv") != "Agyv":
+        print("  Ability chở  : '%s' (map tối ưu SLK đã xóa 'Agyv') - cần bản mod v8.3 trở lên để F8 đọc được"
+              % st["carrier"])
     print("  File đã lưu  : %s" % st["out_path"])
     if os.path.basename(st["out_path"]).lower() != "wc3mm_craft.pld":
         print("  ⚠ Game chỉ đọc đúng tên file wc3mm_craft.pld - hãy đổi tên file này.")

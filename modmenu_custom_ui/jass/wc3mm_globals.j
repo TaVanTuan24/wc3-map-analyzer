@@ -1,5 +1,9 @@
     // ===== wc3mm Mod Menu (Custom UI Warcraft Classic RPG, WC3 1.31.1) =====
     hashtable wc3mm_ht = null
+    // wc3mm_booted (v8.3): khoi dong mod 1 lan (map toi uu chep than InitBlizzard vao main(), khong goi InitBlizzard)
+    boolean wc3mm_booted = false
+    boolean wc3mm_inIB = false
+    boolean wc3mm_bootArmed = false
     boolean wc3mm_custom = false
     integer wc3mm_iN = 0
     integer array wc3mm_iId

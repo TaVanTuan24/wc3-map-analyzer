@@ -7,7 +7,8 @@ Dong goi Mod Menu Custom UI (Warcraft Classic RPG) cho WC3 1.31.1 - Local Files.
 
 - Chen jass/wc3mm_globals.j + jass/wc3mm_custom_ui.j vao blizzard.j goc:
   xoa ban wc3mm cu (neu co), giu nguyen 100% moi phan khac (udh_*, KEOQUAI_*...).
-- Dam bao InitBlizzard co 'call ExecuteFunc("wc3mm_Init")'.
+- v8.3: khoi dong qua wc3mm_BootOnce() (1 lan): cuoi InitBlizzard + moc du phong trong DetectGameStarted /
+  InitQueuedTriggers / InitMapRects / ConfigureNeutralVictim (map toi uu chep InitBlizzard vao main()).
 - Kiem tra pjass voi common_1311.j (0 loi), sinh texture, dong zip:
     Scripts/blizzard.j, UI/wc3mm.toc, UI/wc3mm.fdf, UI/wc3mm/*.tga, HUONG_DAN_CAI_DAT.txt
 """
@@ -32,6 +33,14 @@ OURS = ("wc3mm_", "wc3bp_", "wc3cg_")
 MARKERS = ("===== wc3mm Mod Menu", "===== end wc3mm =====", "===== wc3bp ", "===== end wc3bp =====",
            "===== wc3cg ", "===== end wc3cg =====")
 EXTRA_INITS = ("wc3mm_InvInit", "wc3bp_Init", "wc3cg_Init")
+# v8.3: moc khoi dong. Ham BJ goc nam TRUOC khoi ham cua tool -> goi bang ExecuteFunc (khong can khai bao truoc).
+#  DetectGameStarted = ham con cuoi cung cua InitBlizzard -> khoi dong ngay; 3 ham con som hon -> chi hen gio 0s du phong.
+BOOT_HOOKS = (("DetectGameStarted", 'call ExecuteFunc("wc3mm_BootLate")'),
+              ("InitQueuedTriggers", 'call ExecuteFunc("wc3mm_BootArm")'),
+              ("InitMapRects", 'call ExecuteFunc("wc3mm_BootArm")'),
+              ("ConfigureNeutralVictim", 'call ExecuteFunc("wc3mm_BootArm")'))
+IB_HEAD = "    set wc3mm_inIB = true"
+IB_TAIL = ("    set wc3mm_inIB = false", "    call wc3mm_BootOnce()")
 
 
 def _ours_line(l):
@@ -79,27 +88,57 @@ def strip_old(text):
     return text, gpos, fpos
 
 
+def _unhook(text):
+    """bo moi dong cua tool (wc3mm_/wc3bp_/wc3cg_) nam TRONG cac ham goc (InitBlizzard, moc khoi dong cu...)."""
+    out, pos = [], 0
+    for m in FUNC_RE.finditer(text):
+        if m.group(1).startswith(OURS):
+            continue
+        body = m.group(0)
+        if not any(_ours_line(l) for l in body.split("\n")[1:]):
+            continue
+        out.append(text[pos:m.start()])
+        lines = body.split("\n")
+        out.append("\n".join([lines[0]] + [l for l in lines[1:] if not _ours_line(l)]))
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _hook_end(text, fn, line):
+    """chen 'line' ngay truoc endfunction cua ham fn (1 lan)."""
+    m = re.search(r"^function\s+%s\s+takes.*?^endfunction" % fn, text, re.S | re.M)
+    if not m:
+        return text
+    assert not re.search(r"^\s*return\b", m.group(0), re.M), "%s co 'return' giua ham" % fn
+    end = m.end() - len("endfunction")
+    return text[:end] + "    " + line + "\n" + text[end:]
+
+
 def inject(base_text, globals_j, funcs_j):
-    text, gpos, fpos = strip_old(base_text)
+    # bo moc cu trong ham goc TRUOC strip_old (fpos tinh tren van ban da bo moc)
+    text, gpos, fpos = strip_old(_unhook(base_text))
     # chen ham truoc (khong lam lech chi so dong globals vi globals o truoc)
     text = text[:fpos] + funcs_j.rstrip("\n") + "\n" + text[fpos:]
     lines = text.split("\n")
     lines[gpos:gpos] = globals_j.rstrip("\n").split("\n")
     text = "\n".join(lines)
-    if 'ExecuteFunc("wc3mm_Init")' not in text:
+    if re.search(r"^function\s+wc3mm_BootOnce\s+takes", funcs_j, re.M):
+        # v8.3: InitBlizzard: co inIB (cac moc con bo qua) + wc3mm_BootOnce() o cuoi (ExecuteFunc wc3mm_Init/InvInit/wc3bp/wc3cg)
+        m = re.search(r"^function InitBlizzard takes[^\n]*\n", text, re.M)
+        text = text[:m.end()] + IB_HEAD + "\n" + text[m.end():]
         m = re.search(r"^function InitBlizzard takes.*?^endfunction", text, re.S | re.M)
         end = m.end() - len("endfunction")
-        text = text[:end] + INIT_CALL.lstrip(" ").join(["    ", "\n"]) + text[end:]
-    # v6.2+: Kho do phu (wc3mm_InvInit) va v7.0: So Tay Ghep Do F8 (wc3cg_Init) chay trong thread rieng
-    anchor = INIT_CALL + "\n"
-    for fn in EXTRA_INITS:
-        call = '    call ExecuteFunc("%s")\n' % fn
-        if re.search(r"^function\s+%s\s+takes" % fn, funcs_j, re.M) and call not in text and text.count(anchor) == 1:
-            text = text.replace(anchor, anchor + call)
-            anchor = call
-        elif call in text:
-            anchor = call
-    return text
+        text = text[:end] + "\n".join(IB_TAIL) + "\n" + text[end:]
+        for fn, line in BOOT_HOOKS:
+            text = _hook_end(text, fn, line)
+        return text
+    # (ban cu khong co wc3mm_BootOnce) ExecuteFunc truc tiep cuoi InitBlizzard
+    m = re.search(r"^function InitBlizzard takes.*?^endfunction", text, re.S | re.M)
+    end = m.end() - len("endfunction")
+    calls = [INIT_CALL] + ['    call ExecuteFunc("%s")' % fn for fn in EXTRA_INITS
+                           if re.search(r"^function\s+%s\s+takes" % fn, funcs_j, re.M)]
+    return text[:end] + "\n".join(calls) + "\n" + text[end:]
 
 
 def read_sources(with_craft=True):
@@ -122,12 +161,13 @@ def read_sources(with_craft=True):
 
 
 def check_preserved(base_text, out_text):
-    """Moi ham khong phai wc3mm trong file goc phai con nguyen van."""
+    """Moi ham khong phai wc3mm trong file goc phai con nguyen van (sau khi bo cac dong moc cua tool)."""
     def table(t):
-        return {m.group(1): m.group(0) for m in FUNC_RE.finditer(t) if not m.group(1).startswith(OURS)}
+        return {m.group(1): "\n".join(l for l in m.group(0).split("\n") if not _ours_line(l))
+                for m in FUNC_RE.finditer(t) if not m.group(1).startswith(OURS)}
     a, b = table(base_text), table(out_text)
     missing = [k for k in a if k not in b]
-    changed = [k for k in a if k in b and a[k] != b[k] and k != "InitBlizzard"]
+    changed = [k for k in a if k in b and a[k] != b[k]]
     if missing or changed:
         raise SystemExit("Ham goc bi mat/thay doi: %s %s" % (missing[:5], changed[:5]))
     ga = [l for l in base_text.split("endglobals")[0].split("\n") if not _ours_line(l)]

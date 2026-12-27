@@ -4781,3 +4781,41 @@ function wc3mm_Init takes nothing returns nothing
     set t = null
     set c = null
 endfunction
+
+//===========================================================================
+// v8.3 Khoi dong 1 lan (wc3mm_BootOnce). Binh thuong: cuoi InitBlizzard (nhu cu). Map toi uu (vd LOF World RPG v0.74c)
+// chep than InitBlizzard vao main() va goi thang cac ham con -> moc them:
+//  - DetectGameStarted (ham con CUOI cua InitBlizzard): khoi dong ngay (wc3mm_BootLate);
+//  - ConfigureNeutralVictim / InitQueuedTriggers / InitMapRects: chi hen gio 0s du phong (wc3mm_BootArm) de khong chay
+//    truoc InitMapRects / InitBlizzardGlobals (bj_mapInitialPlayableArea, bj_isSinglePlayer...).
+// Trong InitBlizzard that (wc3mm_inIB = true) cac moc con bo qua -> thu tu khoi dong y het v8.2.
+// Cac moc trong ham blizzard.j goc goi bang ExecuteFunc (ham goc nam TRUOC khoi wc3mm_ trong file).
+function wc3mm_BootOnce takes nothing returns nothing
+    if wc3mm_booted then
+        return
+    endif
+    set wc3mm_booted = true
+    call ExecuteFunc("wc3mm_Init")
+    call ExecuteFunc("wc3mm_InvInit")
+    call ExecuteFunc("wc3bp_Init")
+    call ExecuteFunc("wc3cg_Init")
+endfunction
+
+function wc3mm_BootTimer takes nothing returns nothing
+    call DestroyTimer(GetExpiredTimer())
+    call wc3mm_BootOnce()
+endfunction
+
+function wc3mm_BootLate takes nothing returns nothing
+    if not wc3mm_inIB then
+        call wc3mm_BootOnce()
+    endif
+endfunction
+
+function wc3mm_BootArm takes nothing returns nothing
+    if wc3mm_inIB or wc3mm_booted or wc3mm_bootArmed then
+        return
+    endif
+    set wc3mm_bootArmed = true
+    call TimerStart(CreateTimer(), 0.00, false, function wc3mm_BootTimer)
+endfunction

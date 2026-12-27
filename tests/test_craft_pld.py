@@ -68,7 +68,8 @@ def fake_db():
 def parse_like_jass(path):
     """mo phong wc3cg_Take: doc tung chuoi BlzSetAbilityTooltip('Agyv', "...", 0) -> ban ghi; tach theo '|'."""
     txt = open(path, encoding="utf-8").read()
-    lits = re.findall(r"call BlzSetAbilityTooltip\('Agyv', \"((?:[^\"\\]|\\.)*)\", 0\)\r?\n\tcall ExecuteFunc\(\"wc3cg_Take\"\)", txt)
+    lits = re.findall(r"call BlzSetAbilityTooltip\('(?:%s)', \"((?:[^\"\\]|\\.)*)\", 0\)\r?\n\tcall ExecuteFunc\(\"wc3cg_Take\"\)"
+                      % "|".join(P.CARRIERS), txt)
     recs = [re.sub(r"\\(.)", lambda m: {"n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), s) for s in lits]
     items, recipes = {}, []
     for r in recs:
@@ -197,13 +198,23 @@ def test_blizzard_inject_with_crafting_guide(tmp_path):
     bp.check_preserved(base, out)
     for fn in ("wc3mm_Init", "wc3mm_InvInit", "wc3cg_Init"):
         assert out.count('call ExecuteFunc("%s")' % fn) == 1
+    # v8.3: khoi dong 1 lan qua wc3mm_BootOnce (cuoi InitBlizzard + moc du phong trong ham con)
+    ib = re.search(r"^function InitBlizzard takes.*?^endfunction", out, re.S | re.M).group(0)
+    assert ib.split("\n")[1] == "    set wc3mm_inIB = true"
+    assert ib.rstrip().endswith("    set wc3mm_inIB = false\n    call wc3mm_BootOnce()\nendfunction")
+    for fn, line in bp.BOOT_HOOKS:
+        body = re.search(r"^function %s takes.*?^endfunction" % fn, out, re.S | re.M).group(0)
+        assert body.rstrip().endswith("    %s\nendfunction" % line) and body.count("wc3mm_") == 1, fn
     assert "BlzFrameSetLevel" not in out
     cg = open(os.path.join(CUI, "jass", "wc3cg_craft_ui.j"), encoding="utf-8").read()
     assert "OSKEY_F8" in cg and '"-ghep"' in cg and '"-craft"' in cg
     assert "function wc3cg_Take takes nothing" in cg and P.CALLBACK == "wc3cg_Take"
-    # 'Agyv' luu truoc / tra lai ngay sau Preloader
+    # v8.3: ability 'cho' (thu tu = P.CARRIERS) luu truoc (CarProbe) / tra lai ngay sau Preloader
     ld = re.search(r"^function wc3cg_LoadFromPreloader.*?^endfunction", cg, re.S | re.M).group(0)
-    assert ld.index("BlzGetAbilityTooltip('Agyv', 0)") < ld.index("call Preloader(") < ld.index("call BlzSetAbilityTooltip('Agyv', old, 0)")
+    assert ld.index("call wc3cg_CarProbe()") < ld.index("call Preloader(") < ld.index("call BlzSetAbilityTooltip(wc3cg_car[c], wc3cg_carOld[c], 0)")
+    pr = re.search(r"^function wc3cg_CarProbe.*?^endfunction", cg, re.S | re.M).group(0)
+    assert re.findall(r"set wc3cg_car\[\d\] = '(\w{4})'", pr) == list(P.CARRIERS)
+    assert "constant integer wc3cg_CAR_N = %d" % len(P.CARRIERS) in g
     # frame chi tao trong BuildUI (khong tao khi bam / lat trang)
     for m in re.finditer(r"^function (wc3cg_\w+) takes.*?^endfunction", cg, re.S | re.M):
         if "BlzCreateFrame" in m.group(0):
@@ -471,3 +482,58 @@ def test_lof_world_rpg_522_recipes(tmp_path):
         for rc, txt in pjass_ok(out):
             assert rc == 0, txt
 
+
+# ---------------- v8.3: map toi uu SLK xoa 'Agyv' (The Sacrifice RPG) -> ability 'cho' du phong
+SLK_HEAD = 'ID;PWXL;N;E\r\nB;X3;Y4;D0\r\nC;Y1;X1;K"alias"\r\nC;X2;K"code"\r\n'
+
+
+def test_pick_carrier_rules():
+    assert P.pick_carrier(None)[0] == "Agyv"                    # map dung slk goc cua game
+    assert P.pick_carrier(b"")[0] == "Agyv"
+    slk = SLK_HEAD + 'C;Y2;X1;K"Agyv"\r\nC;Y3;X1;K"Aloc"\r\n'
+    assert P.pick_carrier(slk)[0] == "Agyv"
+    slk = SLK_HEAD + 'C;Y2;X1;K"AHbz"\r\nC;X2;K"Agyv"\r\nC;Y3;X1;K"Avul"\r\nC;Y4;X1;K"Aloc"\r\n'
+    # 'Agyv' chi o cot code (X2) khong tinh; uu tien theo thu tu CARRIERS: Aloc truoc Avul
+    assert P.slk_ability_ids(slk) == {"alias", "AHbz", "Avul", "Aloc"}
+    assert P.pick_carrier(slk.encode("latin-1"))[0] == "Aloc"
+    assert P.pick_carrier(SLK_HEAD + 'C;Y2;X1;K"Amov"\r\n')[0] == "Amov"
+    assert P.pick_carrier(SLK_HEAD + 'C;Y2;X1;K"AHbz"\r\n')[0] == "Agyv"      # khong co cai nao -> giu mac dinh
+
+
+def test_render_and_parse_with_fallback_carrier(tmp_path):
+    db = fake_db()
+    out = str(tmp_path / "wc3mm_craft.pld")
+    st = P.export_craft_pld(db, out, "map", carrier="Aloc")
+    txt = open(out, encoding="utf-8").read()
+    assert st["carrier"] == "Aloc" and "'Agyv'" not in txt and txt.count("BlzSetAbilityTooltip('Aloc', ") == st["record_count"]
+    recs, items, recipes = parse_like_jass(out)
+    assert len(recs) == st["record_count"]
+    assert recipes and items
+    with pytest.raises(AssertionError):
+        P.render_pld(["H|x|0"], "A000")                         # chi ability JASS biet (CARRIERS)
+    if HAS_PJASS:
+        for rc, txt in pjass_ok(out):
+            assert rc == 0, txt
+
+
+def test_export_auto_detects_carrier_from_map_path(tmp_path, monkeypatch):
+    db = fake_db()
+    db.map_path = "/x/map.w3x"
+    monkeypatch.setattr(P, "detect_carrier", lambda mp: ("Avul", "test %s" % mp))
+    st = P.export_craft_pld(db, str(tmp_path / "a.pld"))
+    assert st["carrier"] == "Avul" and "/x/map.w3x" in st["carrier_reason"]
+    db.map_path = ""
+    monkeypatch.undo()
+    st = P.export_craft_pld(db, str(tmp_path / "b.pld"))
+    assert st["carrier"] == "Agyv"
+
+
+SACRIFICE = os.path.join(MAPS, "The Sacrifice RPG v1.19.29.2.w3x")
+
+
+@pytest.mark.skipif(not os.path.isfile(SACRIFICE), reason="khong co map The Sacrifice RPG")
+def test_sacrifice_map_has_no_agyv_uses_aloc():
+    car, why = P.detect_carrier(SACRIFICE)
+    assert car == "Aloc", why
+    if os.path.isfile(MOCKIEM):
+        assert P.detect_carrier(MOCKIEM)[0] == "Agyv"

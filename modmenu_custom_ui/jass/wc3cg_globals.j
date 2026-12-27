@@ -6,6 +6,13 @@
     string wc3cg_map = ""
     integer wc3cg_declared = 0
     integer wc3cg_lastR = -1
+    // wc3cg_car (v8.3): ability 'cho' ban ghi .pld (tooltip level 0). 'Agyv' truoc; map toi uu SLK (xoa ability khong dung,
+    // wc3cg_car: vd The Sacrifice RPG) -> tool xuat .pld bang ability du phong dau tien con trong Units/AbilityData.slk cua map.
+    constant integer wc3cg_CAR_N = 6
+    integer array wc3cg_car
+    boolean array wc3cg_carOk
+    string array wc3cg_carOld
+    integer wc3cg_carHit = -1
     constant integer wc3cg_MAXN = 8000
     constant integer wc3cg_HIST = 16
     constant string wc3cg_SYNC = "wc3cg"

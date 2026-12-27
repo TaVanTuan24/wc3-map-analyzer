@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 r"""WC3 RPG Map Analyzer v7.0 - xuat cong thuc ghep do ra file Preloader (.pld) cho "So Tay Ghep Do" trong game (phim F8).
 
+v8.3: ability "cho" ban ghi: 'Agyv' (mac dinh). Map toi uu SLK (Units\AbilityData.slk rieng, xoa ability khong dung -
+vd The Sacrifice RPG khong con 'Agyv') -> BlzSet/GetAbilityTooltip('Agyv') khong co tac dung, F8 nap 0 ban ghi.
+Khi do chon ability dau tien trong CARRIERS con trong slk cua map; JASS (wc3cg_CarProbe/wc3cg_Take) quet dung danh sach nay.
+
 File .pld duoc Warcraft III 1.31.1 doc bang  call Preloader("wc3mm_craft.pld")  tu <WC3_DIR>\CustomMapData\.
 Moi dong du lieu = 1 lan  BlzSetAbilityTooltip('Agyv', "<ban ghi>", 0)  + 1 lan  ExecuteFunc("wc3cg_Take");
 JASS (wc3cg_Take) doc lai tooltip va tach ban ghi theo dau '|'.
@@ -26,6 +30,10 @@ import wc3_craft as C
 
 CALLBACK = "wc3cg_Take"
 ABIL = "'Agyv'"
+# v8.3: phai cung thu tu voi wc3cg_CarProbe (modmenu_custom_ui/jass/wc3cg_craft_ui.j)
+CARRIERS = ("Agyv", "Aloc", "Avul", "AInv", "Aatk", "Amov")
+ABIL_SLK = "Units\\AbilityData.slk"
+_SLK_ID = re.compile(r'^C;(?:Y\d+;)?X1;(?:Y\d+;)?K"([^"\r\n]*)"', re.M)
 MAX_PAYLOAD = 760          # byte UTF-8 cua chuoi da escape (dong .pld day du van <= 800 byte)
 MAX_ITEM_LINE = 700
 MAX_COND = 200
@@ -219,19 +227,63 @@ def build_records(db, map_name=""):
     return out
 
 
-def render_pld(records):
+def slk_ability_ids(slk_text):
+    """Units\\AbilityData.slk -> tap rawcode ability (cot 1 = alias)."""
+    if isinstance(slk_text, bytes):
+        slk_text = slk_text.decode("latin-1")
+    return set(_SLK_ID.findall(slk_text or ""))
+
+
+def pick_carrier(slk_text=None):
+    """-> (rawcode ability cho, ly do). Map khong co AbilityData.slk rieng -> 'Agyv' (slk goc cua game)."""
+    if not slk_text:
+        return "Agyv", "map dung AbilityData.slk goc"
+    ids = slk_ability_ids(slk_text)
+    if not ids:
+        return "Agyv", "khong doc duoc AbilityData.slk cua map"
+    for c in CARRIERS:
+        if c in ids:
+            if c == "Agyv":
+                return c, "AbilityData.slk cua map con 'Agyv'"
+            return c, "map toi uu SLK da xoa 'Agyv' (%d ability) -> dung '%s'" % (len(ids), c)
+    return "Agyv", "AbilityData.slk cua map khong con ability cho nao (%s)" % ",".join(CARRIERS)
+
+
+def detect_carrier(map_path):
+    """doc Units\\AbilityData.slk trong map (neu co) -> (ability cho, ly do). Loi -> 'Agyv'."""
+    if not map_path or not os.path.isfile(map_path):
+        return "Agyv", "khong co duong dan map"
+    try:
+        from wc3_mpq import MPQArchive
+        a = MPQArchive(map_path)
+        try:
+            data = a.read_file(ABIL_SLK) if a.has_file(ABIL_SLK) else None
+        finally:
+            a.close()
+    except Exception as e:   # map bao ve / loi doc -> giu mac dinh
+        return "Agyv", "khong doc duoc map (%s)" % e.__class__.__name__
+    return pick_carrier(data)
+
+
+def render_pld(records, carrier="Agyv"):
+    assert carrier in CARRIERS, carrier
+    abil = "'%s'" % carrier
     lines = ["function PreloadFiles takes nothing returns nothing", "\tcall PreloadStart()"]
     for rec in records:
-        lines.append('\tcall BlzSetAbilityTooltip(%s, "%s", 0)' % (ABIL, jass_escape(rec)))
+        lines.append('\tcall BlzSetAbilityTooltip(%s, "%s", 0)' % (abil, jass_escape(rec)))
         lines.append('\tcall ExecuteFunc("%s")' % CALLBACK)
     lines += ["\tcall PreloadEnd(0.0)", "endfunction", ""]
     return "\r\n".join(lines)
 
 
-def export_craft_pld(db, out_path, map_name=""):
-    """CraftDB -> file .pld. -> dict thong ke."""
+def export_craft_pld(db, out_path, map_name="", carrier=None):
+    """CraftDB -> file .pld. -> dict thong ke. carrier=None: tu chon theo Units\\AbilityData.slk cua map (db.map_path)."""
     recs = build_records(db, map_name)
-    text = render_pld(recs)
+    if carrier:
+        why = "chi dinh"
+    else:
+        carrier, why = detect_carrier(getattr(db, "map_path", "") or "")
+    text = render_pld(recs, carrier)
     d = os.path.dirname(os.path.abspath(out_path))
     os.makedirs(d, exist_ok=True)
     data = text.encode("utf-8")
@@ -257,7 +309,7 @@ def export_craft_pld(db, out_path, map_name=""):
                 record_count=len(recs), line_count=len([l for l in lines if l]),
                 max_line_bytes=max(len(l.encode("utf-8")) for l in lines),
                 max_payload_bytes=max(ebytes(r) for r in recs),
-                size_bytes=len(data), out_path=os.path.abspath(out_path),
+                size_bytes=len(data), out_path=os.path.abspath(out_path), carrier=carrier, carrier_reason=why,
                 map_name=recs[0].split("|")[1])
 
 
@@ -278,7 +330,7 @@ def main(argv=None):
     db = db_from_map(argv[0])
     st = export_craft_pld(db, out, argv[2] if len(argv) > 2 else "")
     print("Da xuat %(recipe_count)d cong thuc, %(item_count)d item -> %(out_path)s (%(size_bytes)d byte, "
-          "dong dai nhat %(max_line_bytes)d byte)" % st)
+          "dong dai nhat %(max_line_bytes)d byte, ability cho '%(carrier)s': %(carrier_reason)s)" % st)
     return 0
 
 

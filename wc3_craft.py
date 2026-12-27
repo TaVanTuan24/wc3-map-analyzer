@@ -2111,6 +2111,7 @@ class CraftDB:
         self.manual = {"recipes": [], "hidden": [], "ai": [], "confirmed": {}}
         self.sources = collections.defaultdict(list)
         self.map_name = ""
+        self.map_path = ""
         self.script_sha1 = ""
         self.mode = ""          # 'jass' | 'tooltip' | 'mixed' | ''
         self.stats = {}
@@ -2344,6 +2345,7 @@ def build(res, output_dir=None, log=None):
     db = CraftDB()
     lists = res.lists or {}
     db.map_name = os.path.basename(getattr(res, "map_path", "") or "")
+    db.map_path = getattr(res, "map_path", "") or ""   # v8.3: wc3_craft_pld doc lai Units\AbilityData.slk (chon ability 'cho')
     text = norm_newlines(getattr(res, "script_text", "") or "")
     db.script_sha1 = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest() if text else ""
     names = {}
