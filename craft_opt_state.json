@@ -1,6 +1,6 @@
 {
   "round": 8,
-  "updated_at": "2026-12-27 22:12:34 UTC+7",
+  "updated_at": "2026-12-27 22:12:47 UTC+7",
   "repo": "/workspace/wc3_tool_mod_menu",
   "branch": "feat/inv18",
   "version": "v8.15",
@@ -4913,5 +4913,14 @@
     "compact_gui_ws: bo khoang trang GUI World Editor sau '(', truoc ')' va truoc ',' khi tao Script; nhan trigger chet cua map xuat GUI (FF Open RPG, WOA Remix, Julian, WarChasers, Imagica, LEGENDS Divinity, Wars of Warcraft).",
     "dying_loc_drops: diem chet GetUnitLoc(GetDyingUnit()) -> CreateItemLoc('Ixxx', diem); nhanh if co loai unit thi gan loai do, trigger chet chung thi ghi nguon roi chung khi quai chet (DeathRing, CoT, Fantasy Life, WoW, FF Epic, Tr1NiTY, Golden Gods)."
   ],
-  "tests_round8": "tests/test_craft*.py: 96 passed (gom tests/test_craft_v815.py, 6 test); bench 35 map pjass 0/0, 0 regression"
+  "tests_round8": "tests/test_craft*.py: 96 passed (gom tests/test_craft_v815.py, 6 test); bench 35 map pjass 0/0, 0 regression",
+  "exe_round8": {
+    "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
+    "bytes": 10351613,
+    "sha256": "a2775e32e3b0fbe80c1992b063c5673958a41df1861ca7cfbe38bd84032753d8",
+    "smoke": "Wine: FF Open RPG 4.1, WOA Remix, Julian's RPG 1.1, DeathRing 4.1b khớp từng byte với Linux Python (2 lần mỗi map)"
+  },
+  "commits_round8": [
+    "54e7a02"
+  ]
 }

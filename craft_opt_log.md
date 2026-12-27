@@ -362,3 +362,7 @@ Lưu ý chỉ số: drop_items trong bench.py chỉ đếm item có nguồn rơi
 ### Kiểm thử
 - Thêm tests/test_craft_v815.py (6 test); pytest tests/test_craft*.py: 96 passed.
 - .pld của 35 map giống nhau giữa 2 lần chạy (deterministic).
+
+- Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10351613 bytes, sha256 a2775e32e3b0fbe80c1992b063c5673958a41df1861ca7cfbe38bd84032753d8), spec giữ assets/wc3_builtin.zip. Smoke-test Wine (2 lần mỗi map): FF Open RPG 4.1, WOA Remix, Julian's RPG 1.1 và DeathRing 4.1b khớp từng byte với Linux Python (cùng tên map không đuôi .w3x như exe đặt).
+- Commit 54e7a02 đã push lên feat/inv18.
+- Cập nhật exe: 2026-12-27 22:12:47 UTC+7
