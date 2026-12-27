@@ -76,7 +76,7 @@
     constant integer wc3cg_PIN_MAX = 3
     constant real wc3cg_PIN_X = 0.005
     constant real wc3cg_PIN_Y = 0.460
-    constant real wc3cg_PIN_W = 0.152
+    constant real wc3cg_PIN_W = 0.181
     framehandle wc3cg_par = null
     integer array wc3cg_pinN
     integer array wc3cg_pinR
@@ -93,4 +93,19 @@
     framehandle array wc3cg_pcTitle
     framehandle array wc3cg_pcBody
     framehandle array wc3cg_pcX
+    // wc3cg_loc* (v8.2): nut 'Tim' (F8 + the ghim) -> tim Shop / quai-Boss roi nguyen lieu, lia camera + ping minimap.
+    // wc3cg_iUids (truong 5 cua I|) doc tu .pld cuc bo => quet / lia camera CHI chay trong khoi GetLocalPlayer() (group / rect tao san luc Init).
+    string array wc3cg_iUids
+    integer array wc3cg_locCycle
+    integer array wc3cg_locLast
+    group wc3cg_locG = null
+    rect wc3cg_locWorld = null
+    constant integer wc3cg_LOC_MAX = 16
+    unit array wc3cg_locU
+    real array wc3cg_locD
+    integer array wc3cg_locK
+    integer array wc3cg_locT
+    integer array wc3cg_locTK
+    framehandle array wc3cg_ingFind
+    framehandle array wc3cg_pcFind
     // ===== end wc3cg =====

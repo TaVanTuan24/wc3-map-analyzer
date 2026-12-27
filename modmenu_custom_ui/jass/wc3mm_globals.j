@@ -189,4 +189,8 @@
     // ---- wc3mm_ v8.0: trang thai cua so Balo (F6, wc3bp_*) de F6 / F7 / F8 khong mo cung luc ----
     boolean array wc3mm_bpOpen
     framehandle wc3mm_bpPanel = null
+    // ---- wc3mm_ v8.2: Mo Map (Remove Fog) ON/OFF tung nguoi choi (F7 > Tien ich, -nofog / -momap) ----
+    boolean array wc3mm_noFog
+    fogmodifier array wc3mm_fogMod
+    framehandle wc3mm_utilFogBtn = null
     // ===== end wc3mm =====

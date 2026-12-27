@@ -1811,6 +1811,53 @@ def tooltip_recipes(items, extra_items=None):
 
 
 # ================================================================================================ nguon item
+_UID_RE = re.compile(r"^[0-9A-Za-z]{4}$")
+
+
+def is_raw_uid(u):
+    """v8.2: rawcode unit 4 ky tu chu/so (dung de tim Shop / quai tren map trong game, F8 'Tim')."""
+    return bool(u) and isinstance(u, str) and bool(_UID_RE.match(u))
+
+
+def _merge_uids(e, uids):
+    """v8.2: gop uids (khong trung, giu thu tu) vao 1 ban ghi nguon."""
+    lst = e.setdefault("uids", [])
+    for u in uids or []:
+        if is_raw_uid(u) and u not in lst:
+            lst.append(u)
+    if not lst:
+        e.pop("uids", None)
+
+
+_TEXT_SRC_HEAD = re.compile(r"^(?:rơi từ|rơi ra từ|bán tại|mua tại|mua ở|dropped by|dropped from|drops? from|drop|sold at|sold by|buy at)\s*:?\s*", re.I)
+
+
+def unit_name_index(lists):
+    """v8.2: {ten unit (thuong, bo ma mau): [rawcode]} de doi nguon chu sang rawcode."""
+    idx = {}
+    for r in ((lists or {}).get("unit", []) if isinstance(lists, dict) else []):
+        nm = strip_codes(r.get("name") or "").strip().lower()
+        if nm and is_raw_uid(r.get("id")):
+            idx.setdefault(nm, []).append(r["id"])
+    return idx
+
+
+def _text_uids(s, idx):
+    """v8.2: nguon chu (tooltip) kieu 'Rơi từ Boss Rồng, Hổ Xà (5%)' -> s['uids'] = rawcode unit co ten khop dung."""
+    if not isinstance(s, dict) or s.get("kind") not in ("shop", "drop") or s.get("uids") or not idx:
+        return
+    body = _TEXT_SRC_HEAD.sub("", strip_codes(s.get("text") or "").strip())
+    body = re.sub(r"\([^)]*\)", " ", body)
+    uids = []
+    for part in re.split(r"\s*(?:,|;|/|\+| và | hoặc | or | and )\s*", body):
+        part = part.strip(" .:-").lower()
+        for u in idx.get(part, [])[:4]:
+            if u not in uids:
+                uids.append(u)
+    if uids:
+        s["uids"] = uids[:10]
+
+
 def _unit_from_var(v):
     m = re.match(r"gg_unit_(\w{4})_\d+", v or "")
     return m.group(1) if m else None
@@ -1846,12 +1893,18 @@ def jass_sources(sc, objects, unit_names, plain_grants, recipe_fns, files=None):
     """-> {item_id: [ {kind, text, ref} ]}"""
     src = collections.defaultdict(list)
 
-    def add(i, kind, text, ref=""):
+    def add(i, kind, text, ref="", uids=None):
         if not i or i.startswith("?"):
             return
+        if uids is None and kind == "shop" and is_raw_uid(ref):      # v8.2: shop -> rawcode unit ban do
+            uids = [ref]
         e = dict(kind=kind, text=text, ref=ref)
-        if not any(x["kind"] == kind and x["text"] == text for x in src[i]):    # v4.8: gop dong trung (nhieu trigger)
+        old = next((x for x in src[i] if x["kind"] == kind and x["text"] == text), None)
+        if old is None:                     # v4.8: gop dong trung (nhieu trigger)
+            _merge_uids(e, uids)
             src[i].append(e)
+        else:
+            _merge_uids(old, uids)
 
     for uid, lst in profile_shops(files, unit_names).items():
         nm = strip_codes(unit_names.get(uid) or uid)
@@ -1906,7 +1959,7 @@ def jass_sources(sc, objects, unit_names, plain_grants, recipe_fns, files=None):
                 who = ", ".join(strip_codes(unit_names.get(u, u)) for u in units if u) or n
                 for iid, ch in cur:
                     if iid:
-                        add(iid, "drop", "Rơi từ %s (%d%%)" % (who, ch), n)
+                        add(iid, "drop", "Rơi từ %s (%d%%)" % (who, ch), n, uids=[u for u in units if is_raw_uid(u)])
                 cur = None
     # quest / trigger / dat san: lenh cho item khong tieu hao nguyen lieu
     for g in plain_grants:
@@ -1921,7 +1974,7 @@ def jass_sources(sc, objects, unit_names, plain_grants, recipe_fns, files=None):
             ch = (g.get("req") or {}).get("chance_pct")
             text = "Rơi từ %s" % who + (" (%s%%)" % ch if ch else "")
             for iid in g["results"]:
-                add(iid, "drop", text, "%s:%d" % (fn, g["line"]))
+                add(iid, "drop", text, "%s:%d" % (fn, g["line"]), uids=[u for u in g["drop_units"] if is_raw_uid(u)])
             continue
         if fn in ("main", "CreateAllItems") or fn.startswith("CreateAllItems") or fn.startswith("CreateItemsFor"):
             kind, text = "map", "Đặt sẵn trên map"
@@ -2329,8 +2382,11 @@ def build(res, output_dir=None, log=None):
                 for i, lst in drops.items():
                     for u, p in lst:
                         t = "Rơi từ %s (%s%%)" % (unit_names.get(u, u), ("%g" % p))
-                        if not any(x["text"] == t for x in db.sources[i]):
-                            db.sources[i].append(dict(kind="drop", text=t, ref=u))
+                        old = next((x for x in db.sources[i] if x["text"] == t), None)
+                        if old is None:
+                            old = dict(kind="drop", text=t, ref=u)
+                            db.sources[i].append(old)
+                        _merge_uids(old, [u])       # v8.2: rawcode quai roi do (bang dang ky BEGIN/ADDDROP)
                 if drops:
                     log("[Ghép đồ] Bảng rơi đăng ký trong script: %d item" % len(drops))
             except Exception as e:  # noqa: BLE001
@@ -2342,6 +2398,7 @@ def build(res, output_dir=None, log=None):
     # 2) tooltip (ability nhieu level / item co "Cong thuc:")
     try:
         titems = tooltip_items(res.files or [], getattr(res, "wts", None))
+        uidx = unit_name_index(lists)
         plain_items = {i: dict(name=n, desc="") for i, n in names.items()}
         for r in lists.get("item", []):
             d = strip_codes(r.get("description") or "")
@@ -2354,6 +2411,7 @@ def build(res, output_dir=None, log=None):
                                      desc=it.get("desc", ""))
             s = text_source(it.get("src"))
             if s:
+                _text_uids(s, uidx)              # v8.2: "Rơi từ <ten unit>" -> rawcode unit (neu ten khop dung 1 unit)
                 db.sources[iid].append(s)
         trec, unres = tooltip_recipes({k: v for k, v in titems.items()},
                                       {k: v for k, v in plain_items.items() if k not in titems})

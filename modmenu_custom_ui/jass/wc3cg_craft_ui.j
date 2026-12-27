@@ -2,6 +2,7 @@
 // wc3cg So Tay Ghep Do (Crafting Guide) - cua so RIENG, doc lap voi Mod Menu F7 (Warcraft III 1.31.1)
 //  - Bat/tat: phim F8 hoac chat -ghep / -craft  (-ghep <tu khoa>: tim ngay; -ghep nap: nap lai file)
 //  - v8.1: nut Ghim trong F8 -> khung ghim toi da 3 cong thuc ben trai man hinh (x/y song); -unpin / -boghim: bo het
+//  - v8.2: nut 'Tim' canh nguyen lieu (F8) + tren the ghim: lia camera toi Shop / quai-Boss roi do (uids trong .pld) + ping minimap
 //  - Du lieu: CustomMapData\wc3mm_craft.pld (xuat tu tool: tab Ghep do -> "Xuat vao game (F8)")
 //    Preloader -> moi dong BlzSetAbilityTooltip('Agyv', "<ban ghi>", 0) + ExecuteFunc("wc3cg_Take")
 //  - Du lieu doc tu file cuc bo => moi thu chi ve tren may cua nguoi choi (GetLocalPlayer);
@@ -111,13 +112,18 @@ function wc3cg_Take takes nothing returns nothing
         set wc3cg_lastR = k
         set wc3cg_rN = k + 1
     elseif t == "I|" and wc3cg_iN < wc3cg_MAXN then
-        call wc3cg_Split(s, "|", 4)
+        // v8.2: truong 5 tuy chon <uids> = "S:n001,D:n00A" (file .pld cu 4 truong -> "")
+        call wc3cg_Split(s, "|", 5)
         set k = wc3cg_iN
         set wc3cg_iId[k] = wc3cg_fld[1]
         set wc3cg_iName[k] = wc3cg_fld[2]
         set wc3cg_iSrc[k] = wc3cg_fld[3]
         if wc3cg_fldN < 4 then
             set wc3cg_iSrc[k] = ""
+        endif
+        set wc3cg_iUids[k] = ""
+        if wc3cg_fldN >= 5 then
+            set wc3cg_iUids[k] = wc3cg_fld[4]
         endif
         set wc3cg_iRaw[k] = wc3cg_Raw(wc3cg_fld[1])
         call wc3cg_Put(1, wc3cg_fld[1], k)
@@ -432,12 +438,14 @@ function wc3cg_PinDraw takes integer pid returns nothing
             call BlzFrameSetVisible(wc3cg_pcTitle[k], true)
             call BlzFrameSetVisible(wc3cg_pcBody[k], true)
             call BlzFrameSetVisible(wc3cg_pcX[k], true)
+            call BlzFrameSetVisible(wc3cg_pcFind[k], true)
         else
             call BlzFrameSetVisible(wc3cg_pcBtn[k], false)
             call BlzFrameSetVisible(wc3cg_pcIcon[k], false)
             call BlzFrameSetVisible(wc3cg_pcTitle[k], false)
             call BlzFrameSetVisible(wc3cg_pcBody[k], false)
             call BlzFrameSetVisible(wc3cg_pcX[k], false)
+            call BlzFrameSetVisible(wc3cg_pcFind[k], false)
         endif
         set k = k + 1
     endloop
@@ -452,6 +460,246 @@ function wc3cg_PinRender takes integer pid returns nothing
         set wc3cg_pinTk = 0
         call wc3cg_PinDraw(pid)
     endif
+endfunction
+
+// ---------------------------------------------------------------------------
+// v8.2: Tim Shop / quai-Boss roi do (uids "S:xxxx,D:yyyy" cua item) -> lia camera + ping minimap.
+// Du lieu .pld chi co tren may nguoi choi => wc3cg_LocScan / wc3cg_FindAndPan / wc3cg_PinLocate CHI duoc goi trong khoi
+// 'if GetLocalPlayer() == Player(pid) then'. Khong tao handle (group + rect tao san luc Init), moi tham chieu unit tam deu tra ve null.
+function wc3cg_LocMsg takes integer pid, string s returns nothing
+    call DisplayTimedTextToPlayer(Player(pid), 0, 0, 7.0, "|cffe8c46a[Tìm]|r " + s)
+endfunction
+
+// -> so unit song khop (<= wc3cg_LOC_MAX), da xep tang dan theo khoang cach toi Hero (wc3cg_locU / locD / locK: 0 Shop, 1 quai-Boss)
+function wc3cg_LocScan takes integer pid, integer it returns integer
+    local string s = wc3cg_iUids[it]
+    local string tok
+    local integer n = StringLength(s)
+    local integer i = 0
+    local integer a = 0
+    local integer tn = 0
+    local integer cnt = 0
+    local integer j
+    local integer k
+    local integer typ
+    local integer raw
+    local real hx
+    local real hy
+    local real d
+    local unit u = wc3cg_PinUnit(pid)
+    if u != null then
+        set hx = GetUnitX(u)
+        set hy = GetUnitY(u)
+    else
+        set hx = GetCameraTargetPositionX()
+        set hy = GetCameraTargetPositionY()
+    endif
+    loop
+        exitwhen i > n
+        if i == n or SubString(s, i, i + 1) == "," then
+            set tok = SubString(s, a, i)
+            if StringLength(tok) == 6 and SubString(tok, 1, 2) == ":" and tn < 12 then
+                set raw = wc3cg_Raw(SubString(tok, 2, 6))
+                if raw != 0 then
+                    set wc3cg_locT[tn] = raw
+                    if SubString(tok, 0, 1) == "S" then
+                        set wc3cg_locTK[tn] = 0
+                    else
+                        set wc3cg_locTK[tn] = 1
+                    endif
+                    set tn = tn + 1
+                endif
+            endif
+            set a = i + 1
+        endif
+        set i = i + 1
+    endloop
+    if tn == 0 or wc3cg_locG == null or wc3cg_locWorld == null then
+        set u = null
+        set s = null
+        set tok = null
+        return 0
+    endif
+    call GroupClear(wc3cg_locG)
+    call GroupEnumUnitsInRect(wc3cg_locG, wc3cg_locWorld, null)
+    loop
+        set u = FirstOfGroup(wc3cg_locG)
+        exitwhen u == null
+        call GroupRemoveUnit(wc3cg_locG, u)
+        if GetWidgetLife(u) > 0.405 and not IsUnitType(u, UNIT_TYPE_DEAD) and not IsUnitHidden(u) then
+            set typ = GetUnitTypeId(u)
+            set j = 0
+            loop
+                exitwhen j >= tn
+                if wc3cg_locT[j] == typ then
+                    set d = (GetUnitX(u) - hx) * (GetUnitX(u) - hx) + (GetUnitY(u) - hy) * (GetUnitY(u) - hy)
+                    if cnt < wc3cg_LOC_MAX or d < wc3cg_locD[wc3cg_LOC_MAX - 1] then
+                        if cnt < wc3cg_LOC_MAX then
+                            set k = cnt
+                            set cnt = cnt + 1
+                        else
+                            set k = wc3cg_LOC_MAX - 1
+                        endif
+                        loop
+                            exitwhen k <= 0 or wc3cg_locD[k - 1] <= d
+                            set wc3cg_locU[k] = wc3cg_locU[k - 1]
+                            set wc3cg_locD[k] = wc3cg_locD[k - 1]
+                            set wc3cg_locK[k] = wc3cg_locK[k - 1]
+                            set k = k - 1
+                        endloop
+                        set wc3cg_locU[k] = u
+                        set wc3cg_locD[k] = d
+                        set wc3cg_locK[k] = wc3cg_locTK[j]
+                    endif
+                    set j = tn
+                endif
+                set j = j + 1
+            endloop
+        endif
+    endloop
+    call GroupClear(wc3cg_locG)
+    set u = null
+    set s = null
+    set tok = null
+    return cnt
+endfunction
+
+// Lia camera toi muc tieu song gan Hero nhat; bam lai cung mon -> muc tieu ke tiep (xoay vong). CHI goi trong khoi GetLocalPlayer().
+function wc3cg_FindAndPan takes integer pid, integer it returns nothing
+    local integer cnt
+    local integer idx
+    local integer k = 0
+    local real x
+    local real y
+    local string nm
+    local unit u
+    if it < 0 or it >= wc3cg_iN or StringLength(wc3cg_iUids[it]) == 0 then
+        call wc3cg_LocMsg(pid, "Chưa có dữ liệu vị trí Shop/Boss cho món này.")
+        return
+    endif
+    set nm = wc3cg_Short(wc3cg_iName[it], 32)
+    set cnt = wc3cg_LocScan(pid, it)
+    if cnt <= 0 then
+        call wc3cg_LocMsg(pid, "|cffffcc00" + nm + "|r: Chưa thấy mục tiêu sống trên map (có thể Boss chưa xuất hiện hoặc đang hồi sinh).")
+        set nm = null
+        return
+    endif
+    if wc3cg_locLast[pid] != it then
+        set wc3cg_locLast[pid] = it
+        set wc3cg_locCycle[pid] = 0
+    endif
+    set idx = ModuloInteger(wc3cg_locCycle[pid], cnt)
+    set wc3cg_locCycle[pid] = idx + 1
+    set u = wc3cg_locU[idx]
+    set x = GetUnitX(u)
+    set y = GetUnitY(u)
+    call PanCameraToTimed(x, y, 0.25)
+    if wc3cg_locK[idx] == 0 then
+        call PingMinimapEx(x, y, 4.0, 40, 235, 90, false)
+        set nm = "|cffffcc00" + nm + "|r -> |cff55ff55Shop|r |cffffffff" + GetUnitName(u) + "|r"
+    else
+        call PingMinimapEx(x, y, 4.0, 255, 65, 65, false)
+        set nm = "|cffffcc00" + nm + "|r -> |cffff5555Boss/Quái|r |cffffffff" + GetUnitName(u) + "|r"
+    endif
+    if cnt > 1 then
+        set nm = nm + " |cffb8a27a(" + I2S(idx + 1) + "/" + I2S(cnt) + " - bấm Tìm lần nữa để tới mục tiêu kế)|r"
+    endif
+    call wc3cg_LocMsg(pid, nm)
+    loop
+        exitwhen k >= wc3cg_LOC_MAX
+        set wc3cg_locU[k] = null
+        set k = k + 1
+    endloop
+    set u = null
+    set nm = null
+endfunction
+
+// The ghim: nguyen lieu con thieu dau tien co uids (truc tiep, roi NL goc cua cong thuc con); du het -> NL dau tien co uids.
+function wc3cg_PinLocItem takes integer pid, integer r returns integer
+    local unit u = wc3cg_PinUnit(pid)
+    local integer pass = 0
+    local integer first = -1
+    local integer m
+    local integer i
+    local integer q
+    local integer it
+    local integer raw
+    local integer have
+    local string s
+    local string id
+    loop
+        exitwhen pass >= 2
+        if pass == 0 then
+            call wc3cg_Split(wc3cg_rIng[r], ",", 40)
+        else
+            call wc3cg_Split(wc3cg_rBase[r], ",", 40)
+        endif
+        set m = wc3cg_fldN
+        set i = 0
+        loop
+            exitwhen i >= m
+            set s = wc3cg_fld[i]
+            if StringLength(s) > 0 then
+                set q = 0
+                loop
+                    exitwhen q >= StringLength(s) or SubString(s, q, q + 1) == ":"
+                    set q = q + 1
+                endloop
+                set id = SubString(s, 0, q)
+                set q = S2I(SubString(s, q + 1, StringLength(s)))
+                if q < 1 then
+                    set q = 1
+                endif
+                set it = wc3cg_Find(1, id)
+                if it >= 0 and StringLength(wc3cg_iUids[it]) > 0 then
+                    if first < 0 then
+                        set first = it
+                    endif
+                    set raw = wc3cg_Raw(id)
+                    set have = 0
+                    if raw != 0 then
+                        if u != null then
+                            set have = wc3cg_Count(u, raw)
+                        else
+                            set have = wc3bp_CountType(pid, raw)
+                        endif
+                    endif
+                    if have < q then
+                        set u = null
+                        set s = null
+                        set id = null
+                        return it
+                    endif
+                endif
+            endif
+            set i = i + 1
+        endloop
+        set pass = pass + 1
+    endloop
+    set u = null
+    set s = null
+    set id = null
+    return first
+endfunction
+
+// Nut 'Tim' tren the ghim k: KHONG mo F8, lia camera ngay. CHI goi trong khoi GetLocalPlayer().
+function wc3cg_PinLocate takes integer pid, integer k returns nothing
+    local integer r
+    local integer it
+    if k < 0 or k >= wc3cg_pinN[pid] then
+        return
+    endif
+    set r = wc3cg_PinFix(pid, k)
+    if r < 0 then
+        call wc3cg_LocMsg(pid, "Công thức đã ghim không còn trong dữ liệu đã nạp.")
+        return
+    endif
+    set it = wc3cg_PinLocItem(pid, r)
+    if it < 0 then
+        call wc3cg_LocMsg(pid, "|cffffcc00" + wc3cg_Short(wc3cg_rName[r], 32) + "|r: Chưa có dữ liệu vị trí Shop/Boss cho nguyên liệu nào (xuất lại .pld bằng tool v8.2).")
+        return
+    endif
+    call wc3cg_FindAndPan(pid, it)
 endfunction
 
 // ---------------------------------------------------------------------------
@@ -592,6 +840,7 @@ function wc3cg_RenderDetail takes integer pid returns nothing
             call BlzFrameSetVisible(wc3cg_ingBtn[k], false)
             call BlzFrameSetVisible(wc3cg_ingIcon[k], false)
             call BlzFrameSetVisible(wc3cg_ingTxt[k], false)
+            call BlzFrameSetVisible(wc3cg_ingFind[k], false)
             set k = k + 1
         endloop
         set k = 0
@@ -601,7 +850,7 @@ function wc3cg_RenderDetail takes integer pid returns nothing
             set k = k + 1
         endloop
         if wc3cg_loaded then
-            call BlzFrameSetText(wc3cg_infoTxt, "Bấm icon để xem nguyên liệu. Bấm nguyên liệu có |cff6fb0ea»|r để xem công thức con, |cffffffff< Quay lại|r để trở về.")
+            call BlzFrameSetText(wc3cg_infoTxt, "Bấm icon để xem nguyên liệu. Bấm nguyên liệu có |cff6fb0ea»|r để xem công thức con, |cffffffff< Quay lại|r để trở về. Nút |cffffffffTìm|r: lia camera tới Shop / Boss rơi nguyên liệu.")
         else
             call BlzFrameSetText(wc3cg_infoTxt, "Mở tool -> tab Ghép đồ -> |cffffffffXuất vào game (F8)|r, lưu vào |cffffffffDocuments\\Warcraft III\\CustomMapData\\wc3mm_craft.pld|r rồi bấm |cffffffffNạp lại|r (hoặc gõ -ghep nap).")
         endif
@@ -653,7 +902,10 @@ function wc3cg_RenderDetail takes integer pid returns nothing
             set role = SubString(s, StringLength(s) - 1, StringLength(s))
             set wc3cg_rowId[pid * 8 + k] = id
             set raw = wc3cg_Raw(id)
-            set s = wc3cg_Short(wc3cg_IName(id), 34) + " |cffffffffx" + I2S(q) + "|r"
+            // v8.2: nut 'Tim' chi hien khi nguyen lieu co uids (Shop / quai-Boss roi do)
+            set it = wc3cg_Find(1, id)
+            call BlzFrameSetVisible(wc3cg_ingFind[k], it >= 0 and StringLength(wc3cg_iUids[it]) > 0)
+            set s = wc3cg_Short(wc3cg_IName(id), 26) + " |cffffffffx" + I2S(q) + "|r"
             if role == "C" then
                 set s = s + " |cff8fbf6a[Xúc tác]|r"
             elseif role == "S" then
@@ -680,6 +932,7 @@ function wc3cg_RenderDetail takes integer pid returns nothing
             call BlzFrameSetVisible(wc3cg_ingBtn[k], false)
             call BlzFrameSetVisible(wc3cg_ingIcon[k], false)
             call BlzFrameSetVisible(wc3cg_ingTxt[k], false)
+            call BlzFrameSetVisible(wc3cg_ingFind[k], false)
         endif
         set k = k + 1
     endloop
@@ -969,6 +1222,7 @@ endfunction
 // Ma hanh dong: 1 dong | 10..12 loc | 13 xoa tim | 14 < | 15 > | 16 quay lai | 17 tao item | 18 nap lai
 //               100..124 luoi icon | 200..205 nguyen lieu | 300..302 dung de che
 //               v8.1: 19 Ghim/Bo ghim | 400..402 mo the ghim | 410..412 X bo ghim | 420 thu gon/mo rong
+//               v8.2: 210..215 Tim (nguyen lieu F8) | 430..432 Tim (the ghim)
 function wc3cg_OnClick takes nothing returns nothing
     local framehandle f = BlzGetTriggerFrame()
     local integer pid = GetPlayerId(GetTriggerPlayer())
@@ -1025,6 +1279,17 @@ function wc3cg_OnClick takes nothing returns nothing
     elseif act == 420 then
         set wc3cg_pinMin[pid] = not wc3cg_pinMin[pid]
         call wc3cg_PinRender(pid)
+    elseif act >= 210 and act < 216 then
+        // v8.2: dong F8 (dong bo - su kien bam da dong bo) roi lia camera / ping tren may nguoi bam (du lieu .pld cuc bo)
+        call wc3cg_Close(pid)
+        if GetLocalPlayer() == Player(pid) then
+            call wc3cg_FindAndPan(pid, wc3cg_Find(1, wc3cg_rowId[pid * 8 + act - 210]))
+        endif
+    elseif act >= 430 and act < 430 + wc3cg_PIN_MAX then
+        // v8.2: Tim tu the ghim - khong mo F8, giu man hinh danh quai
+        if GetLocalPlayer() == Player(pid) then
+            call wc3cg_PinLocate(pid, act - 430)
+        endif
     endif
 endfunction
 
@@ -1323,9 +1588,11 @@ function wc3cg_BuildUI takes nothing returns nothing
     loop
         exitwhen k >= 6
         set y = -0.142 - k * 0.026
-        set wc3cg_ingBtn[k] = wc3cg_MkBtn("WC3MM_ActionButton", "", 0.316, y, 0.278, 0.024, 200 + k)
+        set wc3cg_ingBtn[k] = wc3cg_MkBtn("WC3MM_ActionButton", "", 0.316, y, 0.236, 0.024, 200 + k)
         set wc3cg_ingIcon[k] = wc3cg_MkIcon(0.320, y - 0.0025, 0.019)
-        set wc3cg_ingTxt[k] = wc3cg_MkText("WC3MM_Label", "", 0.343, y, 0.249, 0.024)
+        set wc3cg_ingTxt[k] = wc3cg_MkText("WC3MM_Label", "", 0.343, y, 0.207, 0.024)
+        set wc3cg_ingFind[k] = wc3cg_MkBtn("WC3MM_ActionButton", "Tìm", 0.556, y, 0.038, 0.024, 210 + k)
+        call BlzFrameSetVisible(wc3cg_ingFind[k], false)
         set k = k + 1
     endloop
     // layout-end
@@ -1342,7 +1609,7 @@ function wc3cg_BuildUI takes nothing returns nothing
     // layout-end
     call BlzFrameSetVisible(wc3cg_panel, false)
     // ---- v8.1 HUD ghim cong thuc: ben trai man hinh, duoi icon Hero, tren minimap ----
-    // layout-hud x 0.005..0.157, y 0.460 xuong toi da 0.213 (3 the); an khi F6 / F7 / F8 mo
+    // layout-hud x 0.005..0.186 (v8.2: rong them cot 'Tim' + 'X'), y 0.460 xuong toi da 0.213 (3 the); an khi F6 / F7 / F8 mo
     if wc3mm_custom then
         set wc3cg_pinPanel = BlzCreateFrame("WC3MM_TooltipPanel", g, 0, 0)
     else
@@ -1353,8 +1620,8 @@ function wc3cg_BuildUI takes nothing returns nothing
     call BlzFrameSetAbsPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, wc3cg_PIN_X, wc3cg_PIN_Y)
     call BlzFrameSetSize(wc3cg_pinPanel, wc3cg_PIN_W, 0.247)
     set wc3cg_par = wc3cg_pinPanel
-    set wc3cg_pinHead = wc3cg_MkText("WC3MM_Label", "", 0.005, -0.005, 0.122, 0.018)
-    set wc3cg_pinTog = wc3cg_MkBtn("WC3MM_ActionButton", "-", 0.130, -0.005, 0.017, 0.018, 420)
+    set wc3cg_pinHead = wc3cg_MkText("WC3MM_Label", "", 0.005, -0.005, 0.150, 0.018)
+    set wc3cg_pinTog = wc3cg_MkBtn("WC3MM_ActionButton", "-", 0.159, -0.005, 0.017, 0.018, 420)
     set k = 0
     // layout-loop k 0 3
     loop
@@ -1364,7 +1631,8 @@ function wc3cg_BuildUI takes nothing returns nothing
         set wc3cg_pcIcon[k] = wc3cg_MkIcon(0.008, y - 0.0025, 0.015)
         set wc3cg_pcTitle[k] = wc3cg_MkText("WC3MM_TooltipTitle", "", 0.026, y - 0.001, 0.099, 0.017)
         set wc3cg_pcBody[k] = wc3cg_MkText("WC3MM_TooltipBody", "", 0.008, y - 0.019, 0.117, 0.049)
-        set wc3cg_pcX[k] = wc3cg_MkBtn("WC3MM_ActionButton", "X", 0.130, y, 0.017, 0.018, 410 + k)
+        set wc3cg_pcFind[k] = wc3cg_MkBtn("WC3MM_ActionButton", "Tìm", 0.130, y, 0.026, 0.018, 430 + k)
+        set wc3cg_pcX[k] = wc3cg_MkBtn("WC3MM_ActionButton", "X", 0.159, y, 0.017, 0.018, 410 + k)
         set k = k + 1
     endloop
     // layout-end
@@ -1382,6 +1650,9 @@ function wc3cg_Init takes nothing returns nothing
     local trigger sy = CreateTrigger()
     local integer i = 0
     set wc3cg_ht = InitHashtable()
+    // v8.2: group + rect cho nut Tim tao san o day (khong tao handle trong khoi GetLocalPlayer)
+    set wc3cg_locG = CreateGroup()
+    set wc3cg_locWorld = GetWorldBounds()
     loop
         exitwhen i >= bj_MAX_PLAYERS
         call BlzTriggerRegisterPlayerKeyEvent(k, Player(i), OSKEY_F8, 0, true)
@@ -1395,6 +1666,7 @@ function wc3cg_Init takes nothing returns nothing
         set wc3cg_mode[i] = 0
         set wc3cg_needle[i] = ""
         set wc3cg_infoId[i] = ""
+        set wc3cg_locLast[i] = -1
         set wc3cg_status[i] = "F8 / -ghep: bật/tắt · -ghep <từ khóa>: tìm"
         set i = i + 1
     endloop

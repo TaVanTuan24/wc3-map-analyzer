@@ -47,7 +47,9 @@ def fake_db():
         "I009": dict(id="I009", name="Cuộn công thức (Thần Kiếm)", icon="", kind="item"),
         "I00X": dict(id="I00X", name="Thần Kiếm " + "Siêu Dài " * 60, icon="", kind="item"),
     }
-    db.sources["I002"].append(dict(kind="drop", text="Rơi từ Boss|Rồng (5%)\nđêm"))
+    db.sources["I002"].append(dict(kind="drop", text="Rơi từ Boss|Rồng (5%)\nđêm", uids=["n00A", "n00B", "bad|", "n00A"]))
+    db.sources["I003"].append(dict(kind="shop", text="Bán tại Lò rèn", ref="n001"))       # v8.2: ref-only shop
+    db.sources["I003"].append(dict(kind="quest", text="Thưởng từ trigger X", ref="h999"))  # khong phai shop/drop
     db.sources["~Ngọc Tím"].append(dict(kind="shop", text="Shop \"Ngọc\" " + "rất xa " * 200))
     db.auto = [
         dict(key="k1", result="I001", result_name='Kiếm "Rồng" | Lửa\\Băng', qty=1, cat="combine", conf="high",
@@ -72,7 +74,9 @@ def parse_like_jass(path):
     for r in recs:
         f = r.split("|")
         if f[0] == "I":
-            assert len(f) == 4, r
+            assert len(f) in (4, 5), r                     # v8.2: truong 5 <uids> tuy chon
+            if len(f) == 5:
+                assert f[4] and all(re.fullmatch(r"[SD]:[0-9A-Za-z]{4}", x) for x in f[4].split(",")), r
             items[f[1]] = f
         elif f[0] == "R":
             assert len(f) == 7, r
@@ -119,6 +123,9 @@ def test_fake_db_export(tmp_path):
     rx = next(r for r in recipes if r[1] == "I00X")
     assert rx[3] == "F" and P.ebytes(rx[5]) <= P.MAX_COND and rx[4].endswith(":S")
     assert items["I002"][2] == "Đá Thần Bí" and "Boss/Rồng" in items["I002"][3]
+    assert items["I002"][4] == "D:n00A,D:n00B"           # v8.2: uids quai roi (bo trung / sai dang)
+    assert items["I003"][4] == "S:n001"                  # shop: lay tu ref khi khong co uids
+    assert len(items["I001"]) == 4 and len(items["I009"]) == 4   # khong co nguon unit -> giu 4 truong (tuong thich)
     if HAS_PJASS:
         for rc, txt in pjass_ok(out):
             assert rc == 0, txt
@@ -244,3 +251,46 @@ def test_export_direct_write_fallback_when_tmp_blocked(tmp_path, monkeypatch):
     monkeypatch.undo()
     assert open(out2, "rb").read() == want
     assert not os.path.exists(out2 + ".tmp")
+
+
+def test_uids_field_v82(tmp_path):
+    """v8.2: I|id|ten|nguon|S:xxxx,D:yyyy - Shop truoc, toi da MAX_UIDS, nguon dai bi rut gon truoc uids."""
+    db = fake_db()
+    db.sources["I001"].append(dict(kind="drop", text="Rơi từ " + "Quái rất xa " * 80,
+                                   uids=["m%03d" % i for i in range(15)]))
+    db.sources["I001"].append(dict(kind="shop", text="Bán tại Shop A", ref="n0SA", uids=["n0SA"]))
+    recs = P.build_records(db)
+    f = next(r for r in recs if r.startswith("I|I001|")).split("|")
+    toks = f[4].split(",")
+    assert toks[0] == "S:n0SA" and len(toks) == P.MAX_UIDS and all(x.startswith("D:m") for x in toks[1:])
+    assert P.ebytes("|".join(f)) <= P.MAX_ITEM_LINE and f[3].endswith("…")     # nguon bi cat, uids con nguyen
+    # _fit: uids chi bi bo bot phan tu cuoi (khong cat giua rawcode) khi van qua dai
+    rec = P._fit(["I", "I0ZZ", "x" * 400, "y" * 400, ",".join("D:m%03d" % i for i in range(100))], [(3, 0), (2, 20), (4, 0)])
+    g = rec.split("|")
+    assert P.ebytes(rec) <= P.MAX_PAYLOAD and all(re.fullmatch(r"D:m\d{3}", x) for x in g[4].split(","))
+    # file .pld cu 4 truong van doc duoc nhu cu
+    old = tmp_path / "old.pld"
+    old.write_text(P.render_pld(["H|Cu|0", "I|I001|Kiếm|Rơi từ Boss"]), encoding="utf-8")
+    _recs, items, _r = parse_like_jass(str(old))
+    assert items["I001"] == ["I", "I001", "Kiếm", "Rơi từ Boss"]
+    # wc3_craft: jass_sources gan uids cho shop (w3u usei) + gop uids khi trung dong
+    e = dict(kind="drop", text="t")
+    C._merge_uids(e, ["n001", "n001", "x", "n002"])
+    assert e["uids"] == ["n001", "n002"]
+    idx = C.unit_name_index({"unit": [dict(id="n00A", name="|cffff0000Boss Rồng|r"), dict(id="h001", name="Hổ Xà")]})
+    s = dict(kind="drop", text="Rơi từ Boss Rồng, Hổ Xà (5%)", ref="Untip")
+    C._text_uids(s, idx)
+    assert s["uids"] == ["n00A", "h001"]
+    out = str(tmp_path / "wc3mm_craft.pld")
+    P.export_craft_pld(db, out)
+    if HAS_PJASS:
+        for rc, txt in pjass_ok(out):
+            assert rc == 0, txt
+
+
+def test_real_map_uids(mockiem_db):
+    """v8.2: map that co bang roi -> nhieu item co D:<rawcode quai>."""
+    recs = P.build_records(mockiem_db)
+    with_u = [r.split("|") for r in recs if r.startswith("I|") and len(r.split("|")) == 5]
+    assert len(with_u) >= 30
+    assert any("D:" in f[4] for f in with_u)

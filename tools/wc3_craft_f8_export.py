@@ -14,7 +14,7 @@ import os
 import sys
 import traceback
 
-VERSION = "v7.1"
+VERSION = "v8.2"
 TITLE = "WC3 Craft F8 Export " + VERSION
 
 
@@ -308,6 +308,7 @@ def main(argv=None):
     print("  Map          : %s" % st["map_name"])
     print("  Công thức    : %d" % st["recipe_count"])
     print("  Item         : %d" % st["item_count"])
+    print("  Có Shop/Boss : %d item (nút Tìm trong F8 / thẻ ghim lia camera tới nơi bán / rơi)" % st.get("uid_item_count", 0))
     print("  Kích thước   : %d byte (%.1f KB)" % (st["size_bytes"], st["size_bytes"] / 1024.0))
     print("  File đã lưu  : %s" % st["out_path"])
     if os.path.basename(st["out_path"]).lower() != "wc3mm_craft.pld":

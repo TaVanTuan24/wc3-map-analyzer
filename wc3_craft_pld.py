@@ -7,11 +7,13 @@ JASS (wc3cg_Take) doc lai tooltip va tach ban ghi theo dau '|'.
 
 Ban ghi (phan cach '|', moi truong da thay '|' -> '/'):
   H|<ten map>|<so cong thuc>
-  I|<id>|<ten>|<nguon ngan>                                  (item duoc nhac toi trong cong thuc)
+  I|<id>|<ten>|<nguon ngan>[|<uids>]                         (item duoc nhac toi trong cong thuc)
   R|<id ket qua>|<ten>|<tier F/M/O>|<id:sl:vai,...>|<dieu kien>|<id cha,...>
   B|<id ket qua>|<id:sl,...>                                 (tong nguyen lieu goc cua cong thuc R ngay truoc)
   <id> = rawcode 4 ky tu that (vd I06I) hoac id tong hop "~<so>" (cong thuc doc tu tooltip, khong co rawcode).
   vai: I = nguyen lieu (mat), C = xuc tac (khong mat), S = cuon cong thuc.
+  <uids> (v8.2, tuy chon) = rawcode unit nguon: "S:n001,D:n00A" (S: Shop ban, D: quai/Boss roi), toi da MAX_UIDS;
+  file cu 4 truong van doc duoc (JASS cu tach toi da 4 truong nen bo qua truong 5).
 
 Dung nhanh:  python3 wc3_craft_pld.py <map.w3x> <out.pld>
 """
@@ -29,6 +31,7 @@ MAX_ITEM_LINE = 700
 MAX_COND = 200
 MAX_USED = 6
 MAX_SRC = 300
+MAX_UIDS = 10
 DEFAULT_NAME = "wc3mm_craft.pld"
 ROLE_CODE = {C.ROLE_ING: "I", C.ROLE_CAT: "C", C.ROLE_SCROLL: "S"}
 _RAW_RE = re.compile(r"^[0-9A-Za-z]{4}$")
@@ -116,6 +119,29 @@ def _src_text(db, iid):
     return "; ".join(out)
 
 
+def _uids_text(db, iid):
+    """v8.2: 'S:n001,D:n00A' - rawcode unit Shop ban (S) / quai-Boss roi (D) item nay, khong trung, toi da MAX_UIDS."""
+    out, seen = [], set()
+    for s in db.sources.get(iid, []) or []:
+        if not isinstance(s, dict):
+            continue
+        kind = s.get("kind")
+        if kind not in ("shop", "drop"):
+            continue
+        uids = list(s.get("uids") or [])
+        if not uids and kind == "shop" and is_raw(s.get("ref") or ""):
+            uids = [s["ref"]]
+        for u in uids:
+            if not is_raw(u):
+                continue
+            tok = ("S:" if kind == "shop" else "D:") + u
+            if tok not in seen:
+                seen.add(tok)
+                out.append(tok)
+    out.sort(key=lambda x: x[0] != "S")         # Shop truoc (on dinh, luon dung yen), roi quai/Boss
+    return ",".join(out[:MAX_UIDS])
+
+
 def _base_for(db, r):
     """tong nguyen lieu goc cua 1 cong thuc cu the (khong tinh xuc tac / cuon)."""
     tot = collections.Counter()
@@ -171,7 +197,8 @@ def build_records(db, map_name=""):
     for iid in order:
         nm = cut(db.name(iid), 160)
         src = cut(_src_text(db, iid), MAX_SRC)
-        out.append(_fit(["I", ids(iid), nm, src], [(3, 0), (2, 20)]))
+        uids = _uids_text(db, iid)
+        out.append(_fit(["I", ids(iid), nm, src] + ([uids] if uids else []), [(3, 0), (2, 20), (4, 0)]))
         assert ebytes(out[-1]) <= MAX_ITEM_LINE
     for r in recs:
         rid = r["result"]
@@ -227,6 +254,7 @@ def export_craft_pld(db, out_path, map_name=""):
     lines = text.split("\r\n")
     return dict(recipe_count=sum(1 for r in recs if r.startswith("R|")),
                 item_count=sum(1 for r in recs if r.startswith("I|")),
+                uid_item_count=sum(1 for r in recs if r.startswith("I|") and r.count("|") >= 4),
                 record_count=len(recs), line_count=len([l for l in lines if l]),
                 max_line_bytes=max(len(l.encode("utf-8")) for l in lines),
                 max_payload_bytes=max(ebytes(r) for r in recs),

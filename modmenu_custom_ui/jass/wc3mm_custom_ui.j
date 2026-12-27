@@ -627,6 +627,7 @@ endfunction
 //   650 Tạo | 651 Quét Item | 652 Quét Unit | 510 ô nhập rawcode
 //   611 bật/tắt kho đồ phụ cộng chỉ số (v7.3)
 //   660 Camera Gần -200 | 661 Camera Xa +200 | 662 Camera Mặc định | 663 bật/tắt Khóa camera (v7.4)
+//   664 bật/tắt Mở Map (Remove Fog) cho người bấm (v8.2, chat -nofog / -momap)
 
 function wc3mm_UtilUnfocus takes integer pid, framehandle f returns nothing
     if f != null and GetLocalPlayer() == Player(pid) then
@@ -754,6 +755,32 @@ function wc3mm_CamOnChat takes nothing returns nothing
     set p = null
 endfunction
 
+//===========================================================================
+// wc3mm v8.2 - Mo Map (Remove Fog) ON/OFF cho TUNG nguoi choi (F7 > Tien ich + chat -nofog / -momap)
+// Fog modifier VISIBLE phu toan map chi cho Player(pid); tao / huy trong luong dong bo (su kien bam / chat) => khong desync.
+function wc3mm_FogSet takes integer pid, boolean on returns nothing
+    if wc3mm_fogMod[pid] != null then
+        call FogModifierStop(wc3mm_fogMod[pid])
+        call DestroyFogModifier(wc3mm_fogMod[pid])
+        set wc3mm_fogMod[pid] = null
+    endif
+    if on then
+        // GetPlayableMapRect() = bj_mapInitialPlayableArea (rect co san, khong tao handle moi)
+        set wc3mm_fogMod[pid] = CreateFogModifierRect(Player(pid), FOG_OF_WAR_VISIBLE, GetPlayableMapRect(), true, false)
+        call FogModifierStart(wc3mm_fogMod[pid])
+    endif
+    set wc3mm_noFog[pid] = on
+endfunction
+
+function wc3mm_FogToggle takes integer pid returns nothing
+    call wc3mm_FogSet(pid, not wc3mm_noFog[pid])
+    if wc3mm_noFog[pid] then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Mở Map (Remove Fog): |cff00ff00BẬT|r - thấy toàn bộ bản đồ (gõ -nofog / -momap để tắt)")
+    else
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Mở Map (Remove Fog): |cffff4040TẮT|r - sương mù theo map")
+    endif
+endfunction
+
 // Hiện trạng thái thật (kể cả khi người chơi vừa gõ lệnh chat -rev / -smove / -pull...)
 function wc3mm_UtilRender takes integer pid returns nothing
     local string s
@@ -799,6 +826,15 @@ function wc3mm_UtilRender takes integer pid returns nothing
     endif
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilCamLockBtn, s)
+    endif
+    // v8.2: Mo Map (Remove Fog)
+    if wc3mm_noFog[pid] then
+        set s = "Mở Map: |cff00ff00ON|r"
+    else
+        set s = "Mở Map: |cffff4040OFF|r"
+    endif
+    if wc3mm_utilFogBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilFogBtn, s)
     endif
     if wc3mm_ctrlOwner[pid] != null then
         set s = "ĐK tạm phe khác: |cff00ff00ON|r"
@@ -1168,6 +1204,8 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call wc3mm_CamReset(pid)
     elseif act == 663 then
         call wc3mm_CamToggleLock(pid)
+    elseif act == 664 then
+        call wc3mm_FogToggle(pid)
     else
         set p = null
         return false
@@ -1177,6 +1215,15 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
     endif
     set p = null
     return true
+endfunction
+
+// v8.2: chat -nofog / -momap (khop chinh xac) -> bat / tat Mo Map cho nguoi go
+function wc3mm_FogOnChat takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    call wc3mm_FogToggle(pid)
+    if wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
 endfunction
 
 function wc3mm_Render takes integer pid returns nothing
@@ -3278,6 +3325,8 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.338, -0.212, 0.136, 0.028, 631)
     // ---- 4 thao tác unit ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.243, 0.30, 0.020)
+    // v8.2: Mo Map (Remove Fog) - nam ben phai nhan "Thao tac unit" (khe y -0.240 .. -0.265 giua 2 hang nut)
+    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.330, -0.241, 0.144, 0.023, 664)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo unit về Hero [->]", 0.026, -0.265, 0.220, 0.028, 640)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.265, 0.220, 0.028, 641)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.296, 0.220, 0.028, 642)
@@ -4690,6 +4739,7 @@ function wc3mm_Init takes nothing returns nothing
     local trigger t = CreateTrigger()
     local trigger c = CreateTrigger()
     local trigger cc = CreateTrigger()
+    local trigger cf = CreateTrigger()
     local integer i = 0
     local rect wb = GetWorldBounds()
     set wc3mm_ht = InitHashtable()
@@ -4704,6 +4754,9 @@ function wc3mm_Init takes nothing returns nothing
         call TriggerRegisterPlayerUnitEvent(t, Player(i), EVENT_PLAYER_UNIT_SELECTED, null)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-mod", false)
         call TriggerRegisterPlayerChatEvent(cc, Player(i), "-cam", false)
+        call TriggerRegisterPlayerChatEvent(cf, Player(i), "-nofog", true)
+        call TriggerRegisterPlayerChatEvent(cf, Player(i), "-momap", true)
+        set wc3mm_noFog[i] = false
         set wc3mm_camDist[i] = 1650.0
         set wc3mm_camLock[i] = false
         set wc3mm_step[i] = 10
@@ -4719,6 +4772,8 @@ function wc3mm_Init takes nothing returns nothing
     call TriggerAddAction(t, function wc3mm_OnSelect)
     call TriggerAddAction(c, function wc3mm_OnChat)
     call TriggerAddAction(cc, function wc3mm_CamOnChat)
+    call TriggerAddAction(cf, function wc3mm_FogOnChat)
+    set cf = null
     call wc3mm_InitUI()
     set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
