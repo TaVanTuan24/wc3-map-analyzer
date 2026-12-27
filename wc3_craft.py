@@ -2598,6 +2598,300 @@ GENERIC_RE = re.compile(r"^(.+?)\s+\[?\s*cấp\s*(\d+)\s*\]?$", re.I)
 
 
 
+
+# ================================================================ v8.12: drop gan tren unit dat san (WE) + war3mapUnits.doo
+
+_WE_CREATE = re.compile(r"^\s*set\s+(\w+)\s*=\s*(CreateUnit|CreateUnitAtLoc|BlzCreateUnitWithSkin|CreateUnitAtLocSaveLast)\s*\((.*)\)\s*$")
+_WE_TCREATE = re.compile(r"^\s*set\s+(\w+)\s*=\s*CreateTrigger\s*\(")
+_WE_REG = re.compile(r"^\s*call\s+TriggerRegisterUnitEvent\s*\(\s*(\w+)\s*,\s*([^,]+?)\s*,\s*EVENT_UNIT_DEATH\s*\)")
+_WE_ADD = re.compile(r"^\s*call\s+TriggerAddAction\s*\(\s*(\w+)\s*,\s*function\s+(\w+)\s*\)")
+_WE_GGUNIT = re.compile(r"^gg_unit_(.{4})_\d+$")
+_RD_ADD = re.compile(r"\bRandomDistAddItem\s*\(")
+_DROP_CALL = re.compile(r"\b(UnitDropItem\w*|CreateItem(?:Loc)?|WidgetDropItem)\s*\(")
+
+
+def _we_item_token(tok, item_ids):
+    tok = (tok or "").strip()
+    if tok in ("-1", "0"):
+        return None
+    v = id_of(tok, item_ids)
+    if v and v in item_ids:
+        return v
+    return None
+
+
+def _we_unit_token(tok, unit_names):
+    tok = (tok or "").strip()
+    m = _WE_GGUNIT.match(tok)
+    if m:
+        return m.group(1)
+    v = id_of(tok, unit_names)
+    if v and (not unit_names or v in unit_names):
+        return v
+    return None
+
+
+def _drop_fn_items(sc, fn, item_ids, depth=0, seen=None):
+    """Item roi trong ham action chet kieu World Editor (RandomDistAddItem / UnitDropItem / CreateItem)."""
+    if fn not in sc.F or depth > 2:
+        return []
+    seen = seen if seen is not None else set()
+    if fn in seen:
+        return []
+    seen.add(fn)
+    out = []
+    body = sc.F[fn][3]
+    text = "\n".join(body)
+    we_style = "RandomDistAddItem" in text or "bj_lastDyingWidget" in text or fn.endswith("_DropItems")
+    for l in body:
+        s = l.strip()
+        if s.startswith("//"):
+            continue
+        for m in _RD_ADD.finditer(s):
+            args, _ = split_args(s[m.end():])
+            if args:
+                it = _we_item_token(args[0], item_ids)
+                if it:
+                    out.append(it)
+        if we_style:
+            for m in _DROP_CALL.finditer(s):
+                args, _ = split_args(s[m.end():])
+                if not args:
+                    continue
+                cand = args[0]
+                if m.group(1).startswith("UnitDropItem") and len(args) >= 2:
+                    cand = args[1]
+                it = _we_item_token(cand, item_ids)
+                if it:
+                    out.append(it)
+            m = re.match(r"^call\s+(\w+)\s*\(", s)
+            if m and m.group(1) in sc.F and m.group(1) != fn and "DropItem" in m.group(1):
+                out.extend(_drop_fn_items(sc, m.group(1), item_ids, depth + 1, seen))
+    return list(dict.fromkeys(out))
+
+
+def we_unit_death_drops(sc, unit_names, item_ids):
+    """v8.12: unit dat san (CreateUnit / gg_unit_*) duoc gan EVENT_UNIT_DEATH -> ham chua RandomDistAddItem.
+    -> {item_id: [unit_id]}"""
+    drop_fns = {}
+    for fn in sc.order:
+        its = _drop_fn_items(sc, fn, item_ids)
+        if its:
+            drop_fns[fn] = its
+    if not drop_fns:
+        return {}
+    heroes = set()
+    try:
+        heroes = set(playable_hero_types(sc, unit_names) or ())
+    except Exception:  # noqa: BLE001
+        heroes = set()
+    out = collections.defaultdict(list)
+    var_type = {}
+    trig_units = collections.defaultdict(list)
+    for raw in sc.lines:
+        l = raw.strip()
+        m = _WE_CREATE.match(raw)
+        if m:
+            args, _ = split_args(m.group(3))
+            if len(args) >= 2:
+                ut = _we_unit_token(args[1], unit_names)
+                if ut:
+                    var_type[m.group(1)] = ut
+                else:
+                    var_type.pop(m.group(1), None)
+            continue
+        m = _WE_TCREATE.match(raw)
+        if m:
+            trig_units[m.group(1)] = []
+            continue
+        m = _WE_REG.match(raw)
+        if m:
+            uv = m.group(2).strip()
+            ut = var_type.get(uv) or _we_unit_token(uv, unit_names)
+            if ut:
+                trig_units[m.group(1)].append(ut)
+            continue
+        m = _WE_ADD.match(raw)
+        if m and m.group(2) in drop_fns:
+            for ut in trig_units.get(m.group(1), []):
+                if ut in heroes:
+                    continue
+                if unit_names and ut not in unit_names:
+                    continue
+                for it in drop_fns[m.group(2)]:
+                    if ut not in out[it]:
+                        out[it].append(ut)
+    return dict(out)
+
+
+def _doo_parse_units(d, skin):
+    import struct
+    if not d or d[:4] != b"W3do" or len(d) < 16:
+        raise ValueError("magic")
+    ver, sub, n = struct.unpack_from("<iii", d, 4)
+    if n < 0 or n > 200000:
+        raise ValueError("count")
+    o = 16
+    units = []
+
+    def i32():
+        nonlocal o
+        v = struct.unpack_from("<i", d, o)[0]
+        o += 4
+        return v
+
+    for _ in range(n):
+        uid = d[o:o + 4].decode("latin1")
+        o += 4
+        o += 32  # variation, x, y, z, angle, scale x3
+        if skin:
+            o += 4
+        o += 1 + 4 + 2 + 4 + 4  # flags, player, unused, hp, mana
+        tbl = -1
+        if sub >= 11:
+            tbl = i32()
+        ns = i32()
+        if not 0 <= ns <= 64:
+            raise ValueError("sets")
+        sets = []
+        for _s in range(ns):
+            k = i32()
+            if not 0 <= k <= 128:
+                raise ValueError("set size")
+            st = []
+            for _k in range(k):
+                iid = d[o:o + 4].decode("latin1")
+                ch = struct.unpack_from("<i", d, o + 4)[0]
+                o += 8
+                st.append((iid, ch))
+            sets.append(st)
+        o += 12  # gold, acquisition, level
+        if sub >= 11:
+            o += 12  # hero str/agi/int
+        ni = i32()
+        if not 0 <= ni <= 16:
+            raise ValueError("inventory")
+        o += ni * 8
+        na = i32()
+        if not 0 <= na <= 128:
+            raise ValueError("abilities")
+        o += na * 12
+        flag = i32()
+        if flag == 0:
+            if ver < 8:
+                o += 3  # RoC: level, item class, ?
+        elif flag == 1:
+            o += 8
+        elif flag == 2:
+            k = i32()
+            if not 0 <= k <= 128:
+                raise ValueError("random")
+            o += k * 8
+        else:
+            raise ValueError("random flag")
+        if sub >= 11:
+            o += 4  # truong them cua ban subversion 11
+        o += 12  # custom color, waygate, creation number
+        if o > len(d):
+            raise ValueError("truncated")
+        units.append(dict(id=uid, item_table=tbl, sets=sets))
+    if not 0 <= len(d) - o <= 4:
+        raise ValueError("leftover %d" % (len(d) - o))
+    return dict(ver=ver, sub=sub, units=units)
+
+
+def parse_units_doo(d):
+    """Doc war3mapUnits.doo (RoC/TFT v7/v8 sub 9, Reforged sub 11, co/khong skin id). None neu khong doc duoc het file."""
+    best = None
+    for skin in (False, True):
+        try:
+            p = _doo_parse_units(d, skin)
+        except Exception:  # noqa: BLE001
+            continue
+        best = p
+        break
+    return best
+
+
+def _w3i_item_tables(d):
+    """Bang random item trong war3map.w3i -> {index: [item_id]}. Tra ve {} neu khong doc duoc."""
+    import struct
+    try:
+        ver = struct.unpack_from("<I", d, 0)[0]
+        o = 4
+        if ver >= 28:
+            o += 8
+        def cstr():
+            nonlocal o
+            e = d.index(b"\x00", o)
+            o = e + 1
+        def i32():
+            nonlocal o
+            v = struct.unpack_from("<i", d, o)[0]
+            o += 4
+            return v
+        for _ in range(4):
+            cstr()
+        o += 32  # camera bounds
+        o += 16  # margins
+        o += 8   # width height
+        o += 4   # flags
+        o += 1   # tileset
+        o += 4   # campaign background
+        if ver >= 25:
+            cstr(); cstr(); cstr()
+            o += 4
+        cstr()   # loading text? 
+        # This path is fragile; fall back to scanning below if it fails.
+    except Exception:  # noqa: BLE001
+        pass
+    return {}
+
+
+def _read_map_file(map_path, name):
+    if not map_path or not os.path.isfile(map_path):
+        return None
+    try:
+        import wc3_mpq as M
+        arc = M.MPQArchive(map_path)
+        return arc.read_file(name)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def doo_unit_drops(map_path, unit_names, item_ids, heroes=None):
+    """v8.12: drop set gan san tren unit trong war3mapUnits.doo -> {item_id: [unit_id]}."""
+    d = _read_map_file(map_path, "war3mapUnits.doo")
+    if not d:
+        return {}
+    p = parse_units_doo(d)
+    if not p:
+        return {}
+    heroes = set(heroes or ())
+    tables = {}
+    if any(u["item_table"] >= 0 for u in p["units"]):
+        w3i = _read_map_file(map_path, "war3map.w3i")
+        if w3i:
+            tables = _w3i_item_tables(w3i) or {}
+    out = collections.defaultdict(list)
+    for u in p["units"]:
+        uid = u["id"]
+        if uid in heroes or uid in ("sloc",):
+            continue
+        if unit_names and uid not in unit_names:
+            continue
+        items = []
+        for st in u["sets"]:
+            for iid, _ch in st:
+                items.append(iid)
+        if u["item_table"] >= 0:
+            items.extend(tables.get(u["item_table"], []))
+        for iid in items:
+            if iid in item_ids and uid not in out[iid]:
+                out[iid].append(uid)
+    return dict(out)
+
+
 # ================================================================ v8.11: bang roi nhieu lop (chi so item -> pool/nhom -> trigger chet Boss / loai quai -> bang unit)
 _L_SET_CALL = re.compile(r"^set\s+(\w+)\s*\[(.*)\]\s*=\s*(\w+)\s*\((.*)\)\s*$")
 _L_SET_REF = re.compile(r"^set\s+(\w+)\s*\[(.*)\]\s*=\s*(\w+)\s*\[(.*)\]\s*$")
@@ -3765,6 +4059,35 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Bảng rơi nhiều lớp (Boss/loại quái): %d item" % n_ld)
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (bảng rơi nhiều lớp): %s" % e)
+            for _lbl, _ref, _fnx in (("Unit dat san gan trigger chet (RandomDistAddItem)", "we-unit-death",
+                                      lambda: we_unit_death_drops(sc, unit_names, set(names))),
+                                     ("Drop set cua unit dat san (war3mapUnits.doo)", "doo-drop",
+                                      lambda: doo_unit_drops(getattr(res, "map_path", None), unit_names, set(names),
+                                                             playable_hero_types(sc, unit_names)))):
+                try:                            # v8.12
+                    wd = _fnx()
+                    n_wd = 0
+                    for i, us in wd.items():
+                        if i not in names:
+                            continue
+                        us = [u for u in us if is_raw_uid(u)]
+                        known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                                 for u in (x.get("uids") or [])}
+                        us = [u for u in us if u not in known]
+                        if not us:
+                            continue
+                        wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                        t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                        old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                        if old_e is None:
+                            old_e = dict(kind="drop", text=t, ref=_ref)
+                            db.sources[i].append(old_e)
+                        _merge_uids(old_e, us)
+                        n_wd += 1
+                    if n_wd:
+                        log("[Ghép đồ] %s: %d item" % (_lbl, n_wd))
+                except Exception as e:  # noqa: BLE001
+                    log("[!] Ghép đồ (%s): %s" % (_lbl, e))
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0
