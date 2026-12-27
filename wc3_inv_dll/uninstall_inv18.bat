@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   GO CAI DAT WC3 INV14 - Kho do phu 8 o
+echo   GO CAI DAT WC3 INV14 v8.5 - Kho phu + Balo F6 + Ghep Do F8 + Ghim keo-tha + Tim
 echo ============================================================
 echo.
 set "ROOT="
@@ -34,4 +34,5 @@ if exist "%ROOT%\Scripts\blizzard_backup_truoc_inv18.j" (
 )
 echo.
 echo [OK] Go cai dat xong. UI\wc3mm.* van giu lai vi Mod Menu dung chung.
+echo      Documents\Warcraft III\CustomMapData\wc3mm_craft.pld ^(cong thuc ghep do da xuat^) cung duoc giu lai.
 pause

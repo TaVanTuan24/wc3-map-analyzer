@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 - Kho do phu 8 o cho Hero (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.5 - Kho phu + Balo F6 + Ghep Do F8 + Ghim keo-tha + Tim (1.31.1 x86)
 echo   DLL nap tu ben ngoai (attach), KHONG dat DLL nao vao x86\
 echo ============================================================
 echo.
@@ -87,6 +87,43 @@ if /i "%SRC_D%"=="%DST_D%" (
   if errorlevel 1 (echo [LOI] Khong chep duoc wc3_inv18\) else (echo [OK] Da chep wc3_inv18\wc3_inv18.dll va wc3_inv18_attach.exe)
 )
 
+rem --- v7.1: So Tay Ghep Do F8 - file cong thuc mau -> <Documents>\Warcraft III\CustomMapData\wc3mm_craft.pld ---
+rem --- (WC3 1.31.1 doc Preloader tu Documents, ke ca khi OneDrive chuyen huong Documents) ---
+rem --- CHI chep khi o do CHUA co wc3mm_craft.pld ---
+set "CG_SRC=%~dp0mau_ghep_do\wc3mm_craft.pld"
+set "DOCS="
+for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('MyDocuments')"` 2^>nul) do if not defined DOCS set "DOCS=%%D"
+call :trimdocs
+if defined DOCS if not exist "%DOCS%\." set "DOCS="
+if not defined DOCS if exist "%USERPROFILE%\OneDrive\Documents\Warcraft III\." set "DOCS=%USERPROFILE%\OneDrive\Documents"
+if not defined DOCS set "DOCS=%USERPROFILE%\Documents"
+call :trimdocs
+set "CG_DIR=%DOCS%\Warcraft III\CustomMapData"
+if not exist "%CG_DIR%\." mkdir "%CG_DIR%" >nul 2>nul
+set "CG_DST=%CG_DIR%\wc3mm_craft.pld"
+if not exist "%CG_DIR%\." (
+  echo [CANH BAO] Khong tao duoc thu muc: %CG_DIR%
+) else if exist "%CG_DST%" (
+  echo [OK] Giu nguyen file cong thuc dang co: %CG_DST%
+) else if exist "%CG_SRC%" (
+  copy /y "%CG_SRC%" "%CG_DST%" >nul
+  if exist "%CG_DST%" (echo [OK] Da chep file mau MocKiem vao: %CG_DST% - xuat map khac tu tool de thay) else (echo [CANH BAO] Khong chep duoc file mau vao: %CG_DST%)
+) else (
+  echo [LUU Y] Chua co %CG_DST%. Xuat tu tool: tab Ghep do - nut Xuat vao game F8
+)
+if exist "%ROOT%\CustomMapData\wc3mm_craft.pld" echo [LUU Y] %ROOT%\CustomMapData\wc3mm_craft.pld la vi tri cu - game doc tu Documents. Neu can, hay xuat lai tu tool.
+
+rem --- Don dep file tham do Preloader cu (pldtest v1 / v2) ---
+set "PCLEAN=0"
+for %%D in ("%ROOT%" "%ROOT%\CustomMapData" "%ROOT%\save" "%X86DIR%" "%X86DIR%\CustomMapData" "%X86DIR%\save" "%USERPROFILE%\Documents\Warcraft III" "%USERPROFILE%\Documents\Warcraft III\CustomMapData" "%USERPROFILE%\Documents\Warcraft III\save" "%USERPROFILE%\OneDrive\Documents\Warcraft III" "%USERPROFILE%\OneDrive\Documents\Warcraft III\CustomMapData" "%USERPROFILE%\OneDrive\Documents\Warcraft III\save") do (
+  for %%F in (wc3mm_craft_probe_root.pld wc3mm_craft_probe_cmd.pld wc3mm_craft_probe_save.pld wc3mm_test_abil.txt wc3mm_test_abil.pld wc3mm_test_exec.txt wc3mm_probe_out.txt) do (
+    if exist "%%~D\%%F" del /f /q "%%~D\%%F" >nul 2>nul && set "PCLEAN=1"
+  )
+)
+if exist "%ROOT%\pld_probe\" rd /s /q "%ROOT%\pld_probe" >nul 2>nul && set "PCLEAN=1"
+for %%F in (PLDTEST_HUONG_DAN.txt PLDTEST2_HUONG_DAN.txt) do if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" >nul 2>nul && set "PCLEAN=1"
+if "%PCLEAN%"=="1" echo [OK] Da don cac file tham do Preloader cu - pldtest v1/v2
+
 reg add "HKCU\Software\Blizzard Entertainment\Warcraft III" /v "Allow Local Files" /t REG_DWORD /d 1 /f >nul
 if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 1 trong regedit.) else (echo [OK] Da bat Allow Local Files = 1)
 
@@ -95,6 +132,15 @@ echo ============================================================
 echo   CAI DAT XONG. Mo game bang ban 32-bit (x86), vao Custom Game,
 echo   bat dau tran, roi chay wc3_inv18\wc3_inv18_attach.exe.
 echo   Chon Hero: 8 o kho do phu hien ngang phia tren thong tin Hero.
+echo   F8 hoac -ghep: So Tay Ghep Do ^(doc Documents\Warcraft III\CustomMapData\wc3mm_craft.pld^).
 echo   Xem HUONG_DAN_CAI_DAT.txt. Go cai dat: uninstall_inv18.bat
 echo ============================================================
 pause
+
+exit /b 0
+
+:trimdocs
+if not defined DOCS exit /b 0
+if "%DOCS:~-1%"==" " (set "DOCS=%DOCS:~0,-1%" & goto trimdocs)
+if "%DOCS:~-1%"=="\" if not "%DOCS:~-2%"==":\" (set "DOCS=%DOCS:~0,-1%" & goto trimdocs)
+exit /b 0

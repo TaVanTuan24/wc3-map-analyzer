@@ -4,6 +4,9 @@
 //  - v8.1: nut Ghim trong F8 -> khung ghim toi da 3 cong thuc ben trai man hinh (x/y song); -unpin / -boghim: bo het
 //  - v8.3: ability 'cho' du phong khi map toi uu SLK xoa 'Agyv'
 //  - v8.4: ability cho phai co Tip that (Agyv,Asid,Aneu,Ane2,Sloa,Amrf,Aetl,Aihn,Ahar,Arep,AHhb,AHbz,AHtb,AHtc,AOcr,AEev) + o tu dong qua dong dau .pld (wc3cg_CarHdr) + chan doan
+//  - v8.5: keo thanh tieu de khung ghim = di chuyen, keo nut '::' (goc phai-duoi) = co gian rong 0.160..0.360 + cao the 0.062..0.122
+//          (can wc3_inv18.dll v8.5: doc chuot Win32 qua UnitDropItemSlot(null, null, 7790..7792) -> UnitInventorySize(null));
+//          nut 'R' / -ghim reset / -pin reset: ve mac dinh. Khong co DLL: bam thanh tieu de chi hien ghi chu 1 dong.
 //  - v8.2: nut 'Tim' canh nguyen lieu (F8) + tren the ghim: lia camera toi Shop / quai-Boss roi do (uids trong .pld) + ping minimap
 //  - Du lieu: CustomMapData\wc3mm_craft.pld (xuat tu tool: tab Ghep do -> "Xuat vao game (F8)")
 //    Preloader -> moi dong BlzSetAbilityTooltip('Agyv' / ability du phong, "<ban ghi>", 0) + ExecuteFunc("wc3cg_Take")
@@ -477,6 +480,99 @@ function wc3cg_PinRemove takes integer pid, integer k returns nothing
     set wc3cg_pinN[pid] = wc3cg_pinN[pid] - 1
 endfunction
 
+// v8.5: dat lai vi tri / kich thuoc moi frame cua khung ghim theo rong w = wc3cg_pinW va buoc the p = wc3cg_pinP (CUC BO).
+// Mac dinh w 0.181, p 0.073 = dung bo cuc v8.4. check_layout_v85.py doc truc tiep ham nay (w 0.160..0.360, p 0.062..0.122, 0..3 the).
+function wc3cg_PinPut takes framehandle f, real x, real y, real w, real h returns nothing
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, x, y)
+    call BlzFrameSetSize(f, w, h)
+endfunction
+
+function wc3cg_PinLayout takes integer n returns nothing
+    local real w = wc3cg_pinW
+    local real p = wc3cg_pinP
+    local integer k = 0
+    local real y
+    call wc3cg_PinPut(wc3cg_pinHit, 0.004, -0.004, w - 0.048, 0.020)
+    call wc3cg_PinPut(wc3cg_pinHead, 0.005, -0.005, w - 0.049, 0.018)
+    call wc3cg_PinPut(wc3cg_pinRst, w - 0.041, -0.005, 0.017, 0.018)
+    call wc3cg_PinPut(wc3cg_pinTog, w - 0.022, -0.005, 0.017, 0.018)
+    // layout-loop k 0 3
+    loop
+        exitwhen k >= wc3cg_PIN_MAX
+        set y = -0.026 - k * p
+        call wc3cg_PinPut(wc3cg_pcBtn[k], 0.005, y, w - 0.059, p - 0.003)
+        call wc3cg_PinPut(wc3cg_pcIcon[k], 0.008, y - 0.0025, 0.015, 0.015)
+        call wc3cg_PinPut(wc3cg_pcTitle[k], 0.026, y - 0.001, w - 0.082, 0.017)
+        call wc3cg_PinPut(wc3cg_pcBody[k], 0.008, y - 0.019, w - 0.064, p - 0.024)
+        call wc3cg_PinPut(wc3cg_pcFind[k], w - 0.051, y, 0.026, 0.018)
+        call wc3cg_PinPut(wc3cg_pcX[k], w - 0.022, y, 0.017, 0.018)
+        set k = k + 1
+    endloop
+    // layout-end
+    // nut co gian '::' o goc phai-duoi the cuoi (cot ben phai, duoi nut X), an khi thu gon / 0 the
+    set y = -0.026 - (n - 1) * p
+    call wc3cg_PinPut(wc3cg_pinGrip, w - 0.022, y - p + 0.020, 0.017, 0.017)
+endfunction
+
+// v8.5: dat goc tren-trai khung (x, y), giu tron khung trong vung hien thi (x wc3cg_pinXL..XR, y 0..0.6) voi n the dang hien.
+function wc3cg_PinMoveTo takes real x, real y, integer n returns nothing
+    local real h = 0.028 + n * wc3cg_pinP
+    if x > wc3cg_pinXR - wc3cg_pinW then
+        set x = wc3cg_pinXR - wc3cg_pinW
+    endif
+    if x < wc3cg_pinXL then
+        set x = wc3cg_pinXL
+    endif
+    if y > 0.600 then
+        set y = 0.600
+    endif
+    if y < h then
+        set y = h
+    endif
+    set wc3cg_pinX = x
+    set wc3cg_pinY = y
+    call BlzFrameSetAbsPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, x, y)
+endfunction
+
+// v8.5: doc chuot tu wc3_inv18.dll v8.5 (CUC BO). false = khong co DLL / cua so game khong o tren cung.
+// Ma: 0x40000000 | L << 28 | xq << 14 | yq ; x = xq / 5000 - 1, y = yq / 20000 (toa do UI, 4:3 = x 0..0.8).
+function wc3cg_PinCursor takes nothing returns boolean
+    local integer v
+    local integer q
+    call UnitDropItemSlot(null, null, 7790)
+    set v = UnitInventorySize(null)
+    if v < 1073741824 then
+        set wc3cg_curL = 0
+        return false
+    endif
+    set v = v - 1073741824
+    set wc3cg_curL = v / 268435456
+    set v = v - wc3cg_curL * 268435456
+    set q = v / 16384
+    set wc3cg_curX = I2R(q) / 5000.0 - 1.0
+    set wc3cg_curY = I2R(v - q * 16384) / 20000.0
+    return true
+endfunction
+
+// v8.5: vung x hien thi = 0.4 -/+ 0.3 * rong / cao cua so (DLL 7791), cat trong 0..0.8: frame con cua GAME_UI o 1.31.1 khong ra ngoai 4:3.
+function wc3cg_PinView takes nothing returns nothing
+    local integer v
+    local real half
+    set wc3cg_pinXL = 0.0
+    set wc3cg_pinXR = 0.8
+    call UnitDropItemSlot(null, null, 7791)
+    set v = UnitInventorySize(null)
+    if v > 1073741824 then
+        set half = 0.3 * I2R(v - 1073741824) / 10000.0
+        if 0.4 - half > 0.0 then
+            set wc3cg_pinXL = 0.4 - half
+        endif
+        if 0.4 + half < 0.8 then
+            set wc3cg_pinXR = 0.4 + half
+        endif
+    endif
+endfunction
+
 // Ve HUD ghim. CHI duoc goi trong khoi 'if GetLocalPlayer() == Player(pid) then' (wc3cg_PinRender / wc3cg_PinTick).
 // An khi 0 cong thuc ghim hoac khi F6 / F7 / F8 dang mo (3 cua so do deu de len vung x 0.005..0.157).
 function wc3cg_PinDraw takes integer pid returns nothing
@@ -494,6 +590,8 @@ function wc3cg_PinDraw takes integer pid returns nothing
     local string id
     local string body
     local unit u
+    local integer cw
+    local integer lines
     if wc3cg_pinPanel == null then
         return
     endif
@@ -508,15 +606,30 @@ function wc3cg_PinDraw takes integer pid returns nothing
         set wc3cg_pinShown = true
         call BlzFrameSetVisible(wc3cg_pinPanel, true)
     endif
-    call BlzFrameSetText(wc3cg_pinHead, "|cffe8c46aGhim công thức|r |cffb8a27a(" + I2S(n) + "/" + I2S(wc3cg_PIN_MAX) + ")|r")
+    // v8.5: so ky tu ten theo be rong (+1 ky tu / 0.006), so dong nguyen lieu theo chieu cao the (mac dinh 4 dong = v8.4)
+    set cw = R2I((wc3cg_pinW - wc3cg_PIN_W) / 0.006 + 0.5)
+    set lines = R2I((wc3cg_pinP - 0.024) / 0.0122 + 0.01)
+    if lines < 2 then
+        set lines = 2
+    endif
+    if wc3cg_pinDrag == 0 then
+        if wc3cg_pinW < 0.175 then
+            call BlzFrameSetText(wc3cg_pinHead, "|cffe8c46aGhim|r |cffb8a27a(" + I2S(n) + "/" + I2S(wc3cg_PIN_MAX) + ")|r")
+        else
+            call BlzFrameSetText(wc3cg_pinHead, "|cffe8c46aGhim công thức|r |cffb8a27a(" + I2S(n) + "/" + I2S(wc3cg_PIN_MAX) + ")|r")
+        endif
+    endif
     if wc3cg_pinMin[pid] then
         call BlzFrameSetText(wc3cg_pinTog, "+")
-        call BlzFrameSetSize(wc3cg_pinPanel, wc3cg_PIN_W, 0.028)
         set n = 0
     else
         call BlzFrameSetText(wc3cg_pinTog, "-")
-        call BlzFrameSetSize(wc3cg_pinPanel, wc3cg_PIN_W, 0.028 + n * 0.073)
     endif
+    set wc3cg_pinVis = n
+    call BlzFrameSetSize(wc3cg_pinPanel, wc3cg_pinW, 0.028 + n * wc3cg_pinP)
+    call wc3cg_PinLayout(n)
+    call BlzFrameSetVisible(wc3cg_pinGrip, n > 0)
+    call wc3cg_PinMoveTo(wc3cg_pinX, wc3cg_pinY, n)
     set u = wc3cg_PinUnit(pid)
     loop
         exitwhen k >= wc3cg_PIN_MAX
@@ -559,30 +672,30 @@ function wc3cg_PinDraw takes integer pid returns nothing
                         if have >= q then
                             set done = done + 1
                         endif
-                        if shown < 3 or (shown == 3 and m <= 4) then
+                        if shown < lines - 1 or (shown == lines - 1 and m <= lines) then
                             if shown > 0 then
                                 set body = body + "|n"
                             endif
                             if have >= q then
-                                set body = body + "|cff55ff55" + wc3cg_Short(wc3cg_IName(id), 15) + " " + I2S(have) + "/" + I2S(q) + "|r"
+                                set body = body + "|cff55ff55" + wc3cg_Short(wc3cg_IName(id), 15 + cw) + " " + I2S(have) + "/" + I2S(q) + "|r"
                             elseif have >= 0 then
-                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 15) + "|r |cffffcc00" + I2S(have) + "/" + I2S(q) + "|r"
+                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 15 + cw) + "|r |cffffcc00" + I2S(have) + "/" + I2S(q) + "|r"
                             else
-                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 15) + "|r |cffb8a27a?/" + I2S(q) + "|r"
+                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 15 + cw) + "|r |cffb8a27a?/" + I2S(q) + "|r"
                             endif
                             set shown = shown + 1
                         endif
                     endif
                     set i = i + 1
                 endloop
-                if m > 4 then
-                    set body = body + "|n|cffb8a27a+" + I2S(m - 3) + " NL khác (đủ " + I2S(done) + "/" + I2S(m) + ")|r"
+                if m > lines then
+                    set body = body + "|n|cffb8a27a+" + I2S(m - (lines - 1)) + " NL khác (đủ " + I2S(done) + "/" + I2S(m) + ")|r"
                 endif
                 call BlzFrameSetTexture(wc3cg_pcIcon[k], wc3cg_Icon(wc3cg_rRaw[r]), 0, true)
                 if m > 0 and done >= m then
-                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cff55ff55[ĐỦ] " + wc3cg_Short(wc3cg_rName[r], 14) + "|r")
+                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cff55ff55[ĐỦ] " + wc3cg_Short(wc3cg_rName[r], 14 + cw) + "|r")
                 else
-                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cffffcc00" + wc3cg_Short(wc3cg_rName[r], 20) + "|r")
+                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cffffcc00" + wc3cg_Short(wc3cg_rName[r], 20 + cw) + "|r")
                 endif
                 call BlzFrameSetText(wc3cg_pcBody[k], body)
             endif
@@ -613,6 +726,134 @@ function wc3cg_PinRender takes integer pid returns nothing
         set wc3cg_pinTk = 0
         call wc3cg_PinDraw(pid)
     endif
+endfunction
+
+// v8.5: nut 'R' / -ghim reset / -pin reset: ve vi tri + kich thuoc mac dinh (x 0.005, y 0.460, rong 0.181, the 0.073). Chi may nguoi go.
+function wc3cg_PinReset takes integer pid returns nothing
+    if GetLocalPlayer() == Player(pid) then
+        set wc3cg_pinDrag = 0
+        set wc3cg_pinX = wc3cg_PIN_X
+        set wc3cg_pinY = wc3cg_PIN_Y
+        set wc3cg_pinW = wc3cg_PIN_W
+        set wc3cg_pinP = wc3cg_PIN_P
+        set wc3cg_pinXL = 0.0
+        set wc3cg_pinXR = 0.8
+        set wc3cg_pinTk = 0
+        call wc3cg_PinDraw(pid)
+        call DisplayTimedTextToPlayer(GetLocalPlayer(), 0, 0, 5.0, "|cffe8c46a[Ghép đồ]|r Khung ghim đã về vị trí và kích thước mặc định.")
+    endif
+endfunction
+
+// v8.5: 0.025s, CHI tren may nguoi choi tai cho (frame cuc bo). Khi khung ghim hien:
+//  - chua thay DLL: hoi phien ban 7792 moi 2s (DLL co the duoc attach giua tran) -> khong lam gi them;
+//  - nhan chuot trai tren thanh tieu de (tru nut R / -) = keo di chuyen; nhan tren nut '::' = co gian rong + cao the;
+//  - nha chuot (bat ky dau) / mat focus cua so / khung bi an = ket thuc keo ngay.
+function wc3cg_PinMouse takes nothing returns nothing
+    local integer pid = GetPlayerId(GetLocalPlayer())
+    local boolean down
+    local real rx
+    local real ry
+    local real gy
+    local real w
+    local real p
+    local integer n
+    if wc3cg_pinPanel == null or pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    if not wc3cg_pinShown then
+        set wc3cg_pinDrag = 0
+        set wc3cg_pinPrevL = false
+        return
+    endif
+    if wc3cg_pinDll == 0 then
+        set wc3cg_pinPing = wc3cg_pinPing - 1
+        if wc3cg_pinPing > 0 then
+            return
+        endif
+        set wc3cg_pinPing = 80
+        call UnitDropItemSlot(null, null, 7792)
+        if UnitInventorySize(null) != 8500 then
+            return
+        endif
+        set wc3cg_pinDll = 1
+    endif
+    if not wc3cg_PinCursor() then
+        if wc3cg_pinDrag != 0 and GetLocalPlayer() == Player(pid) then
+            set wc3cg_pinDrag = 0
+            call wc3cg_PinDraw(pid)
+        endif
+        set wc3cg_pinPrevL = false
+        return
+    endif
+    set down = wc3cg_curL == 1
+    set n = wc3cg_pinVis
+    if wc3cg_pinDrag == 0 then
+        if down and not wc3cg_pinPrevL then
+            set rx = wc3cg_curX - wc3cg_pinX
+            set ry = wc3cg_curY - wc3cg_pinY
+            set gy = -0.026 - n * wc3cg_pinP + 0.020
+            if rx >= 0.004 and rx <= wc3cg_pinW - 0.044 and ry <= -0.004 and ry >= -0.024 then
+                call wc3cg_PinView()
+                set wc3cg_pinDrag = 1
+                set wc3cg_pinAX = wc3cg_curX - wc3cg_pinX
+                set wc3cg_pinAY = wc3cg_curY - wc3cg_pinY
+                call BlzFrameSetText(wc3cg_pinHead, "|cffb8a27aĐang kéo (R / -ghim reset)|r")
+            elseif n > 0 and rx >= wc3cg_pinW - 0.023 and rx <= wc3cg_pinW - 0.004 and ry <= gy + 0.001 and ry >= gy - 0.018 then
+                call wc3cg_PinView()
+                set wc3cg_pinDrag = 2
+                set wc3cg_pinAX = wc3cg_curX
+                set wc3cg_pinAY = wc3cg_curY
+                set wc3cg_pinW0 = wc3cg_pinW
+                set wc3cg_pinP0 = wc3cg_pinP
+                set wc3cg_pinRt = 0
+                call BlzFrameSetText(wc3cg_pinHead, "|cffb8a27aCo giãn (R / -ghim reset)|r")
+            endif
+        endif
+    elseif not down then
+        set wc3cg_pinDrag = 0
+        if GetLocalPlayer() == Player(pid) then
+            set wc3cg_pinTk = 0
+            call wc3cg_PinDraw(pid)
+        endif
+    elseif wc3cg_pinDrag == 1 then
+        call wc3cg_PinMoveTo(wc3cg_curX - wc3cg_pinAX, wc3cg_curY - wc3cg_pinAY, n)
+    else
+        set w = wc3cg_pinW0 + wc3cg_curX - wc3cg_pinAX
+        if w < wc3cg_PIN_WMIN then
+            set w = wc3cg_PIN_WMIN
+        elseif w > wc3cg_PIN_WMAX then
+            set w = wc3cg_PIN_WMAX
+        endif
+        if wc3cg_pinXR - wc3cg_pinXL < w then
+            set w = wc3cg_pinXR - wc3cg_pinXL
+            if w < wc3cg_PIN_WMIN then
+                set w = wc3cg_PIN_WMIN
+            endif
+        endif
+        if n > 1 then
+            set p = wc3cg_pinP0 + (wc3cg_pinAY - wc3cg_curY) / I2R(n)
+        else
+            set p = wc3cg_pinP0 + (wc3cg_pinAY - wc3cg_curY)
+        endif
+        if p < wc3cg_PIN_PMIN then
+            set p = wc3cg_PIN_PMIN
+        elseif p > wc3cg_PIN_PMAX then
+            set p = wc3cg_PIN_PMAX
+        endif
+        if w - wc3cg_pinW > 0.0004 or wc3cg_pinW - w > 0.0004 or p - wc3cg_pinP > 0.0004 or wc3cg_pinP - p > 0.0004 then
+            set wc3cg_pinW = w
+            set wc3cg_pinP = p
+            call BlzFrameSetSize(wc3cg_pinPanel, w, 0.028 + n * p)
+            call wc3cg_PinLayout(n)
+            call wc3cg_PinMoveTo(wc3cg_pinX, wc3cg_pinY, n)
+            set wc3cg_pinRt = wc3cg_pinRt + 1
+            if wc3cg_pinRt >= 8 and GetLocalPlayer() == Player(pid) then
+                set wc3cg_pinRt = 0
+                call wc3cg_PinDraw(pid)
+            endif
+        endif
+    endif
+    set wc3cg_pinPrevL = down
 endfunction
 
 // ---------------------------------------------------------------------------
@@ -1440,6 +1681,13 @@ function wc3cg_OnClick takes nothing returns nothing
     elseif act == 420 then
         set wc3cg_pinMin[pid] = not wc3cg_pinMin[pid]
         call wc3cg_PinRender(pid)
+    elseif act == 421 then
+        call wc3cg_PinReset(pid)
+    elseif act == 440 or act == 441 then
+        // v8.5: thanh tieu de / nut '::' - keo that do wc3cg_PinMouse (DLL) lo; khong co DLL -> ghi chu 1 dong, khong ket che do keo
+        if GetLocalPlayer() == Player(pid) and wc3cg_pinDll == 0 then
+            call DisplayTimedTextToPlayer(GetLocalPlayer(), 0, 0, 8.0, "|cffe8c46a[Ghép đồ]|r Kéo-thả / co giãn khung ghim cần |cffffcc00wc3_inv18.dll v8.5|r đang chạy. Khung vẫn dùng bình thường; |cffffcc00-ghim reset|r: về mặc định.")
+        endif
     elseif act >= 210 and act < 216 then
         // v8.2: dong F8 (dong bo - su kien bam da dong bo) roi lia camera / ping tren may nguoi bam (du lieu .pld cuc bo)
         call wc3cg_Close(pid)
@@ -1514,6 +1762,12 @@ function wc3cg_OnChat takes nothing returns nothing
     local integer n = StringLength(s)
     local integer c = 0
     local string arg = ""
+    if low == "-ghim reset" or low == "-pin reset" then
+        call wc3cg_PinReset(pid)
+        set s = null
+        set low = null
+        return
+    endif
     if low == "-unpin" or low == "-boghim" then
         call wc3cg_PinClear(pid)
         set s = null
@@ -1618,6 +1872,15 @@ function wc3cg_MkBtn takes string tpl, string txt, real x, real y, real w, real 
     endif
     call wc3cg_Place(f, x, y, w, h)
     call BlzFrameSetText(f, txt)
+    call BlzTriggerRegisterFrameEvent(wc3cg_clickTrig, f, FRAMEEVENT_CONTROL_CLICK)
+    call SaveInteger(wc3mm_ht, GetHandleId(f), 1, act)
+    return f
+endfunction
+
+// v8.5: vung bam vo hinh (BUTTON khong texture) - thanh tieu de khung ghim: an click xuong ban do, nhan su kien de bao khi thieu DLL
+function wc3cg_MkHit takes real x, real y, real w, real h, integer act returns framehandle
+    local framehandle f = BlzCreateFrameByType("BUTTON", "wc3cgPinHit", wc3cg_par, "", 0)
+    call wc3cg_Place(f, x, y, w, h)
     call BlzTriggerRegisterFrameEvent(wc3cg_clickTrig, f, FRAMEEVENT_CONTROL_CLICK)
     call SaveInteger(wc3mm_ht, GetHandleId(f), 1, act)
     return f
@@ -1781,7 +2044,10 @@ function wc3cg_BuildUI takes nothing returns nothing
     call BlzFrameSetAbsPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, wc3cg_PIN_X, wc3cg_PIN_Y)
     call BlzFrameSetSize(wc3cg_pinPanel, wc3cg_PIN_W, 0.247)
     set wc3cg_par = wc3cg_pinPanel
-    set wc3cg_pinHead = wc3cg_MkText("WC3MM_Label", "", 0.005, -0.005, 0.150, 0.018)
+    // v8.5: thanh tieu de = vung keo (#440, vo hinh); 'R' ve mac dinh (#421); '-' thu gon (#420); '::' co gian (#441, sau vong the)
+    set wc3cg_pinHit = wc3cg_MkHit(0.004, -0.004, 0.133, 0.020, 440)
+    set wc3cg_pinHead = wc3cg_MkText("WC3MM_Label", "", 0.005, -0.005, 0.132, 0.018)
+    set wc3cg_pinRst = wc3cg_MkBtn("WC3MM_ActionButton", "R", 0.140, -0.005, 0.017, 0.018, 421)
     set wc3cg_pinTog = wc3cg_MkBtn("WC3MM_ActionButton", "-", 0.159, -0.005, 0.017, 0.018, 420)
     set k = 0
     // layout-loop k 0 3
@@ -1797,10 +2063,12 @@ function wc3cg_BuildUI takes nothing returns nothing
         set k = k + 1
     endloop
     // layout-end
+    set wc3cg_pinGrip = wc3cg_MkBtn("WC3MM_ActionButton", "::", 0.159, -0.225, 0.017, 0.017, 441)
     call BlzFrameSetVisible(wc3cg_pinPanel, false)
     set wc3cg_par = wc3cg_panel
     call TimerStart(CreateTimer(), 0.50, true, function wc3cg_Tick)
     call TimerStart(CreateTimer(), 0.10, true, function wc3cg_PinTick)
+    call TimerStart(CreateTimer(), 0.025, true, function wc3cg_PinMouse)
     set g = null
     set h = null
 endfunction
@@ -1822,6 +2090,8 @@ function wc3cg_Init takes nothing returns nothing
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-craft", false)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-unpin", true)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-boghim", true)
+        call TriggerRegisterPlayerChatEvent(c, Player(i), "-ghim reset", true)
+        call TriggerRegisterPlayerChatEvent(c, Player(i), "-pin reset", true)
         call BlzTriggerRegisterPlayerSyncEvent(sy, Player(i), wc3cg_SYNC, false)
         set wc3cg_cur[i] = -1
         set wc3cg_mode[i] = 0

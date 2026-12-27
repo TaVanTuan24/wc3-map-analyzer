@@ -1,4 +1,278 @@
-﻿THAY ĐỔI Ở BẢN v5
+THAY ĐỔI Ở BẢN v8.5 (trên nền v8.4: F6 Balo, F7 Tiện ích/Mở Map, F8 Ghép đồ + Ghim + Tìm giữ nguyên)
+1) KÉO-THẢ VÀ CO GIÃN KHUNG "GHIM CÔNG THỨC" BẰNG CHUỘT
+- Di chuyển: giữ chuột trái trên thanh tiêu đề "Ghim công thức" rồi kéo. Khung chạy theo chuột và luôn nằm trong màn hình.
+  Thả chuột ở bất kỳ đâu là dừng kéo ngay. Các nút trên thanh tiêu đề (R và -) vẫn bấm bình thường, không làm bắt đầu kéo.
+- Co giãn: giữ chuột trái trên nút "::" ở góc phải-dưới thẻ cuối cùng rồi kéo:
+    kéo sang phải/trái = khung rộng/hẹp hơn (0.160 .. 0.360, mặc định 0.181). Tên món và nguyên liệu tự hiện dài hơn khi khung rộng.
+    kéo xuống/lên = mỗi thẻ cao/thấp hơn (hiện 3 .. 8 dòng nguyên liệu, mặc định 4 dòng như v8.4).
+  Mọi thành phần trong khung (tiêu đề, R, -, thẻ, tên món, nguyên liệu, Tìm, X, ::) tự dàn lại, không chồng lên nhau.
+- Về mặc định: bấm nút "R" trên thanh tiêu đề, hoặc gõ -ghim reset (hoặc -pin reset) để đưa khung về vị trí và kích thước gốc (x 0.005, y 0.460, rộng 0.181).
+- Vị trí và kích thước chỉ áp dụng trên máy của bạn, không ảnh hưởng người chơi khác và không gây lệch (desync) khi chơi mạng.
+  Khung vẫn tự ẩn khi mở F6/F7/F8. Tìm, X, -, số lượng cập nhật mỗi 0.5s, [ĐỦ] và tối đa 3 thẻ hoạt động như cũ.
+- Màn hình rộng (16:9, 21:9): con trỏ được đổi đúng tỉ lệ, nhưng khung chỉ kéo được trong vùng 4:3 ở giữa màn hình
+  (trong Warcraft III 1.31.1, frame tùy chỉnh không hiện được ra ngoài vùng 4:3).
+
+2) wc3_inv18.dll v8.5 (CẦN CHÉP ĐÈ BẢN MỚI)
+- DLL có thêm cầu nối tọa độ chuột (chỉ đọc vị trí chuột và nút chuột trái qua Windows), dùng lại đúng kênh F6 đang dùng để đọc chuột.
+  Không ghi vào bộ nhớ game, không sửa mã game, không ghi file. Các tính năng của v7.3 (kho phụ 14 ô, F6, F7 cộng chỉ số, F9...) giữ nguyên 100%.
+- Nếu DLL v8.5 chưa chạy (chưa cài, hoặc còn DLL cũ v7.3): khung ghim vẫn dùng bình thường, chỉ không kéo được.
+  Bấm thanh tiêu đề hoặc nút :: sẽ hiện 1 dòng nhắc, không bị kẹt chế độ kéo và không lỗi. Có thể chạy wc3_inv18_attach.exe giữa trận:
+  khung tự nhận DLL sau khoảng 2 giây.
+
+THAY ĐỔI Ở BẢN v8.4 (trên nền v8.3: F6 Balo, F7 Tiện ích/Mở Map, F8 Ghép đồ + Ghim + Tìm, khởi động wc3mm_BootOnce giữ nguyên)
+1) SỬA F8 KHÔNG ĐỌC ĐƯỢC .pld CỦA THE SACRIFICE RPG (map tối ưu SLK)
+- Nguyên nhân bản v8.3 vẫn lỗi: map đã xóa 'Agyv' nên tool v8.3.1 chuyển sang 'Aloc' (Locust). 'Aloc' vẫn có trong
+  Units\AbilityData.slk của map nhưng KHÔNG có dòng Tip= (tooltip) trong file chuỗi ability, nên trong Warcraft III 1.31.1
+  lệnh BlzSetAbilityTooltip('Aloc', ...) không lưu được gì -> F8 nạp 0 dòng. 'Avul', 'Aatk', 'Amov', 'AInv' cũng vậy.
+- Bản v8.4: tool xuất (WC3_Craft_F8_Export.exe v8.4) chỉ chọn ability vừa còn trong AbilityData.slk của map VỪA có
+  tooltip thật (Tip= trong *AbilityStrings.txt / war3mapSkin.txt của map, hoặc tooltip trong war3map.w3a).
+  Danh sách ưu tiên: 'Agyv', 'Asid' (Sell Items), 'Aneu' (Select Hero), 'Ane2', 'Sloa', 'Amrf', 'Aetl', 'Aihn', 'Ahar',
+  'Arep', 'AHhb', 'AHbz', 'AHtb', 'AHtc', 'AOcr', 'AEev'. Với The Sacrifice RPG tool chọn 'Asid' (Tip=Sell Items).
+  Nếu map không còn ability nào trong danh sách, tool tự chọn 1 ability riêng của map có tooltip và báo cho F8 ở dòng đầu file.
+- F8 trong game thử ghi/đọc tooltip từng ability (lưu và trả lại tooltip gốc ngay sau khi nạp).
+  Nếu nạp thất bại, F8 báo rõ: file có bao nhiêu dòng, ability nào ghi/đọc OK, ability nào hỏng.
+- Với The Sacrifice RPG: cần XUẤT LẠI wc3mm_craft.pld bằng WC3_Craft_F8_Export.exe v8.4 (file xuất bằng v8.3.1 dùng 'Aloc' không đọc được).
+- Không đổi wc3_inv18.dll (giữ bản v7.3), không patch .text của game; toàn bộ v8.4 viết bằng JASS.
+
+THAY ĐỔI Ở BẢN v8.3 (trên nền v8.2: nút Tìm, Mở Map, Ghim công thức F8, Balo F6 90 ô, Menu F7 giữ nguyên)
+1) F8 ĐỌC ĐƯỢC .pld CỦA MAP "TỐI ƯU SLK" (vd The Sacrifice RPG)
+- Nguyên nhân lỗi cũ: map tối ưu bằng tool SLK (W3x2Lni...) mang theo Units\AbilityData.slk riêng và xóa các
+  ability không dùng, trong đó có 'Agyv' - ability mà file .pld dùng để chở dữ liệu vào game. Mất 'Agyv' thì
+  F8 nạp 0 dòng và báo "Không đọc được ...wc3mm_craft.pld".
+- Bản v8.3: tool xuất (WC3_Craft_F8_Export.exe v8.3.1 hoặc tab Ghép đồ -> "Xuất vào game (F8)") tự đọc
+  Units\AbilityData.slk của map; nếu map không còn 'Agyv' thì tự chuyển sang ability dự phòng còn tồn tại
+  ('Aloc', 'Avul', 'AInv', 'Aatk', 'Amov'). F8 trong game tự dò tất cả ability này, nên file .pld cũ (dùng 'Agyv')
+  vẫn đọc bình thường trên các map khác.
+- Với The Sacrifice RPG: cần XUẤT LẠI wc3mm_craft.pld bằng tool mới (file cũ chỉ chứa 'Agyv' nên không thể đọc).
+  Nếu vẫn dùng .pld cũ, F8 sẽ báo rõ: "Map này đã xóa ability 'Agyv' (map tối ưu SLK) - hãy xuất lại ...".
+2) MOD TỰ KHỞI ĐỘNG TRÊN MAP KHÔNG GỌI InitBlizzard() (vd LOF World RPG v0.74c1 / v0.74c2)
+- Một số map dùng tool tối ưu chép thân InitBlizzard() vào main() nên mod bản cũ không bật (F6/F7/F8/8 ô phụ không chạy).
+- v8.3 khởi động qua wc3mm_BootOnce() (chỉ chạy 1 lần): cuối InitBlizzard như cũ, và thêm móc dự phòng trong
+  DetectGameStarted (khởi động ngay), InitQueuedTriggers / InitMapRects / ConfigureNeutralVictim (hẹn giờ 0 giây).
+  Map bình thường vẫn khởi động đúng thời điểm như v8.2.
+- Không đổi wc3_inv18.dll (giữ bản v7.3), không patch .text của game; toàn bộ v8.3 viết bằng JASS.
+
+THAY ĐỔI Ở BẢN v8.2 (trên nền v8.1: Ghim công thức F8, Balo F6 90 ô, chống báo "Inventory is full", Menu F7 giữ nguyên)
+1) NÚT "TÌM" - LIA CAMERA TỚI SHOP / BOSS RƠI NGUYÊN LIỆU
+- Cần xuất lại file .pld bằng tool v8.2 (WC3_Craft_F8_Export.exe hoặc tab Ghép đồ -> "Xuất vào game (F8)"):
+  mỗi dòng item có thêm mã unit nguồn, ví dụ  I|I009|Silver Fang|Rơi từ Silverback Wolf (100%)|D:n00A
+  (S: = Shop bán món đó, D: = quái/Boss rơi món đó). File .pld cũ vẫn dùng được, chỉ là không có nút Tìm.
+- Trong F8: mỗi dòng "Nguyên liệu trực tiếp" có nút "Tìm" ở mép phải (chỉ hiện khi nguyên liệu đó có dữ liệu Shop/Boss).
+  Bấm "Tìm": F8 tự đóng, camera lia tới Shop/quái gần Hero nhất đang SỐNG trên map, minimap nháy điểm
+  (xanh lá = Shop, đỏ = Boss/Quái) và hiện tin nhắn tên mục tiêu, ví dụ "(1/3)".
+  Bấm "Tìm" lần nữa cho cùng món -> chuyển tới mục tiêu kế tiếp (xoay vòng qua nhiều Shop / nhiều con quái).
+  Nguyên liệu là đồ ghép (không có Shop/Boss): bấm vào dòng nguyên liệu để mở công thức con rồi bấm Tìm ở đó.
+- Trên mỗi thẻ GHIM bên trái: nút "Tìm" cạnh nút "X". Bấm -> KHÔNG mở F8, camera lia ngay tới nguồn của
+  nguyên liệu CÒN THIẾU đầu tiên (xét nguyên liệu trực tiếp trước, rồi tới nguyên liệu gốc của các món ghép con);
+  đã đủ hết thì tìm nguyên liệu đầu tiên có dữ liệu. Bấm tiếp để xoay vòng mục tiêu.
+- Không thấy mục tiêu sống: "Chưa thấy mục tiêu sống trên map (có thể Boss chưa xuất hiện hoặc đang hồi sinh)."
+  Món không có mã unit nguồn: "Chưa có dữ liệu vị trí Shop/Boss cho món này."
+- Vùng còn sương mù vẫn lia đúng vị trí nhưng có thể chưa thấy hình unit -> dùng "Mở Map" bên dưới.
+  Map khóa camera theo Hero bằng trigger có thể kéo camera về lại ngay.
+- Chỉ chạy trên máy của bạn (camera / ping / tin nhắn), an toàn khi chơi nhiều người.
+2) F7 > TIỆN ÍCH: NÚT "Mở Map: ON/OFF" (Remove Fog)
+- Nút nằm bên phải dòng chữ "Thao tác unit (4 phím mũi tên)". Bật = thấy toàn bộ bản đồ (chỉ cho riêng bạn),
+  tắt = sương mù theo map như cũ. Gõ nhanh -nofog hoặc -momap để bật/tắt.
+- Không đổi wc3_inv18.dll (giữ bản v7.3), không patch .text của game; toàn bộ v8.2 viết bằng JASS.
+
+THAY ĐỔI Ở BẢN v8.1 (trên nền v8.0: Balo F6 90 ô, chống báo "Inventory is full", Menu F7, Sổ Tay Ghép Đồ F8 giữ nguyên)
+GHIM CÔNG THỨC TỪ F8 (tối đa 3 công thức)
+- Trong F8, chọn một món ở lưới bên trái -> hàng nút bên phải có nút mới "Ghim (x/3)" (giữa "Tạo item" và "Nạp lại").
+  * Món chưa ghim: bấm "Ghim (x/3)" để ghim ngay.
+  * Món đã ghim: nút đổi thành "Bỏ ghim" - bấm để bỏ ghim.
+  * Đã ghim đủ 3/3: nút hiện mờ, bấm sẽ báo "Đã ghim tối đa 3 công thức! Hãy bỏ ghim bớt."
+- Khung "Ghim công thức (n/3)" hiện ở BÊN TRÁI màn hình, ngay dưới các icon Hero và phía trên minimap,
+  kể cả khi đã đóng F8. Không ghim gì thì khung tự ẩn. Khung tự ẩn khi đang mở F6 / F7 / F8 (vì các cửa sổ này
+  đè lên cùng vùng đó) và hiện lại ngay khi đóng.
+- Mỗi công thức ghim là 1 thẻ: icon + tên món, bên dưới là tiến độ nguyên liệu "Tên x/y":
+  * Màu xanh lá = đã đủ nguyên liệu đó, chữ trắng + số vàng = còn thiếu, "?/y" = nguyên liệu không đếm được.
+  * Đủ TẤT CẢ nguyên liệu: tên món chuyển xanh lá và có chữ "[ĐỦ]".
+  * Công thức nhiều hơn 4 nguyên liệu: hiện 3 dòng đầu + "+n NL khác (đủ a/b)".
+  * Đếm cả kho chính 6 ô + kho phụ 8 ô + Balo 90 ô + item đang tạm cất khi mua ở cửa hàng.
+    Unit được đếm: unit của bạn đang chọn (nếu không có thì Hero dùng Balo gần nhất).
+  * Tự làm mới mỗi 0,5 giây (chỉ chạy khi có ít nhất 1 công thức ghim) - nhặt / vứt / chuyển Balo là số nhảy ngay.
+- Bấm vào thẻ (tên hoặc phần nguyên liệu): mở F8 tới đúng công thức đó (xem công thức con, nút "< Quay lại").
+- Nút "X" ở góc phải mỗi thẻ: bỏ ghim công thức đó. Nút "-" / "+" trên thanh tiêu đề khung: thu gọn / mở rộng.
+- Gõ -unpin hoặc -boghim: bỏ ghim tất cả.
+- Ghim chỉ lưu trong trận đang chơi (thoát map là mất) và chỉ hiện trên máy của bạn (an toàn khi chơi nhiều người).
+- Lưu ý: map có từ 3 Hero trở lên thì cột icon Hero dài xuống có thể chạm mép trên khung ghim (khung bắt đầu từ y = 0.46).
+- Không đổi wc3_inv18.dll (giữ bản v7.3), không patch .text của game; toàn bộ v8.1 viết bằng JASS.
+
+THAY ĐỔI Ở BẢN v8.0 (trên nền v7.4: Menu F7, quét Item/Unit theo yêu cầu, "Kho phụ +chỉ số", Camera, 8 ô phụ, Sổ Tay Ghép Đồ F8 giữ nguyên)
+1) BALO 90 Ô - phím F6 (hoặc gõ -balo / -bp)
+- 3 trang x 30 ô (lưới 6 cột x 5 hàng). Balo CHỈ CHỨA ĐỒ: item trong Balo không cộng chỉ số / nội tại,
+  nhưng giữ nguyên item thật (số lần dùng, cấp, dữ liệu riêng của map).
+- Thanh tiêu đề: "Balo (x/90)", nút "Trang 1 / Trang 2 / Trang 3", nút "Sắp xếp" (dồn đồ lên đầu) và nút "X".
+- Bấm 1 ô Balo: chọn ô đó (cột phải hiện tên + mô tả item), rồi dùng 3 nút:
+  * "-> Kho chính": đưa vào ô trống đầu tiên của 6 ô chính.
+  * "-> Kho phụ": đưa vào ô trống đầu tiên của 8 ô phụ (cần wc3_inv18.dll).
+  * "Thả ra đất": thả item xuống đất cạnh Hero.
+  Bấm lại lần 2 vào chính ô đang chọn = lấy nhanh ra Kho chính (Kho chính đầy thì vào Kho phụ;
+  cả hai đầy sẽ báo "Kho chính và kho phụ đều đã đầy!").
+  Đang chọn 1 ô rồi bấm 1 ô Balo trống = chuyển item sang ô đó (sắp xếp tay).
+- Hàng dưới cùng hiện 14 ô của Hero: "Kho chính" C1..C6 và "Kho phụ" P1..P8.
+  * Bấm ô C/P có đồ = cất ngay item đó vào Balo.
+  * Balo đầy: chọn 1 ô Balo rồi bấm ô C/P = đổi chỗ 2 item.
+  * Đang chọn 1 ô Balo rồi bấm 1 ô C/P đang trống = lấy item vào đúng ô đó.
+  * Đồ map khóa không cho bỏ ra (không thể drop) sẽ không cất được vào Balo.
+- Rê chuột lên ô bất kỳ để xem tên + mô tả item ở cột phải.
+- F6, F7, F8 không mở cùng lúc: mở cửa sổ này sẽ tự đóng cửa sổ kia. ESC cũng đóng Balo.
+- Sổ Tay Ghép Đồ F8: "(Có x/y)" giờ đếm cả đồ trong 6 ô chính + 8 ô phụ + Balo.
+
+2) HẾT BÁO "Inventory is full." KHI ĐẦY 6 Ô CHÍNH - đồ tự tràn: 6 ô chính -> 8 ô phụ -> 90 ô Balo
+- Nhặt đồ dưới đất (chuột phải vào item) khi 6 ô chính đã đầy:
+  * Đứng sát item: nhặt ngay lập tức.
+  * Ở xa: Hero tự đi tới item rồi nhặt khi tới gần (không còn câu "Inventory is full.").
+  * Item vào ô phụ trống đầu tiên; 8 ô phụ cũng đầy thì vào Balo (chat báo "đã cất ... vào Balo").
+  * Chỉ khi cả 104 ô (6 + 8 + 90) đều đầy game mới báo "Inventory is full." như bình thường.
+  * Sách / tome (item tự dùng khi nhặt) vẫn để game xử lý như cũ.
+  * Lưu ý: item vào thẳng kho phụ / Balo không phát sự kiện "nhặt item" của map
+    (map có trigger ghép đồ khi nhặt thì lấy item ra kho chính để map nhận).
+- Mua đồ ở cửa hàng khi 6 ô chính đã đầy:
+  * Khi bạn chọn cửa hàng (Hero đứng trong khoảng 1200), mod tạm cất 1 item ở ô chính cuối (thường là C6)
+    vào chỗ giữ tạm để cửa hàng có 1 ô trống mà bán. Chat báo "Đang mua đồ: tạm cất ...".
+  * Mỗi món mua xong được chuyển ngay vào ô phụ trống (hết ô phụ thì vào Balo), ô chính vẫn trống để mua tiếp.
+  * Item tạm cất được trả về đúng ô cũ khi: bỏ chọn cửa hàng / chọn unit khác, Hero đi xa cửa hàng (> 1400),
+    bấm ESC, mở F6 / F7 / F8, hoặc khi ô phụ và Balo đều đã đầy. Máu / mana bị trừ do tạm gỡ item (+HP / +MP)
+    được cộng trả lại khi đặt item về.
+  * Hero chết / biến mất lúc đang tạm cất: item được cất vào Balo (Balo đầy thì thả xuống đất chỗ Hero) - không bao giờ mất.
+  * Sau khi ESC hoặc mở F6/F7/F8 lúc đang chọn cửa hàng, hãy chọn lại cửa hàng để bật lại chế độ mua khi đầy.
+- Không patch .text của Warcraft III.exe; toàn bộ v8.0 viết bằng JASS. wc3_inv18.dll giữ nguyên như bản v7.3 / v7.4.
+
+THAY ĐỔI Ở BẢN v7.4 (trên nền v7.3, nút "Kho phụ +chỉ số" / quét Item-Unit theo yêu cầu / Sổ Tay Ghép Đồ F8 giữ nguyên)
+- Tab Tiện ích (F7) có thêm hàng "Camera" ở cuối trang (dưới hàng Tạo / Quét Item / Quét Unit):
+  * "Gần -200": kéo camera lại gần 200 (khoảng cách nhỏ nhất 800). Tự bật Khóa.
+  * "Xa +200": kéo camera ra xa 200 (khoảng cách lớn nhất 5000). Tự bật Khóa.
+    Khi ra xa, tầm nhìn xa (FarZ) tự tăng theo để không bị đen màn hình.
+  * "Mặc định": về khoảng cách 1650, tắt Khóa, trả camera cho map tự điều khiển.
+  * "Khóa: OFF/ON": khi ON, cứ 0.5 giây mod áp lại khoảng cách đã chọn, nên lăn chuột hay
+    trigger camera của map không làm đổi zoom. Khi OFF, camera theo map như bình thường.
+  * Nhãn "Camera <số>" hiện khoảng cách đang chọn (mặc định 1650). Chừng nào bạn chưa bấm nút
+    Camera hoặc gõ -cam, mod không đụng tới camera của map.
+- Lệnh chat: "-cam <số>" đặt khoảng cách (800..5000) và bật Khóa, ví dụ -cam 2600.
+  "-cam 0" về mặc định 1650 và tắt Khóa. "-cam" xem trạng thái hiện tại.
+- wc3_inv18.dll giữ nguyên như bản v7.3.
+
+THAY ĐỔI Ở BẢN v7.3 (trên nền v7.2, Sổ Tay Ghép Đồ F8 / quét Item-Unit theo yêu cầu / các nút Tiện ích cũ giữ nguyên)
+- Tab Tiện ích (F7) có thêm nút "Kho phụ +chỉ số: ON" nằm bên phải nút Super Move (hàng Super Move).
+  * Mặc định ON: 8 ô kho đồ phụ (ô 7..14) cộng ability / chỉ số của item như trước.
+  * Bấm để chuyển OFF: kho đồ phụ chỉ chứa đồ, không cộng ability / chỉ số. Đồ đang nằm sẵn trong kho phụ
+    được gỡ ability / chỉ số ngay lập tức. Chat báo "Kho đồ phụ cộng chỉ số: TẮT (chỉ chứa đồ)".
+  * Bấm lại để ON: đồ đang nằm trong kho phụ được cộng lại ability / chỉ số ngay. Chat báo "... BẬT".
+  * Mỗi trận mới luôn bắt đầu ở ON. Item ở 6 ô chính không bị ảnh hưởng.
+  * Cần wc3_inv18.dll của bản v7.3 (DLL cũ không hiểu lệnh này, nút sẽ không có tác dụng).
+
+THAY ĐỔI Ở BẢN v7.2 (trên nền v7.1, DLL / attach / UI / Sổ Tay Ghép Đồ F8 / 8 ô đồ mở rộng giữ nguyên)
+- Quét Item/Unit trong Menu F7 giờ CHỈ chạy khi bạn bấm nút (tránh lag lúc vào map và lúc mở F7):
+  * KHÔNG còn tự quét ngầm sau khi vào map, và mở F7 (kể cả tab Chỉ số / Tiện ích) cũng KHÔNG tự quét.
+  * Tab Item và tab Unit có thêm nút "Quét" ở góc phải hàng "Lọc:". Khi nào cần tìm/tạo đồ hoặc unit thì bấm nút này.
+  * Chưa bấm Quét: tiêu đề hiện "Chưa quét", dòng dưới danh sách hiện
+    "Chưa quét — bấm nút Quét để quét Item & Unit". Bấm lại khi đang quét / đã quét xong chỉ báo trạng thái.
+  * Quét xong một lần thì dùng được cho cả tab Item và Unit đến hết trận.
+- Nút "Quét Item (-sitem)" / "Quét Unit (-sunit)" ở tab Tiện ích là chức năng khác (xuất danh sách ra file txt),
+  giữ nguyên như cũ.
+
+THAY ĐỔI Ở BẢN v7.1 (trên nền v7.0, DLL / attach / UI giữ nguyên, bố cục và chức năng cửa sổ F8 giữ nguyên)
+- Sửa nơi lưu file công thức: WC3 1.31.1 đọc wc3mm_craft.pld từ Documents\Warcraft III\CustomMapData\
+  (ví dụ C:\Users\<tên>\Documents\Warcraft III\CustomMapData\ hoặc
+  C:\Users\<tên>\OneDrive\Documents\Warcraft III\CustomMapData\ nếu Documents được OneDrive chuyển hướng),
+  KHÔNG đọc từ <thư mục WC3>\CustomMapData\ như hướng dẫn v7.0.
+- install_inv18.bat tự tìm đúng thư mục Documents thật (kể cả OneDrive) và chép file mẫu
+  mau_ghep_do\wc3mm_craft.pld vào <Documents>\Warcraft III\CustomMapData\wc3mm_craft.pld khi ở đó CHƯA có file này
+  (không ghi đè file bạn đã xuất). Đường dẫn đích được in ra màn hình.
+- Tool back-end: nút "Xuất vào game (F8)" mặc định gợi ý lưu vào
+  <Documents>\Warcraft III\CustomMapData\wc3mm_craft.pld (tự tạo CustomMapData nếu đã có thư mục Warcraft III).
+- Cửa sổ F8: các dòng hướng dẫn khi chưa có dữ liệu / không đọc được file ghi đúng đường dẫn
+  Documents\Warcraft III\CustomMapData\wc3mm_craft.pld.
+
+THAY ĐỔI Ở BẢN v7.0 (trên nền v6.2, DLL và attach giữ nguyên bản v6, KHÔNG sửa .text)
+- MỚI: cửa sổ "Sổ Tay Ghép Đồ" RIÊNG (không nằm trong Menu F7), mở/tắt bằng phím F8 hoặc gõ -ghep / -craft.
+  * Mở F8 thì F7 tự đóng và ngược lại (2 cửa sổ không chồng lên nhau).
+  * Cột trái: ô Tìm (tên hoặc mã item, ví dụ "kiem" / "I06I"), nút X xoá tìm, 3 nút lọc Tất cả / Thành phẩm /
+    Trung gian, lưới 5x5 icon (rê chuột: hiện tên; bấm: xem công thức), lật trang < Trang x / y >.
+    Dấu * vàng ở góc icon = thành phẩm cuối.
+  * Cột phải: icon + tên món + [mã] + loại; nút "< Quay lại", "Tạo item" (chỉ hiện với item có rawcode thật,
+    tạo tại unit đang chọn giống tab Item của F7), "Nạp lại" (đọc lại file sau khi xuất mới từ tool).
+    - Nguyên liệu trực tiếp (tối đa 6 dòng): icon, tên, xSL, [Xúc tác] / [Cuộn],
+      (Có x/y) xanh = đủ, đỏ = thiếu - đếm cả 6 ô chính + 8 ô kho phụ của unit đang chọn, tự cập nhật 0.5s.
+      Dòng có dấu » = nguyên liệu này cũng ghép được: bấm để xem công thức con (Quay lại để trở về).
+      Bấm nguyên liệu gốc (không có ») = hiện nguồn (rơi từ quái / shop...) ở khung thông tin.
+    - Khung thông tin: điều kiện (vàng, gỗ, tỉ lệ, shop...), Tổng NL gốc, Nguồn.
+    - "Dùng để chế": tối đa 3 nút món cao hơn dùng món này, bấm để nhảy lên.
+  * Lệnh chat: -ghep (bật/tắt), -ghep <từ khoá> (mở và tìm ngay), -ghep nap (nạp lại file).
+- Dữ liệu đọc từ <thư mục WC3>\CustomMapData\wc3mm_craft.pld (ví dụ D:\Games\Warcraft-3-131\CustomMapData\).
+  Tự nạp 1 giây sau khi vào trận. File này xuất từ tool: tab "Ghép đồ" -> nút "Xuất vào game (F8)".
+  Mỗi map cần xuất file riêng (file chỉ chứa công thức của map đã phân tích); đổi map thì xuất lại rồi bấm Nạp lại.
+- Gói có sẵn file mẫu mau_ghep_do\wc3mm_craft.pld (map MocKiem_v1.7.2, 323 công thức). install_inv18.bat
+  chỉ chép file mẫu vào CustomMapData khi ở đó CHƯA có wc3mm_craft.pld (không ghi đè file bạn đã xuất).
+- install_inv18.bat dọn luôn các file thăm dò Preloader cũ (pldtest v1/v2: wc3mm_test_*, wc3mm_craft_probe_*,
+  wc3mm_probe_out.txt, thư mục pld_probe\).
+- Chơi mạng: dữ liệu công thức là file trên máy từng người, cửa sổ F8 chỉ vẽ trên máy người mở; nút "Tạo item"
+  gửi qua BlzSendSyncData nên mọi máy cùng tạo item.
+
+THAY ĐỔI Ở BẢN v6.2 (trên nền v6.1, DLL và attach giữ nguyên bản v6, KHÔNG sửa .text)
+- Trang "Tiện ích" của Menu F7 có thêm nút "ĐK tạm phe khác: OFF / ON" (bên phải nút Gọi Shop Goblin).
+  * Chọn 1 unit của phe khác (địch / trung lập / người chơi khác) rồi bấm nút: bật chia sẻ quyền điều khiển
+    (ALLIANCE_SHARED_CONTROL + ALLIANCE_SHARED_ADVANCED_CONTROL) từ chủ của unit đó cho bạn.
+    Unit KHÔNG đổi chủ. Bảng lệnh của unit được làm mới ngay để hiện skill.
+  * Bấm lại nút: tắt, trả lại đúng trạng thái liên minh trước khi bật.
+  * Mỗi người chơi bật/tắt riêng. Trạng thái chỉ lưu trong trận (không lưu save).
+  * Lưu ý: khi đang bật, bạn điều khiển được MỌI unit của phe đó (không chỉ unit đang chọn) - đúng cơ chế chia sẻ quyền của WC3.
+
+THAY ĐỔI Ở BẢN v6.1 (trên nền v6, DLL và attach giữ nguyên bản v6, KHÔNG sửa .text)
+- Menu F7 có thêm tab thứ 4 "Tiện ích" (4 tab: Chỉ số | Item | Unit | Tiện ích).
+  Đưa toàn bộ chức năng custom gốc trong blizzard.j lên menu; mọi lệnh chat và phím tắt gốc vẫn giữ nguyên 100%.
+  * Auto Revive (-rev): nút bật/tắt hiện trạng thái "Auto Revive: ON (xx%) / OFF", nút -10% / +10% (0..100).
+  * Super Move (-smove): nút bật/tắt hiện "Super Move: ON / OFF".
+  * Kéo quái (-pull / -unpull / -unpull all): dòng "Đang kéo: X / 16 loại" + 3 nút
+    "Kéo loại chọn", "Bỏ loại chọn", "Tắt kéo hết". Chọn quái/địch trước rồi mới bấm nút.
+  * Shop Goblin (phím V): nút "Gọi Shop Goblin (5s)" cạnh Hero đang chọn, tự biến mất sau 5 giây.
+  * Thao tác unit (4 phím mũi tên): "Kéo unit về Hero [->]", "Dịch chuyển tới unit [<-]",
+    "Chiếm quyền unit [^]", "Xem tọa độ unit [v]".
+  * Tạo (-create): ô nhập rawcode 4 ký tự + nút "Tạo" (hoặc Enter trong ô nhập), tạo tại unit đang chọn.
+  * "Quét Item (-sitem)" và "Quét Unit (-sunit)".
+  Trạng thái trên trang Tiện ích tự cập nhật mỗi 0.5s, nên nếu gõ lệnh chat (-rev, -smove, -pull...) thì menu cũng hiện đúng.
+  Quyền dùng giống lệnh gốc: các nút gọi thẳng chức năng cho người bấm (không qua kiểm tra chat Player 0).
+
+THAY ĐỔI Ở BẢN v6 (vẫn KHÔNG sửa .text của game, thư mục x86\ giữ nguyên 100%)
+1) Dùng item chủ động từ kho phụ (Blink, gậy dịch chuyển, cuộn TP, thuốc, item chọn mục tiêu...):
+   - Chuột trái vào item ở kho phụ: item được đưa tạm lên ô trống đầu tiên của kho chính (nếu kho chính
+     đầy thì tạm đổi chỗ với ô 6 - item bị đổi xuống kho phụ VẪN giữ chỉ số), rồi DLL bấm phím Numpad
+     thật của ô đó (ô1=Num7, ô2=Num8, ô3=Num4, ô4=Num5, ô5=Num1, ô6=Num2).
+   - Item dùng ngay (thuốc, gậy...) được dùng luôn. Item cần mục tiêu (Blink...) hiện CON TRỎ XANH THẬT
+     của game để bạn chọn điểm/mục tiêu.
+   - Item KHÔNG bị trả về ngay nữa: chỉ trả về kho phụ khi đã dùng xong (+0.15s, chờ niệm/dịch chuyển xong),
+     khi bạn huỷ (chuột phải / ESC / ra lệnh khác), sau 8 giây không chọn mục tiêu, hoặc khi bấm ô phụ khác.
+     Thuốc 1 lần dùng hết thì ô phụ trống và item bị đổi chỗ được trả về kho chính.
+2) Thả đồ từ kho phụ ra đất: chuột PHẢI vào ô phụ (viền sáng) rồi chuột TRÁI ra mặt đất.
+   Trong 250 quanh Hero: rơi đúng chỗ chuột; xa hơn: rơi cách Hero 120 về phía chuột.
+3) Bán đồ từ kho phụ cho cửa hàng:
+   - Chuột PHẢI vào ô phụ rồi chuột TRÁI vào cửa hàng (Hero trong khoảng 1200 quanh cửa hàng), hoặc
+   - Ctrl + chuột PHẢI vào ô phụ: bán cho cửa hàng gần Hero nhất (trong 1200).
+   Game tự bán bằng lệnh gốc (UnitDropItemTarget): đúng tiền/gỗ, có tiếng xu, kích hoạt sự kiện bán đồ
+   của map. Hero tự đi tới cửa hàng nếu đứng xa; bị ngắt lệnh thì item về lại ô phụ. Item không cho bán
+   (thiếu cờ "Can be sold to merchants") sẽ báo lỗi và giữ nguyên.
+4) Chỉ số item:
+   - Đọc TẤT CẢ ability của mỗi item (tối đa 8, cả item chủ động có thêm ability bị động).
+   - Bản sao trùng / ability không thêm được cho Hero: cộng trực tiếp +Damage, +Giáp, +HP, +Mana,
+     +STR/AGI/INT, và mới ở v6: +Hồi máu/giây, +Tốc độ đánh. (Tốc chạy của item không cộng dồn - đúng
+     luật gốc WC3; % hồi mana chỉ ghi log.)
+   - Ability thêm cho Hero được đặt "permanent" (không mất khi biến hình) và được tự kiểm tra lại mỗi
+     0.5s: bị mất thì tự thêm lại.
+   - wc3_inv18.log ghi chi tiết mỗi lần item vào/ra kho phụ: mã item, số ability, từng ability
+     (add=1/0, fail, chỉ số). Gõ -invlog trong trận để ghi chi tiết cả 14 ô của Hero đang chọn.
+5) Chơi mạng: sự kiện chuột của kho phụ đi qua kênh đồng bộ BlzSendSyncData (mọi máy xử lý giống nhau).
+   Mọi người chơi vẫn phải cùng nạp DLL.
+
+CÁCH TEST NHANH v6
+- Blink: để Blink ở ô phụ, chuột trái -> con trỏ xanh hiện -> click điểm -> Hero blink, Blink về ô phụ.
+  Thử chuột phải / ESC khi đang có con trỏ -> Blink về lại ô phụ.
+- Thuốc: để thuốc ở ô phụ (kho chính đầy), chuột trái -> uống ngay; hết charge thì ô 6 được trả lại đúng chỗ.
+- Thả đất: chuột phải ô phụ -> chuột trái ra đất gần Hero.
+- Bán: đứng gần cửa hàng, chuột phải ô phụ -> chuột trái vào cửa hàng (hoặc Ctrl + chuột phải ô phụ).
+- Chỉ số: bỏ 2 item giống nhau vào kho phụ, so chỉ số Hero; gõ -invlog rồi gửi file wc3_inv18.log.
+
+BẢN v5 (trước đó)
 - Sửa lỗi item trong kho phụ không cộng chỉ số: DLL không còn ghi nhớ cố định "native=1".
   Mỗi khi đồ thay đổi (và định kỳ khi giao diện cập nhật), DLL kiểm tra lại: nếu Hero chưa có
   ability của item trong kho phụ thì thêm ability đó (ẩn) cho Hero.
@@ -59,8 +333,8 @@ GIỚI HẠN
 - Chưa test được trong game trên máy build (bản WC3 trong Wine bị lỗi "Not enough memory"
   ngay khi khởi động), nên cần bạn test thực tế trên 1.31.1.12164 x86.
 - Chuột phải được nhận qua FRAMEEVENT_MOUSE_UP + nút chuột của EVENT_PLAYER_MOUSE_DOWN.
-- Item cần chọn mục tiêu ở kho phụ: item nằm tạm ở ô chính trong lúc chọn mục tiêu (tối đa 10s),
-  rồi tự trả về kho phụ. Việc gửi phím Numpad chưa được test trong game.
+- Nếu bạn đã đổi phím tắt ô đồ (CustomKeys) khác Numpad thì item cần mục tiêu ở kho phụ sẽ không
+  tự hiện con trỏ; khi đó item vẫn nằm tạm ở ô chính 8 giây để bạn tự bấm.
 - Bản sao trùng chỉ cộng thêm các chỉ số chuẩn (+Damage, +Armor, +HP/MP, +STR/AGI/INT);
   hiệu ứng đặc biệt của ability riêng của map (nếu có) không được nhân bản.
 - Các giới hạn cũ vẫn còn: chơi mạng thì mọi người phải cùng nạp DLL; ô mở rộng không lưu vào save;

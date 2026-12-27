@@ -526,6 +526,51 @@ static u32 mouse_poll(void) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ v8.5: cursor bridge for the F8 pinned recipe HUD
+   Same proven channel as the v4 mouse poller (no new hooks, no game memory, no disk I/O), local player only:
+     UnitDropItemSlot(null, null, 7790) ; UnitInventorySize(null) ->
+         0 = (DLL absent) / game window not in foreground / client size unknown
+         else 0x40000000 | L << 28 | xq << 14 | yq
+              L  = left mouse button held (GetAsyncKeyState(VK_LBUTTON))
+              xq = round((ui_x + 1.0) * 5000), yq = round(ui_y * 20000), both clamped 0..16383
+              ui_y = 0.6 * (1 - py / H), ui_x = 0.4 + ((px - W / 2) / H) * 0.6   (WC3 1.31 UI space, 4:3 = x 0..0.8)
+     UnitDropItemSlot(null, null, 7791) ; UnitInventorySize(null) -> 0x40000000 | round(W / H * 10000)
+         (visible UI x range = 0.4 -/+ 0.3 * W / H)
+     UnitDropItemSlot(null, null, 7792) ; UnitInventorySize(null) -> 8500  (bridge version ping, no window checks)
+   Does NOT touch g_prev_lbtn / g_prev_rbtn, so the v4 click poller (7771) keeps its own edges. */
+#define BR_CURSOR 2
+#define BR_ASPECT 3
+#define BR_PING   4
+#define BR_FLAG   0x40000000u
+static int game_client(POINT *pt, int *W, int *H) {
+    HWND hwnd = GetForegroundWindow(); DWORD pid = 0; RECT rc;
+    if (!hwnd) return 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != GetCurrentProcessId()) return 0;
+    if (!GetClientRect(hwnd, &rc)) return 0;
+    *W = rc.right - rc.left; *H = rc.bottom - rc.top;
+    if (*W <= 0 || *H <= 0) return 0;
+    if (pt && (!GetCursorPos(pt) || !ScreenToClient(hwnd, pt))) return 0;
+    return 1;
+}
+static u32 clamp_q(double v) { long q = (long)(v + 0.5); if (v < 0) q = 0; if (q < 0) q = 0; if (q > 16383) q = 16383; return (u32)q; }
+static u32 bridge_query(LONG mode) {
+    POINT pt; int W = 0, H = 0;
+    if (mode == BR_PING) return 8500;
+    if (mode == BR_ASPECT) {
+        if (!game_client(NULL, &W, &H)) return 0;
+        double a = (double)W / (double)H * 10000.0;
+        if (a < 1.0) a = 1.0;
+        if (a > 1000000.0) a = 1000000.0;
+        return BR_FLAG | (u32)(a + 0.5);
+    }
+    if (mode != BR_CURSOR || !game_client(&pt, &W, &H)) return 0;
+    double ui_y = 0.6 * (1.0 - (double)pt.y / (double)H);
+    double ui_x = 0.4 + (((double)pt.x - (double)W * 0.5) / (double)H) * 0.6;
+    u32 l = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) ? 1u : 0u;
+    return BR_FLAG | (l << 28) | (clamp_q((ui_x + 1.0) * 5000.0) << 14) | clamp_q(ui_y * 20000.0);
+}
+
 /* v5: JASS asks (UnitDropItemSlot(null, null, 7780 + p), local player only) to press the native inventory
    hotkey of native slot p, so WC3 itself opens the targeting cursor for point/unit-target items. */
 static int send_numpad(int p) {
@@ -547,8 +592,11 @@ static int send_numpad(int p) {
 #define SYNC() do { if (g_pending_reset) { g_pending_reset = 0; reset_state("new native table = new game"); } } while (0)
 static u32 CD h_UnitInventorySize(u32 u) { SYNC();
     if (!u) {
-        if (!g_mouse_poll_armed) return 0;
-        return mouse_poll();
+        LONG m = g_mouse_poll_armed;
+        if (!m) return 0;
+        if (m == 1) return mouse_poll();
+        g_mouse_poll_armed = 0;           /* v8.5: one-shot cursor bridge answer */
+        return bridge_query(m);
     }
     u32 r = O1(N_UnitInventorySize, u);
     if (r == 6) return 6 + EXT;  /* v6: no state change here (called from local UI code) - self-heal runs from a synced timer */
@@ -619,6 +667,7 @@ static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
 }
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     if (!u && !it && s == 7771) { g_mouse_poll_armed = 1; return 0; }
+    if (!u && !it && s >= 7790 && s <= 7792) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge */
     int vs; ventry *o = vowner(it, &vs);
     int to_virtual = (s >= 6 && s < 6 + EXT);
     if (!u && !it && s >= 7780 && s <= 7785) return (u32)send_numpad((int)s - 7780);
@@ -849,7 +898,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v6 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

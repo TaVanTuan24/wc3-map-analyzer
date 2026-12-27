@@ -100,6 +100,36 @@
     framehandle wc3cg_pinPanel = null
     framehandle wc3cg_pinHead = null
     framehandle wc3cg_pinTog = null
+    // wc3cg_pin* (v8.5): keo-tha / co gian khung ghim bang chuot qua wc3_inv18.dll v8.5
+    // wc3cg_pin* v8.5: UnitDropItemSlot(null, null, 7790..7792) -> UnitInventorySize(null), chi doc Win32, khong ghi file.
+    // wc3cg_pin* v8.5: vi tri / kich thuoc / trang thai keo la gia tri CUC BO tung may, chi dung cho frame (khong anh huong dong bo).
+    constant real wc3cg_PIN_P = 0.073
+    constant real wc3cg_PIN_WMIN = 0.160
+    constant real wc3cg_PIN_WMAX = 0.360
+    constant real wc3cg_PIN_PMIN = 0.062
+    constant real wc3cg_PIN_PMAX = 0.122
+    real wc3cg_pinX = 0.005
+    real wc3cg_pinY = 0.460
+    real wc3cg_pinW = 0.181
+    real wc3cg_pinP = 0.073
+    real wc3cg_pinXL = 0.0
+    real wc3cg_pinXR = 0.8
+    real wc3cg_pinAX = 0.0
+    real wc3cg_pinAY = 0.0
+    real wc3cg_pinW0 = 0.181
+    real wc3cg_pinP0 = 0.073
+    real wc3cg_curX = 0.0
+    real wc3cg_curY = 0.0
+    integer wc3cg_curL = 0
+    integer wc3cg_pinVis = 0
+    integer wc3cg_pinDrag = 0
+    integer wc3cg_pinDll = 0
+    integer wc3cg_pinPing = 0
+    integer wc3cg_pinRt = 0
+    boolean wc3cg_pinPrevL = false
+    framehandle wc3cg_pinHit = null
+    framehandle wc3cg_pinRst = null
+    framehandle wc3cg_pinGrip = null
     framehandle array wc3cg_pcBtn
     framehandle array wc3cg_pcIcon
     framehandle array wc3cg_pcTitle

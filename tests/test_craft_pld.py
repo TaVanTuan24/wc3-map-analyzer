@@ -228,7 +228,11 @@ def test_blizzard_inject_with_crafting_guide(tmp_path):
     # frame chi tao trong BuildUI (khong tao khi bam / lat trang)
     for m in re.finditer(r"^function (wc3cg_\w+) takes.*?^endfunction", cg, re.S | re.M):
         if "BlzCreateFrame" in m.group(0):
-            assert m.group(1) in ("wc3cg_BuildUI", "wc3cg_MkText", "wc3cg_MkBtn", "wc3cg_MkIcon", "wc3cg_MkSlot"), m.group(1)
+            assert m.group(1) in ("wc3cg_BuildUI", "wc3cg_MkText", "wc3cg_MkBtn", "wc3cg_MkIcon", "wc3cg_MkSlot", "wc3cg_MkHit"), m.group(1)
+    # v8.5: wc3cg_MkHit (vung keo vo hinh) chi duoc goi trong BuildUI
+    for m in re.finditer(r"^function (wc3cg_\w+) takes.*?^endfunction", cg, re.S | re.M):
+        if "wc3cg_MkHit(" in m.group(0) and m.group(1) != "wc3cg_MkHit":
+            assert m.group(1) == "wc3cg_BuildUI", m.group(1)
     # template dung trong wc3cg phai co trong FDF
     fdf = open(os.path.join(CUI, "UI", "wc3mm.fdf"), encoding="utf-8").read()
     for t in set(re.findall(r'"(WC3MM_\w+)"', cg)):
@@ -611,3 +615,51 @@ def test_sacrifice_map_has_no_agyv_uses_asid():
     assert "Aloc" in secs and "Aloc" not in tips and {"Asid", "Aneu"} <= tips
     if os.path.isfile(MOCKIEM):
         assert P.detect_carrier(MOCKIEM)[0] == "Agyv"
+
+
+def test_v85_pin_drag_cursor_bridge():
+    """v8.5: keo-tha / co gian khung ghim qua wc3_inv18.dll (UnitDropItemSlot(null, null, 7790..7792) -> UnitInventorySize(null))."""
+    import math
+    cg = open(os.path.join(CUI, "jass", "wc3cg_craft_ui.j"), encoding="utf-8").read()
+    g = open(os.path.join(CUI, "jass", "wc3cg_globals.j"), encoding="utf-8").read()
+    csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    # DLL: chi nhanh moi trong 2 hook da co, khong dung bo nho game, khong ghi file
+    assert "if (!u && !it && s >= 7790 && s <= 7792) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc
+    bq = re.search(r"static u32 bridge_query\(LONG mode\) \{.*?\n\}", csrc, re.S).group(0)
+    gc = re.search(r"static int game_client\(.*?\n\}", csrc, re.S).group(0)
+    for bad in ("rd(", "safe_write", "WriteProcessMemory", "VirtualProtect", "fopen", "g_prev_lbtn", "g_prev_rbtn"):
+        assert bad not in bq and bad not in gc, bad
+    assert "if (mode == BR_PING) return 8500;" in bq
+    # JASS: giai ma khop voi cong thuc DLL (sai so <= 1/10000 UI)
+    def enc(px, py, W, H, L):
+        uy = 0.6 * (1.0 - py / H); ux = 0.4 + ((px - W * 0.5) / H) * 0.6
+        cq = lambda v: max(0, min(16383, int(v + 0.5) if v >= 0 else 0))
+        return 0x40000000 | (L << 28) | (cq((ux + 1.0) * 5000.0) << 14) | cq(uy * 20000.0), ux, uy
+    def dec(v):          # = wc3cg_PinCursor
+        v -= 1073741824; L = v // 268435456; v -= L * 268435456; q = v // 16384
+        return L, q / 5000.0 - 1.0, (v - q * 16384) / 20000.0
+    for W, H in ((1920, 1080), (1680, 1050), (2560, 1080), (1024, 768), (1280, 1024)):
+        for px, py in ((0, 0), (W - 1, H - 1), (W // 2, H // 2), (37, 911)):
+            for L in (0, 1):
+                v, ux, uy = enc(px, py, W, H, L)
+                assert 0 < v < 2 ** 31
+                l2, x2, y2 = dec(v)
+                uy = min(max(uy, 0.0), 16383 / 20000.0)      # ngoai cua so -> kep 0..0.819 (JASS kep khung trong man hinh)
+                assert l2 == L and abs(x2 - ux) <= 1e-4 + 1e-12 and abs(y2 - uy) <= 1e-4 + 1e-12, (W, H, px, py)
+    pc = re.search(r"^function wc3cg_PinCursor takes.*?^endfunction", cg, re.S | re.M).group(0)
+    assert "call UnitDropItemSlot(null, null, 7790)" in pc and "if v < 1073741824 then" in pc and "v / 268435456" in pc and "v / 16384" in pc
+    pm = re.search(r"^function wc3cg_PinMouse takes.*?^endfunction", cg, re.S | re.M).group(0)
+    assert "call UnitDropItemSlot(null, null, 7792)" in pm and "if UnitInventorySize(null) != 8500 then" in pm
+    assert "if not wc3cg_pinShown then" in pm and "elseif not down then" in pm and "set wc3cg_pinDrag = 0" in pm
+    assert "Preloader" not in pm and "PreloadGen" not in pm and "BlzSendSyncData" not in pm   # 0 ghi file, 0 dong bo 40 lan/giay
+    assert "call TimerStart(CreateTimer(), 0.025, true, function wc3cg_PinMouse)" in cg
+    # reset
+    for s in ('"-ghim reset", true', '"-pin reset", true', 'low == "-ghim reset" or low == "-pin reset"', "elseif act == 421 then"):
+        assert s in cg, s
+    rs = re.search(r"^function wc3cg_PinReset takes.*?^endfunction", cg, re.S | re.M).group(0)
+    for s in ("set wc3cg_pinX = wc3cg_PIN_X", "set wc3cg_pinY = wc3cg_PIN_Y", "set wc3cg_pinW = wc3cg_PIN_W", "set wc3cg_pinP = wc3cg_PIN_P"):
+        assert s in rs
+    for s in ("constant real wc3cg_PIN_X = 0.005", "constant real wc3cg_PIN_Y = 0.460", "constant real wc3cg_PIN_W = 0.181",
+              "constant real wc3cg_PIN_WMIN = 0.160", "constant real wc3cg_PIN_WMAX = 0.360"):
+        assert s in g, s
+    assert "BlzFrameSetLevel" not in cg
