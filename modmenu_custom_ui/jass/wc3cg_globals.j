@@ -8,8 +8,13 @@
     integer wc3cg_lastR = -1
     // wc3cg_car (v8.3): ability 'cho' ban ghi .pld (tooltip level 0). 'Agyv' truoc; map toi uu SLK (xoa ability khong dung,
     // wc3cg_car: vd The Sacrifice RPG) -> tool xuat .pld bang ability du phong dau tien con trong Units/AbilityData.slk cua map.
-    constant integer wc3cg_CAR_N = 6
+    // wc3cg_car v8.4: chi ability CO Tip that (Aloc/Avul/Aatk/Amov/AInv khong co Tip -> BlzSetAbilityTooltip vo tac dung);
+    // o [wc3cg_CAR_N] = ability rieng cua map do dong dau .pld bao (SetPlayerName(Player(27), "wc3cg#XXXX") + wc3cg_CarHdr)
+    constant integer wc3cg_CAR_N = 16
     integer array wc3cg_car
+    string array wc3cg_carName
+    integer wc3cg_takeN = 0
+    string wc3cg_pnOld = null
     boolean array wc3cg_carOk
     string array wc3cg_carOld
     integer wc3cg_carHit = -1

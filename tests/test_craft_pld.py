@@ -68,8 +68,7 @@ def fake_db():
 def parse_like_jass(path):
     """mo phong wc3cg_Take: doc tung chuoi BlzSetAbilityTooltip('Agyv', "...", 0) -> ban ghi; tach theo '|'."""
     txt = open(path, encoding="utf-8").read()
-    lits = re.findall(r"call BlzSetAbilityTooltip\('(?:%s)', \"((?:[^\"\\]|\\.)*)\", 0\)\r?\n\tcall ExecuteFunc\(\"wc3cg_Take\"\)"
-                      % "|".join(P.CARRIERS), txt)
+    lits = re.findall(r"call BlzSetAbilityTooltip\('[0-9A-Za-z]{4}', \"((?:[^\"\\]|\\.)*)\", 0\)\r?\n\tcall ExecuteFunc\(\"wc3cg_Take\"\)", txt)
     recs = [re.sub(r"\\(.)", lambda m: {"n": "\n", "r": "\r"}.get(m.group(1), m.group(1)), s) for s in lits]
     items, recipes = {}, []
     for r in recs:
@@ -213,7 +212,18 @@ def test_blizzard_inject_with_crafting_guide(tmp_path):
     ld = re.search(r"^function wc3cg_LoadFromPreloader.*?^endfunction", cg, re.S | re.M).group(0)
     assert ld.index("call wc3cg_CarProbe()") < ld.index("call Preloader(") < ld.index("call BlzSetAbilityTooltip(wc3cg_car[c], wc3cg_carOld[c], 0)")
     pr = re.search(r"^function wc3cg_CarProbe.*?^endfunction", cg, re.S | re.M).group(0)
-    assert re.findall(r"set wc3cg_car\[\d\] = '(\w{4})'", pr) == list(P.CARRIERS)
+    assert re.findall(r"set wc3cg_car\[\d+\] = '(\w{4})'", pr) == list(P.CARRIERS)
+    assert not set(P.CARRIERS) & set(P.NO_TIP)                   # v8.4: khong ability khong co Tip
+    ld2 = ld.index("call Preloader(")
+    assert ld.index("set wc3cg_pnOld = GetPlayerName(Player(27))") < ld2 < ld.index("call SetPlayerName(Player(27), wc3cg_pnOld)")
+    assert "exitwhen c > wc3cg_CAR_N" in ld                           # tra lai ca o tu dong
+    hd = re.search(r"^function wc3cg_CarHdr.*?^endfunction", cg, re.S | re.M).group(0)
+    assert 'SubString(s, 0, 6) != "%s"' % P.DYN_TAG in hd and "call SetPlayerName(Player(27), wc3cg_pnOld)" in hd
+    assert P.DYN_CALLBACK == "wc3cg_CarHdr" and P.DYN_PLAYER == 27
+    tk = re.search(r"^function wc3cg_Take.*?^endfunction", cg, re.S | re.M).group(0)
+    assert "set wc3cg_takeN = wc3cg_takeN + 1" in tk and "exitwhen c > wc3cg_CAR_N or s != null" in tk
+    rl = re.search(r"^function wc3cg_Reload.*?^endfunction", cg, re.S | re.M).group(0)
+    assert "wc3cg_CarDiag()" in rl and "wc3cg_takeN == 0" in rl
     assert "constant integer wc3cg_CAR_N = %d" % len(P.CARRIERS) in g
     # frame chi tao trong BuildUI (khong tao khi bam / lat trang)
     for m in re.finditer(r"^function (wc3cg_\w+) takes.*?^endfunction", cg, re.S | re.M):
@@ -493,24 +503,83 @@ def test_pick_carrier_rules():
     slk = SLK_HEAD + 'C;Y2;X1;K"Agyv"\r\nC;Y3;X1;K"Aloc"\r\n'
     assert P.pick_carrier(slk)[0] == "Agyv"
     slk = SLK_HEAD + 'C;Y2;X1;K"AHbz"\r\nC;X2;K"Agyv"\r\nC;Y3;X1;K"Avul"\r\nC;Y4;X1;K"Aloc"\r\n'
-    # 'Agyv' chi o cot code (X2) khong tinh; uu tien theo thu tu CARRIERS: Aloc truoc Avul
+    # 'Agyv' chi o cot code (X2) khong tinh
     assert P.slk_ability_ids(slk) == {"alias", "AHbz", "Avul", "Aloc"}
-    assert P.pick_carrier(slk.encode("latin-1"))[0] == "Aloc"
-    assert P.pick_carrier(SLK_HEAD + 'C;Y2;X1;K"Amov"\r\n')[0] == "Amov"
-    assert P.pick_carrier(SLK_HEAD + 'C;Y2;X1;K"AHbz"\r\n')[0] == "Agyv"      # khong co cai nao -> giu mac dinh
+    # v8.4: Aloc/Avul khong co Tip -> KHONG chon; AHbz (Blizzard, Tip goc cua game) duoc chon khi map khong ghi de file chuoi
+    assert P.pick_carrier(slk.encode("latin-1"))[0] == "AHbz"
+    for bad in P.NO_TIP:
+        assert bad not in P.CARRIERS
+        assert P.pick_carrier(SLK_HEAD + 'C;Y2;X1;K"%s"\r\n' % bad)[0] == "Agyv"   # khong co cai nao -> giu mac dinh
+
+
+def test_tip_ability_ids_parse():
+    tips, secs = P.tip_ability_ids(b"[Aloc]\r\nName=Locust\r\n[Asid]\r\nTip=Sell Items\r\n[Aneu]\r\ntip=\"Select Hero\"\r\n[A000]\r\nTip=\r\n",
+                                   "[A001]\nTip=,\n[A002]\nTip=Lv1,Lv2\n")
+    assert tips == {"Asid", "Aneu", "A002"} and secs == {"Aloc", "Asid", "Aneu", "A000", "A001", "A002"}
+
+
+# cau truc that cua The Sacrifice RPG v1.19.29.2 (epicwar.com/maps/356154): AbilityData.slk 930 dong, khong 'Agyv';
+# ability chuan con lai gom Aloc/Avul/AInv/Aatk/Amov (section [..] trong CampaignAbilityStrings.txt KHONG co Tip)
+# + Asid (Tip=Sell Items), Aneu (Tip=Select Hero); cac file *AbilityStrings.txt khac bi lam rong (map toi uu SLK).
+SAC_STD = ("ACsp AEbu AGbu AHbu AHer AInv AItf ANbu AObu ARal AUbu Aalr Aatk Abdt Adda Aetl Afih Afin Afio Afir Afiu Aihn "
+           "Aloc Amnz Amov Amrf Aneu Apit Arev Argd Asid Avul Awan Sloa").split()
+
+
+def _sac_like(keep=("Asid", "Aneu")):
+    slk = SLK_HEAD + "".join('C;Y%d;X1;K"%s"\r\n' % (i + 2, a) for i, a in enumerate(SAC_STD + ["A000", "A0AB"]))
+    strings = "".join("[%s]\r\nName=%s\r\n" % (a, a) for a in SAC_STD if a not in keep)
+    strings += "".join("[%s]\r\nTip=%s tip\r\n" % (a, a) for a in keep)
+    strings += "[A000]\r\nName=x\r\n[A0AB]\r\nTip=Custom Skill\r\n"
+    return slk, strings
+
+
+def test_sacrifice_356154_structure_regression():
+    slk, strings = _sac_like()
+    tips, secs = P.tip_ability_ids(strings, "")
+    car, why = P.pick_carrier(slk, tips, True, secs)
+    assert car == "Asid", why                                  # v8.3 chon 'Aloc' (khong co Tip) -> F8 nap 0 dong
+    assert "Aloc" in P.slk_ability_ids(slk) and "Aloc" in secs and "Aloc" not in tips
+    # khong con Asid -> Aneu
+    slk2, strings2 = _sac_like(keep=("Aneu",))
+    t2, s2 = P.tip_ability_ids(strings2)
+    assert P.pick_carrier(slk2, t2, True, s2)[0] == "Aneu"
+    # khong con ability chuan nao co Tip -> ability custom cua map co Tip (dong dau SetPlayerName)
+    slk3, strings3 = _sac_like(keep=())
+    t3, s3 = P.tip_ability_ids(strings3)
+    car3, why3 = P.pick_carrier(slk3, t3, True, s3)
+    assert car3 == "A0AB", why3
+    # map ghi de file chuoi: ability chuan co section ma khong co Tip -> khong tin "Tip goc cua game"
+    assert P.pick_carrier(SLK_HEAD + 'C;Y2;X1;K"AHbz"\r\n', set(), True, {"AHbz"})[0] == "Agyv"
+    assert P.pick_carrier(SLK_HEAD + 'C;Y2;X1;K"AHbz"\r\n', set(), False, set())[0] == "AHbz"
+
+
+def test_dynamic_carrier_header(tmp_path):
+    db = fake_db()
+    out = str(tmp_path / "wc3mm_craft.pld")
+    st = P.export_craft_pld(db, out, "map", carrier="A0AB")
+    txt = open(out, encoding="utf-8").read()
+    lines = txt.splitlines()
+    assert lines[2] == '\tcall SetPlayerName(Player(27), "wc3cg#A0AB")' and lines[3] == '\tcall ExecuteFunc("wc3cg_CarHdr")'
+    assert txt.count("BlzSetAbilityTooltip('A0AB', ") == st["record_count"]
+    recs, items, recipes = parse_like_jass(out)
+    assert len(recs) == st["record_count"] and recipes
+    if HAS_PJASS:
+        for rc, o in pjass_ok(out):
+            assert rc == 0, o
 
 
 def test_render_and_parse_with_fallback_carrier(tmp_path):
     db = fake_db()
     out = str(tmp_path / "wc3mm_craft.pld")
-    st = P.export_craft_pld(db, out, "map", carrier="Aloc")
+    st = P.export_craft_pld(db, out, "map", carrier="Asid")
     txt = open(out, encoding="utf-8").read()
-    assert st["carrier"] == "Aloc" and "'Agyv'" not in txt and txt.count("BlzSetAbilityTooltip('Aloc', ") == st["record_count"]
+    assert st["carrier"] == "Asid" and "'Agyv'" not in txt and txt.count("BlzSetAbilityTooltip('Asid', ") == st["record_count"]
+    assert "SetPlayerName" not in txt                           # ability chuan trong CARRIERS: khong can dong dau
     recs, items, recipes = parse_like_jass(out)
     assert len(recs) == st["record_count"]
     assert recipes and items
     with pytest.raises(AssertionError):
-        P.render_pld(["H|x|0"], "A000")                         # chi ability JASS biet (CARRIERS)
+        P.render_pld(["H|x|0"], "Aloc")                         # v8.4: ability khong co Tip -> cam
     if HAS_PJASS:
         for rc, txt in pjass_ok(out):
             assert rc == 0, txt
@@ -519,9 +588,9 @@ def test_render_and_parse_with_fallback_carrier(tmp_path):
 def test_export_auto_detects_carrier_from_map_path(tmp_path, monkeypatch):
     db = fake_db()
     db.map_path = "/x/map.w3x"
-    monkeypatch.setattr(P, "detect_carrier", lambda mp: ("Avul", "test %s" % mp))
+    monkeypatch.setattr(P, "detect_carrier", lambda mp: ("Aneu", "test %s" % mp))
     st = P.export_craft_pld(db, str(tmp_path / "a.pld"))
-    assert st["carrier"] == "Avul" and "/x/map.w3x" in st["carrier_reason"]
+    assert st["carrier"] == "Aneu" and "/x/map.w3x" in st["carrier_reason"]
     db.map_path = ""
     monkeypatch.undo()
     st = P.export_craft_pld(db, str(tmp_path / "b.pld"))
@@ -532,8 +601,13 @@ SACRIFICE = os.path.join(MAPS, "The Sacrifice RPG v1.19.29.2.w3x")
 
 
 @pytest.mark.skipif(not os.path.isfile(SACRIFICE), reason="khong co map The Sacrifice RPG")
-def test_sacrifice_map_has_no_agyv_uses_aloc():
+def test_sacrifice_map_has_no_agyv_uses_asid():
+    # v8.4: epicwar.com/maps/356154 - 'Aloc' co trong slk nhung khong co Tip -> phai chon 'Asid' (Tip=Sell Items)
     car, why = P.detect_carrier(SACRIFICE)
-    assert car == "Aloc", why
+    assert car == "Asid", why
+    slk, tips, overridden, secs = P.map_carrier_info(SACRIFICE)
+    ids = P.slk_ability_ids(slk)
+    assert "Agyv" not in ids and {"Aloc", "Asid", "Aneu"} <= ids and overridden
+    assert "Aloc" in secs and "Aloc" not in tips and {"Asid", "Aneu"} <= tips
     if os.path.isfile(MOCKIEM):
         assert P.detect_carrier(MOCKIEM)[0] == "Agyv"

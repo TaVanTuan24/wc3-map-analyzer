@@ -2,7 +2,8 @@
 // wc3cg So Tay Ghep Do (Crafting Guide) - cua so RIENG, doc lap voi Mod Menu F7 (Warcraft III 1.31.1)
 //  - Bat/tat: phim F8 hoac chat -ghep / -craft  (-ghep <tu khoa>: tim ngay; -ghep nap: nap lai file)
 //  - v8.1: nut Ghim trong F8 -> khung ghim toi da 3 cong thuc ben trai man hinh (x/y song); -unpin / -boghim: bo het
-//  - v8.3: ability 'cho' du phong ('Aloc','Avul','AInv','Aatk','Amov') khi map toi uu SLK xoa 'Agyv'
+//  - v8.3: ability 'cho' du phong khi map toi uu SLK xoa 'Agyv'
+//  - v8.4: ability cho phai co Tip that (Agyv,Asid,Aneu,Ane2,Sloa,Amrf,Aetl,Aihn,Ahar,Arep,AHhb,AHbz,AHtb,AHtc,AOcr,AEev) + o tu dong qua dong dau .pld (wc3cg_CarHdr) + chan doan
 //  - v8.2: nut 'Tim' canh nguyen lieu (F8) + tren the ghim: lia camera toi Shop / quai-Boss roi do (uids trong .pld) + ping minimap
 //  - Du lieu: CustomMapData\wc3mm_craft.pld (xuat tu tool: tab Ghep do -> "Xuat vao game (F8)")
 //    Preloader -> moi dong BlzSetAbilityTooltip('Agyv' / ability du phong, "<ban ghi>", 0) + ExecuteFunc("wc3cg_Take")
@@ -84,8 +85,9 @@ function wc3cg_Take takes nothing returns nothing
     if not wc3cg_loading then
         return
     endif
+    set wc3cg_takeN = wc3cg_takeN + 1
     loop
-        exitwhen c >= wc3cg_CAR_N or s != null
+        exitwhen c > wc3cg_CAR_N or s != null
         if wc3cg_carOk[c] then
             set s = BlzGetAbilityTooltip(wc3cg_car[c], 0)
             if s == null or StringLength(s) < 3 then
@@ -166,11 +168,41 @@ function wc3cg_CarProbe takes nothing returns nothing
     local integer c = 0
     local string v
     set wc3cg_car[0] = 'Agyv'
-    set wc3cg_car[1] = 'Aloc'
-    set wc3cg_car[2] = 'Avul'
-    set wc3cg_car[3] = 'AInv'
-    set wc3cg_car[4] = 'Aatk'
-    set wc3cg_car[5] = 'Amov'
+    set wc3cg_car[1] = 'Asid'
+    set wc3cg_car[2] = 'Aneu'
+    set wc3cg_car[3] = 'Ane2'
+    set wc3cg_car[4] = 'Sloa'
+    set wc3cg_car[5] = 'Amrf'
+    set wc3cg_car[6] = 'Aetl'
+    set wc3cg_car[7] = 'Aihn'
+    set wc3cg_car[8] = 'Ahar'
+    set wc3cg_car[9] = 'Arep'
+    set wc3cg_car[10] = 'AHhb'
+    set wc3cg_car[11] = 'AHbz'
+    set wc3cg_car[12] = 'AHtb'
+    set wc3cg_car[13] = 'AHtc'
+    set wc3cg_car[14] = 'AOcr'
+    set wc3cg_car[15] = 'AEev'
+    set wc3cg_carName[0] = "Agyv"
+    set wc3cg_carName[1] = "Asid"
+    set wc3cg_carName[2] = "Aneu"
+    set wc3cg_carName[3] = "Ane2"
+    set wc3cg_carName[4] = "Sloa"
+    set wc3cg_carName[5] = "Amrf"
+    set wc3cg_carName[6] = "Aetl"
+    set wc3cg_carName[7] = "Aihn"
+    set wc3cg_carName[8] = "Ahar"
+    set wc3cg_carName[9] = "Arep"
+    set wc3cg_carName[10] = "AHhb"
+    set wc3cg_carName[11] = "AHbz"
+    set wc3cg_carName[12] = "AHtb"
+    set wc3cg_carName[13] = "AHtc"
+    set wc3cg_carName[14] = "AOcr"
+    set wc3cg_carName[15] = "AEev"
+    set wc3cg_car[wc3cg_CAR_N] = 0
+    set wc3cg_carName[wc3cg_CAR_N] = ""
+    set wc3cg_carOk[wc3cg_CAR_N] = false
+    set wc3cg_carOld[wc3cg_CAR_N] = null
     loop
         exitwhen c >= wc3cg_CAR_N
         set wc3cg_carOld[c] = BlzGetAbilityTooltip(wc3cg_car[c], 0)
@@ -183,6 +215,72 @@ function wc3cg_CarProbe takes nothing returns nothing
         set c = c + 1
     endloop
     set v = null
+endfunction
+
+// v8.4: dong dau .pld (chi khi map khong con ability cho chuan nao co Tip): SetPlayerName(Player(27), "wc3cg#XXXX") roi goi ham nay.
+// Tra lai ten Player(27) ngay, thu ghi/doc tooltip cua XXXX va dung lam o cho [wc3cg_CAR_N].
+function wc3cg_CarHdr takes nothing returns nothing
+    local string s
+    local string id
+    local integer raw
+    local integer c = 0
+    local integer n = wc3cg_CAR_N
+    if not wc3cg_loading then
+        return
+    endif
+    set s = GetPlayerName(Player(27))
+    if SubString(s, 0, 6) != "wc3cg#" then
+        set s = null
+        return
+    endif
+    set id = SubString(s, 6, 10)
+    call SetPlayerName(Player(27), wc3cg_pnOld)
+    set raw = wc3cg_Raw(id)
+    loop
+        exitwhen c >= n or raw == 0
+        if wc3cg_car[c] == raw then
+            set raw = 0
+        endif
+        set c = c + 1
+    endloop
+    set wc3cg_carName[n] = id
+    set wc3cg_car[n] = raw
+    set wc3cg_carOk[n] = false
+    if raw != 0 then
+        set wc3cg_carOld[n] = BlzGetAbilityTooltip(raw, 0)
+        call BlzSetAbilityTooltip(raw, "wc3cg?probe", 0)
+        set wc3cg_carOk[n] = BlzGetAbilityTooltip(raw, 0) == "wc3cg?probe"
+        if wc3cg_carOk[n] then
+            call BlzSetAbilityTooltip(raw, "", 0)
+        endif
+    endif
+    set s = null
+    set id = null
+endfunction
+
+// v8.4: ket qua thu ghi/doc tung ability cho (hien khi nap that bai)
+function wc3cg_CarDiag takes nothing returns string
+    local integer c = 0
+    local string okS = ""
+    local string bad = ""
+    loop
+        exitwhen c > wc3cg_CAR_N
+        if c < wc3cg_CAR_N or StringLength(wc3cg_carName[c]) > 0 then
+            if wc3cg_carOk[c] then
+                set okS = okS + " " + wc3cg_carName[c]
+            else
+                set bad = bad + " " + wc3cg_carName[c]
+            endif
+        endif
+        set c = c + 1
+    endloop
+    if okS == "" then
+        set okS = " (không có)"
+    endif
+    if bad == "" then
+        set bad = " (không có)"
+    endif
+    return "thử ghi/đọc tooltip - OK:" + okS + " | hỏng:" + bad
 endfunction
 
 // Nap (hoac nap lai) CustomMapData\wc3mm_craft.pld. Luu tooltip goc cua cac ability 'cho' TRUOC va tra lai NGAY SAU Preloader.
@@ -202,12 +300,17 @@ function wc3cg_LoadFromPreloader takes nothing returns nothing
     set wc3cg_declared = 0
     set wc3cg_fKey = "#"
     set wc3cg_carHit = -1
+    set wc3cg_takeN = 0
     call wc3cg_CarProbe()
+    set wc3cg_pnOld = GetPlayerName(Player(27))
     set wc3cg_loading = true
     call Preloader(wc3cg_FILE)
     set wc3cg_loading = false
+    if GetPlayerName(Player(27)) != wc3cg_pnOld then
+        call SetPlayerName(Player(27), wc3cg_pnOld)
+    endif
     loop
-        exitwhen c >= wc3cg_CAR_N
+        exitwhen c > wc3cg_CAR_N
         if wc3cg_carOk[c] then
             call BlzSetAbilityTooltip(wc3cg_car[c], wc3cg_carOld[c], 0)
         endif
@@ -1113,13 +1216,17 @@ function wc3cg_Reload takes integer pid returns nothing
     set wc3cg_infoId[pid] = ""
     set wc3cg_page[pid] = 0
     if wc3cg_loaded then
-        call wc3cg_Msg(pid, "Đã nạp " + I2S(wc3cg_rN) + " công thức, " + I2S(wc3cg_iN) + " item (" + wc3cg_map + ").")
-    else
-        if wc3cg_loadN == 0 and not wc3cg_carOk[0] then
-            call wc3cg_Msg(pid, "|cffff7777Map này đã xóa ability 'Agyv' (map tối ưu SLK)|r: hãy xuất lại wc3mm_craft.pld bằng tool v8.3 trở lên (tự chọn ability dự phòng).")
+        if wc3cg_carHit > 0 then
+            call wc3cg_Msg(pid, "Đã nạp " + I2S(wc3cg_rN) + " công thức, " + I2S(wc3cg_iN) + " item (" + wc3cg_map + ", ability chở '" + wc3cg_carName[wc3cg_carHit] + "').")
         else
-            call wc3cg_Msg(pid, "|cffff7777Không đọc được Documents\\Warcraft III\\CustomMapData\\wc3mm_craft.pld|r (chưa xuất từ tool / sai thư mục).")
+            call wc3cg_Msg(pid, "Đã nạp " + I2S(wc3cg_rN) + " công thức, " + I2S(wc3cg_iN) + " item (" + wc3cg_map + ").")
         endif
+    elseif wc3cg_takeN == 0 then
+        call wc3cg_Msg(pid, "|cffff7777Không đọc được Documents\\Warcraft III\\CustomMapData\\wc3mm_craft.pld|r (chưa xuất từ tool / sai thư mục).")
+    elseif wc3cg_loadN == 0 then
+        call wc3cg_Msg(pid, "|cffff7777File wc3mm_craft.pld có " + I2S(wc3cg_takeN) + " dòng nhưng ability chở trong file không ghi/đọc được tooltip ở map này|r (" + wc3cg_CarDiag() + "). Hãy xuất lại .pld cho đúng map này bằng WC3_Craft_F8_Export v8.4 trở lên.")
+    else
+        call wc3cg_Msg(pid, "|cffff7777wc3mm_craft.pld đọc được " + I2S(wc3cg_loadN) + "/" + I2S(wc3cg_takeN) + " dòng nhưng không có công thức|r (map khác / file hỏng?). " + wc3cg_CarDiag())
     endif
     if wc3mm_cgOpen[pid] then
         call wc3cg_Render(pid)
