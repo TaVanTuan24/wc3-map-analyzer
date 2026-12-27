@@ -3372,7 +3372,7 @@ def pool_death_drops(sc, unit_names, item_ids):
         for arr, it, g in state["sets"]:
             if arr not in state["reads"]:
                 continue
-            us = [u for u in g if u in units] if g else []
+            us = [u for u in sorted(g) if u in units] if g else []
             if not us:
                 us = sorted(units)
             for u in us:

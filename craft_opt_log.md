@@ -298,3 +298,5 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (32/32 map pjass
 
 ### Kiểm thử
 - Thêm tests/test_craft_v814.py (4 test); pytest tests/test_craft*.py: 90 passed.
+
+- Sửa thứ tự uid ổn định trong pool_death_drops (duyệt sorted thay vì set) để .pld không đổi giữa các lần chạy: trước khi sửa, The Sacrifice cho .pld khác nhau giữa các lần chạy do thứ tự set phụ thuộc hash seed.
