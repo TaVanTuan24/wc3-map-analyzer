@@ -146,3 +146,107 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (23/23 map pjass
 - Masin 2: bảng rơi nạp lúc chạy từ unit/item đặt sẵn trong rect (cần đọc .doo).
 - GoH: RandomDistAddItem khi widget chết, chưa gắn được Boss.
 - Defi4nc3, Nickba, WarChasers, Black Road, Fantasy Life, WoW Reforged, FF Epic RPG: khảo sát tiếp.
+
+## Vòng 5 (2026-12-27 21:07:41 UTC+7) - v8.12
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (26/26 map pjass 0/0, 0 map tụt chỉ số).
+
+| Map | Trước (v8.11) | Sau v8.12 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 10 / 175 / 163 / 97 / 97 | 10 / 175 / 163 / 97 / 97 |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 0 | 406 / 547 / 209 / 0 / 0 |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 651 / 442 / 296 / 296 | 283 / 651 / 442 / 296 / 296 |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 174 / 147 / 14 / 14 | **17 / 174 / 147 / 14 / 22** |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 763 / 736 / 345 / 345 | 23 / 763 / 736 / 345 / 345 |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 501 / 1 / 0 / 0 | 27 / 501 / 1 / 0 / 0 |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 153 / 143 / 36 / 37 | **8 / 153 / 143 / 36 / 48** |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 330 / 231 / 63 / 63 | 46 / 330 / 231 / 63 / 63 |
+| 355750_WarChasers Edition Final.w3x | 0 / 17 / 17 / 0 / 0 | **0 / 19 / 19 / 6 / 6** |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 359 / 215 / 113 / 220 | **63 / 373 / 231 / 133 / 256** |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 599 / 320 / 2 / 2 | 225 / 599 / 320 / 2 / 2 |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 214 / 130 / 50 / 120 | **87 / 233 / 163 / 83 / 203** |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 696 / 453 / 139 / 153 | 243 / 696 / 453 / 139 / 153 |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| 892_TheImagicaRPGv3.8.w3x | 0 / 177 / 177 / 0 / 0 | **0 / 177 / 177 / 35 / 35** |
+| 2265_LEGENDS Divinity.w3x | 36 / 61 / 52 / 0 / 0 | **36 / 70 / 61 / 19 / 19** |
+| 102619_Tr1NiTY's ORPG v1.3 -P-.w3x | 14 / 187 / 163 / 88 / 111 | 14 / 187 / 163 / 88 / 111 |
+
+3 map mới tải vòng 5 (EpicWar): The Imagica RPG v3.8 (892), LEGENDS Divinity (2265), Tr1NiTY's ORPG v1.3 (102619). Ứng viên không chọn (Golden Gods 2.5/2.6, PhoenixICE, Gladiators v8) chuyển sang /workspace/wc3_craft_bench/maps_r5_unused/. Danh sách 26 map ghi trong BENCH_MAPS của bench.py.
+
+### Thay đổi kỹ thuật (wc3_craft.py)
+- `we_unit_death_drops`: unit đặt sẵn tạo bằng CreateUnit/gg_unit_* rồi gắn `TriggerRegisterUnitEvent(..., EVENT_UNIT_DEATH)` + `TriggerAddAction` tới hàm chứa `RandomDistAddItem` / thả item kiểu World Editor -> nguồn rơi unit -> item. Bỏ hero người chơi chọn và item không có trong danh sách item.
+- `parse_units_doo` + `doo_unit_drops`: đọc war3mapUnits.doo (v7/v8, subversion 9 và 11, có hoặc không có skin id của Reforged), lấy drop set gắn sẵn trên unit. Tự thử hai bố cục và chỉ nhận khi đọc hết file.
+- Chưa làm: giải mã rawcode dạng phép cộng/trừ chuỗi 4 byte của Masin 2 (script Masin bị giải mã lossy vì rawcode chứa byte không phải UTF-8) và lưới rect udg_locationMD.
+
+### Kiểm thử
+- Thêm tests/test_craft_v812.py (5 test); pytest tests/test_craft*.py: 81/81 passed.
+
+- Rebuild `/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe` (10.335.449 bytes, sha256 `63ac9135a676a90e1087a4ecc9d9899a31127fc2151484cfe5f381925a80c436`), spec giữ assets/wc3_builtin.zip. Smoke-test Wine: LEGENDS Divinity và Legend of the Dragon khớp từng byte với Linux Python. Imagica RPG có 0 công thức nên exe không ghi .pld (cảnh báo có sẵn), nhưng log exe vẫn nhận 34 item từ trigger chết unit đặt sẵn và 1 item từ .doo.
+- Commit `06b4e31` đã push lên `feat/inv18`.
+
+### Còn tồn (vòng sau)
+- Masin 2: rawcode bị tách bằng phép cộng chuỗi, script giải mã lossy; lưới rect udg_locationMD.
+- Guilds of Hyppos: RandomDistAddItem gắn vào destructable chết, chưa có nguồn Boss.
+- Tr1NiTY, Defi4nc3, Nickba: chưa tăng.
+
+## Vòng 6 (2026-12-27 14:25:12 UTC+7) - v8.13
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (29/29 map pjass 0/0, 0 map tụt chỉ số).
+
+| Map | Trước (v8.12) | Sau v8.13 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 10 / 175 / 163 / 97 / 97 | **56 / 220 / 163 / 97 / 97** |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 0 | 406 / 547 / 209 / 0 / 0 |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 651 / 442 / 296 / 296 | 283 / 651 / 442 / 296 / 296 |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 174 / 147 / 14 / 22 | 17 / 174 / 147 / 14 / 22 |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 763 / 736 / 345 / 345 | 23 / 763 / 736 / 345 / 345 |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 501 / 1 / 0 / 0 | 27 / 501 / 1 / 0 / 0 |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 153 / 143 / 36 / 48 | 8 / 153 / 143 / 36 / 48 |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 330 / 231 / 63 / 63 | 46 / 330 / 231 / 63 / 63 |
+| 355750_WarChasers Edition Final.w3x | 0 / 19 / 19 / 6 / 6 | 0 / 19 / 19 / 6 / 6 |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 373 / 231 / 133 / 256 | 63 / 373 / 231 / 133 / 256 |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 599 / 320 / 2 / 2 | 225 / 599 / 320 / 2 / 2 |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 233 / 163 / 83 / 203 | 87 / 233 / 163 / 83 / 203 |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 696 / 453 / 139 / 153 | 243 / 696 / 453 / 139 / 153 |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| 892_TheImagicaRPGv3.8.w3x | 0 / 177 / 177 / 35 / 35 | 0 / 177 / 177 / 35 / 35 |
+| 2265_LEGENDS Divinity.w3x | 36 / 70 / 61 / 19 / 19 | 36 / 70 / 61 / 19 / 19 |
+| 102619_Tr1NiTY's ORPG v1.3 -P-.w3x | 14 / 187 / 163 / 88 / 111 | 14 / 187 / 163 / 88 / 111 |
+| 183869_Dacia Orpg 1.29 PROS.w3x | 80 / 337 / 234 / 195 / 209 | 80 / 337 / 234 / 195 / 209 |
+| 321_Wars of Warcraft ORPG.w3x | 17 / 102 / 84 / 62 / 62 | 17 / 102 / 84 / 62 / 62 |
+| 213259_Golden Gods Orpg v2.6 Prot.w3x | 22 / 79 / 33 / 15 / 15 | **106 / 165 / 33 / 15 / 15** |
+
+3 map mới tải vòng 6 (EpicWar): Dacia ORPG 1.29 PROS (183869), Wars of Warcraft ORPG (321), Golden Gods ORPG 2.6 (213259). Danh sách 29 map ghi trong BENCH_MAPS của /workspace/wc3_craft_bench/bench.py.
+
+### Thay đổi kỹ thuật
+- index_var_recipes (wc3_craft.py): công thức theo chỉ số mảng item toàn cục — gán chỉ số hằng vào biến, xóa nguyên liệu bằng RemoveItem(GetItemOfTypeFromUnitBJ(u, arr[biến])), tạo kết quả bằng CreateItemLoc(arr[biến]). Golden Gods 2.6: công thức 22 → 106, item 79 → 165.
+- slot_upgrade_recipes (wc3_craft.py): nâng cấp/ghép theo ô hành trang — nhánh if có điều kiện GetItemTypeId(UnitItemInSlotBJ(u, slot))=='Ixxx', xóa đúng ô đó rồi tạo item mới. Defi4nc3: công thức 10 → 56, item 175 → 220. Golden Gods: +3 (ghép 2 viên ngọc giống nhau).
+- tools/wc3_craft_f8_export.py: map 0 công thức nhưng có item vẫn xuất .pld (Imagica 0 công thức / 177 item Boss/Shop; WarChasers 0 / 19), pjass 0/0. Chỉ từ chối khi không có cả công thức lẫn item.
+- Masin 2: bỏ qua theo yêu cầu, để dành sau. Khảo sát trước đó: cộng 32-bit big-endian chỉ khớp 68/8190 biểu thức '....' + '....'; cộng từng byte mod 256 khớp khoảng 1359; lưới rect udg_locationMD dựng từ gg_rct_check_Location_S/R/F.
+
+### Kiểm thử
+- Thêm tests/test_craft_v813.py (5 test); pytest tests/test_craft*.py: 86 passed.
+- Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10.340.594 bytes, sha256 9f1c7d59bb9ed85f3638c34bc0250768b6bba6d6c862b24a319cf3511fecd39c), spec giữ assets/wc3_builtin.zip. Smoke-test Wine: Golden Gods 2.6, Defi4nc3 và Imagica (0 công thức) khớp từng byte với Linux Python.
+
+### Còn tồn (vòng sau)
+- Masin 2: rawcode protector và lưới rect udg_locationMD.
+- Guilds of Hyppos: RandomDistAddItem khi widget chết, chưa có nguồn Boss.
+- Twilight's Eve Evo (2 drop_items), Nickba, Tr1NiTY, Black Road, Fantasy Life: boss-drop còn thiếu.

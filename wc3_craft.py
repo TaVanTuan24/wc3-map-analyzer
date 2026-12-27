@@ -3254,6 +3254,179 @@ def layered_drops(sc, unit_names, item_ids):
                         add(it, u)
     return out
 
+
+# ================================================================ v8.13: cong thuc qua chi so mang item + nang cap theo o hanh trang
+def _v813_int(tok):
+    tok = (tok or "").strip()
+    while tok.startswith("(") and tok.endswith(")"):
+        tok = tok[1:-1].strip()
+    if re.fullmatch(r"-?\d+", tok):
+        return int(tok)
+    m = re.fullmatch(r"\$([0-9A-Fa-f]+)", tok)
+    if m:
+        return int(m.group(1), 16)
+    m = re.fullmatch(r"'(.)'", tok)
+    if m:
+        return ord(m.group(1))
+    return None
+
+
+_V813_SET_IDX = re.compile(r"^\s*set\s+(\w+)\s*=\s*(\(?\s*-?\d+\s*\)?|\$[0-9A-Fa-f]+|'.')\s*$")
+_V813_ARR_SET = re.compile(r"^\s*set\s+(\w+)\[\s*([^\]]+?)\s*\]\s*=\s*('[^']{4}'|\$[0-9A-Fa-f]{8})\s*$")
+_V813_REM = re.compile(r"RemoveItem\(\s*GetItemOfTypeFromUnitBJ\(\s*[^,]+,\s*(\w+)\[\s*(\w+)\s*\]\s*\)\s*\)")
+_V813_CRE = re.compile(r"(?:CreateItem(?:Loc)?|UnitAddItemById\w*)\(\s*(\w+)\[\s*(\w+)\s*\]")
+
+
+def index_var_recipes(sc, names, min_recipes=3):
+    """v8.13: cong thuc viet theo chi so cua mot mang item toan cuc (vd Golden Gods):
+        set rv[1]='I007' ...
+        set Sv=1 / set tv=81 / set Tv=2
+        if(<co rv[Sv] va rv[tv]>)then
+            call RemoveItem(GetItemOfTypeFromUnitBJ(u, rv[Sv]))
+            call RemoveItem(GetItemOfTypeFromUnitBJ(u, rv[tv]))
+            call CreateItemLoc(rv[Tv], ...)
+    Moi khoi bat dau bang mot chuoi gan chi so; nguyen lieu = cac o mang bi xoa, ket qua = o mang duoc tao.
+    Chi nhan khi chi so la hang so va o mang chua dung 1 rawcode item."""
+    items = set(names)
+    arr = collections.defaultdict(dict)
+    bad = set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            m = _V813_ARR_SET.match(l)
+            if not m:
+                continue
+            k = _v813_int(m.group(2))
+            v = lit_id(m.group(3))
+            if k is None or v is None or v not in items:
+                continue
+            key = (m.group(1), k)
+            if key in arr[m.group(1)] and arr[m.group(1)][key] != v:
+                bad.add(key)
+            arr[m.group(1)][key] = v
+    table = {}
+    for a, d in arr.items():
+        dd = {k[1]: v for k, v in d.items() if k not in bad}
+        if len(dd) >= 5:
+            table[a] = dd
+    if not table:
+        return []
+    recs, seen = [], set()
+    for fn in sc.order:
+        start, _p, _r, lines = sc.F[fn]
+        env = {}
+        rem, res = [], []
+        line0 = start
+
+        def flush():
+            if rem and len(res) == 1:
+                ings = collections.Counter(rem)
+                key = (res[0], tuple(sorted(ings.items())))
+                if key not in seen and res[0] not in ings:
+                    seen.add(key)
+                    recs.append(dict(fn=fn, line=line0, events=[], results={res[0]: 1}, ingredients=dict(ings),
+                                     needs={}, other_conds=[], via=[fn], in_else=False, in_loop=False, ev="",
+                                     cat="combine", conf="high", reg_fn=fn,
+                                     mech="Công thức theo chỉ số mảng item (gán chỉ số -> xóa nguyên liệu -> tạo kết quả)"))
+
+        for k, l in enumerate(lines):
+            m = _V813_SET_IDX.match(l)
+            if m:
+                if res:
+                    flush()
+                    rem, res = [], []
+                env[m.group(1)] = _v813_int(m.group(2))
+                if not rem and not res:
+                    line0 = start + 1 + k
+                continue
+            for a, v in _V813_REM.findall(l):
+                if a in table and v in env and env[v] in table[a]:
+                    rem.append(table[a][env[v]])
+            for a, v in _V813_CRE.findall(l):
+                if a in table and v in env and env[v] in table[a]:
+                    res.append(table[a][env[v]])
+        if res:
+            flush()
+    return recs if len(recs) >= min_recipes else []
+
+
+_V813_SLOT_COND = re.compile(
+    r"GetItemTypeId\(\s*UnitItemInSlot(?:BJ)?\(\s*([^,]+?)\s*,\s*([^,\s]+)\s*\)\s*\)\s*==\s*('[^']{4}')")
+_V813_SLOT_REM = re.compile(r"RemoveItem\(\s*UnitItemInSlot(?:BJ)?\(\s*([^,]+?)\s*,\s*([^,\s]+)\s*\)\s*\)")
+_V813_CREATE_LIT = re.compile(r"(?:CreateItem(?:Loc)?|UnitAddItemById\w*)\(\s*('[^']{4}')")
+_V813_IFC = re.compile(r"^\s*if\s*\(?\s*(\w+)\s*\(\s*\)\s*\)?\s*then\s*$")
+
+
+def slot_upgrade_recipes(sc, names, min_recipes=3):
+    """v8.13: nang cap / ghep theo o hanh trang (vd Defi4nc3 Upgrade_*):
+        if(<dieu kien: GetItemTypeId(UnitItemInSlotBJ(u, slot))=='I03Q'>)then
+            call RemoveItem(UnitItemInSlotBJ(u, slot))
+            call CreateItemLoc('I03R', ...)
+    Nguyen lieu = item o cac o duoc kiem tra va bi xoa trong cung nhanh if; ket qua = item duoc tao ngay sau do."""
+    items = set(names)
+    conds = {}
+    for fn in sc.order:
+        _s, _p, ret, lines = sc.F[fn]
+        if "boolean" not in (ret or ""):
+            continue
+        b = "\n".join(lines)
+        ms = _V813_SLOT_COND.findall(b)
+        if ms and " or " not in b and b.count("return") <= 2:
+            conds[fn] = [(u.strip(), s.strip(), lit_id(i)) for u, s, i in ms]
+    if not conds:
+        return []
+    recs, seen = [], set()
+    for fn in sc.order:
+        start, _p, _r, lines = sc.F[fn]
+        stack = []          # [condfn or None, [removed (unit, slot)]]
+        for k, l in enumerate(lines):
+            m = _V813_IFC.match(l)
+            if m:
+                stack.append([m.group(1), []])
+                continue
+            if re.match(r"^\s*if\b", l):
+                stack.append([None, []])
+                continue
+            if re.match(r"^\s*else(if)?\b", l):
+                if stack:
+                    stack[-1] = [None, []]
+                continue
+            if re.match(r"^\s*endif\b", l):
+                if stack:
+                    stack.pop()
+                continue
+            m = _V813_SLOT_REM.search(l)
+            if m:
+                if stack:
+                    stack[-1][1].append((m.group(1).strip(), m.group(2).strip()))
+                continue
+            m = _V813_CREATE_LIT.search(l)
+            if not m or not stack:
+                continue
+            rid = lit_id(m.group(1))
+            if rid not in items:
+                continue
+            for c, removed in reversed(stack):
+                if c and c in conds and removed:
+                    ings = collections.Counter()
+                    for u, s, iid in conds[c]:
+                        if iid in items and (u, s) in removed:
+                            ings[iid] += 1
+                    if ings and rid not in ings:
+                        key = (rid, tuple(sorted(ings.items())))
+                        if key not in seen:
+                            seen.add(key)
+                            recs.append(dict(fn=fn, line=start + 1 + k, events=[], results={rid: 1},
+                                             ingredients=dict(ings), needs={}, other_conds=[], via=[fn],
+                                             in_else=False, in_loop=False, ev="", cat="upgrade", conf="high",
+                                             reg_fn=fn,
+                                             mech="Nâng cấp theo ô hành trang (kiểm tra item trong ô -> xóa ô -> tạo item mới)"))
+                    break
+                if removed:
+                    break
+    return recs if len(recs) >= min_recipes else []
+
+
+
 def norm_name(n):
     n = strip_codes(n)
     n = re.sub(r"\s*\[?\s*[Cc]ấp\s*(\d+)\s*\]?", r" [cấp \1]", n)
@@ -3941,6 +4114,20 @@ def build(res, output_dir=None, log=None):
                 except Exception as e:  # noqa: BLE001
                     tx = []
                     log("[!] Ghép đồ (%s): %s" % (lbl, e))
+                if tx:
+                    have = {(tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) for r in recs + treg}
+                    tx = [r for r in tx if (tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) not in have]
+                    if tx:
+                        log("[Ghép đồ] Công thức %s: %d công thức (hàm %s)"
+                            % (lbl, len(tx), ", ".join(sorted({r["reg_fn"] for r in tx}))))
+                        treg = treg + tx
+            for lbl, fnx in (("theo chỉ số mảng item", lambda: index_var_recipes(sc, names)),
+                             ("nâng cấp theo ô hành trang", lambda: slot_upgrade_recipes(sc, names))):
+                try:                # v8.13
+                    tx = fnx()
+                except Exception as e:  # noqa: BLE001
+                    tx = []
+                    log("[!] Ghép đồ (công thức %s): %s" % (lbl, e))
                 if tx:
                     have = {(tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) for r in recs + treg}
                     tx = [r for r in tx if (tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) not in have]

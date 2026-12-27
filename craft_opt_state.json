@@ -1,9 +1,9 @@
 {
-  "round": 4,
-  "updated_at": "2026-12-27 20:54:00 UTC+7",
+  "round": 6,
+  "updated_at": "2026-12-27 14:25:12 UTC+7",
   "repo": "/workspace/wc3_tool_mod_menu",
   "branch": "feat/inv18",
-  "version": "v8.11",
+  "version": "v8.13",
   "metrics_note": "uid_items = số item có rawcode Boss/Shop cho nút Tìm; drop_items = số item có nguồn rơi; n_drop_src = số bản ghi nguồn rơi",
   "maps_tested": [
     {
@@ -744,9 +744,9 @@
     "note": "spec giu assets/wc3_builtin.zip; smoke-test Wine: TKoK, GoH, Masin 2 -> .pld giong het byte voi Linux Python"
   },
   "next_priorities": [
-    "Masin rpg 2 5.36 (344790): bang roi udg_dropMonsterType/udg_dropItems duoc nap luc chay tu unit/item dat san trong cac rect udg_locationMD -> can doc war3mapUnits.doo / war3map.doo",
-    "Guilds of Hyppos (315645): RandomDistAddItem trong ham roi khi widget chet (bj_lastDyingWidget), trigger bi bao ve; can gan nguon roi chung hoac theo unit",
-    "Defi4nc3's ORPG, Nickba's ORPG, WarChasers, Black Road, Fantasy Life, WoW Reforged 4.5, FF Epic RPG: khao sat tiep recipe/drop con sot"
+    "Masin 2: giải mã rawcode protector (cộng 32-bit big-endian chỉ khớp 68/8190 biểu thức; cộng từng byte mod 256 khớp ~1359) và lưới rect udg_locationMD",
+    "Guilds of Hyppos: RandomDistAddItem khi destructable/widget chết",
+    "Twilight's Eve Evo: chỉ 2 drop_items; Nickba, Tr1NiTY, Black Road, Fantasy Life: boss-drop còn thiếu"
   ],
   "changes_round2": [
     "A) sig_recipes/recipe_sig_fns: RecipeSYS theo chữ ký hàm (integer x6 nguyên liệu ghi vào ô mảng liên tiếp + integer kết quả ghi vào mảng khác), không phụ thuộc tên (s__recipe_create Thiên Kiếm, 'fw' Kiếm Thế)",
@@ -1562,5 +1562,1754 @@
     "roi theo loai quai: if/elseif CAT[REG[..]]==N hoac >=A and <=B -> POOL[GetRandomInt(..)] -> moi unit thuoc loai do",
     "loc hero nguoi choi (playable_hero_types), khu trung unit da co nguon roi; khong hardcode ten map/ham"
   ],
-  "tests_round4": "pytest 8 file craft (gom tests/test_craft_v811.py, 3 test): 76 passed; toan bo tests/: 411 passed, 2 skipped, 3 failed (3 test test_modmenu_custom_ui da fail san o ff5a617); bench 23 map pjass 0/0, khong chi so nao giam"
+  "tests_round4": "pytest 8 file craft (gom tests/test_craft_v811.py, 3 test): 76 passed; toan bo tests/: 411 passed, 2 skipped, 3 failed (3 test test_modmenu_custom_ui da fail san o ff5a617); bench 23 map pjass 0/0, khong chi so nao giam",
+  "new_maps_round5": [
+    {
+      "file": "892_TheImagicaRPGv3.8.w3x",
+      "epicwar_id": 892,
+      "name": "The Imagica RPG v3.8"
+    },
+    {
+      "file": "2265_LEGENDS Divinity.w3x",
+      "epicwar_id": 2265,
+      "name": "LEGENDS Divinity"
+    },
+    {
+      "file": "102619_Tr1NiTY's ORPG v1.3 -P-.w3x",
+      "epicwar_id": 102619,
+      "name": "Tr1NiTY's ORPG v1.3"
+    }
+  ],
+  "r5_before": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "shop_items": 99,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 32,
+      "secs": 1.5,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 50 công thức (hàm fw)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 50 công thức (hàm fw)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 32 item",
+        "[Ghép đồ] JASS: 50 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "shop_items": 101,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 61,
+      "secs": 1.4,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 61 item",
+        "[Ghép đồ] JASS: 37 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 10,
+      "items": 175,
+      "uid_items": 163,
+      "drop_items": 97,
+      "shop_items": 66,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 97,
+      "secs": 1.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 97 item",
+        "[Ghép đồ] JASS: 10 công thức, 317 lệnh tạo item khác"
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "shop_items": 209,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 1.1,
+      "log": [
+        "[Ghép đồ] JASS: 0 công thức, 11 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 406 công thức (493 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 651,
+      "uid_items": 442,
+      "drop_items": 296,
+      "shop_items": 251,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 296,
+      "secs": 5.3,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 296 item",
+        "[Ghép đồ] JASS: 256 công thức, 1012 lệnh tạo item khác"
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "shop_items": 98,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 251,
+      "secs": 3.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 251 item",
+        "[Ghép đồ] JASS: 13 công thức, 364 lệnh tạo item khác"
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 174,
+      "uid_items": 147,
+      "drop_items": 14,
+      "shop_items": 133,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 14,
+      "secs": 1.3,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 4 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 8 nguồn rơi",
+        "[Ghép đồ] JASS: 16 công thức, 69 lệnh tạo item khác"
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "shop_items": 408,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 345,
+      "secs": 7.5,
+      "log": [
+        "[Ghép đồ] Bảng rơi nhiều lớp (Boss/loại quái): 345 item",
+        "[Ghép đồ] JASS: 3 công thức, 72 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 20 công thức (20 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "shop_items": 12,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 2.9,
+      "log": [
+        "[Ghép đồ] JASS: 27 công thức, 134 lệnh tạo item khác"
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "shop_items": 83,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 6.2,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 515 công thức (hàm MOx, m1x)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 515 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 153,
+      "uid_items": 143,
+      "drop_items": 36,
+      "shop_items": 109,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 37,
+      "secs": 5.0,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 25 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 12 nguồn rơi",
+        "[Ghép đồ] JASS: 8 công thức, 184 lệnh tạo item khác"
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "shop_items": 1,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 1157,
+      "secs": 2.8,
+      "log": [
+        "[Ghép đồ] Công thức bảng tham số (kết quả, thợ, công thức, cặp nguyên liệu/số lượng): 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng rơi dạng tham số (unit, tỉ lệ, item ...): 387 item",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 387 item",
+        "[Ghép đồ] JASS: 100 công thức, 23 lệnh tạo item khác"
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "shop_items": 84,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 33,
+      "secs": 0.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 33 item",
+        "[Ghép đồ] JASS: 7 công thức, 44 lệnh tạo item khác"
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 63,
+      "secs": 2.0,
+      "log": [
+        "[Ghép đồ] Công thức mảng song song cùng chỉ số: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 63 item",
+        "[Ghép đồ] JASS: 46 công thức, 84 lệnh tạo item khác"
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 17,
+      "uid_items": 17,
+      "drop_items": 0,
+      "shop_items": 17,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 0.3,
+      "log": [
+        "[Ghép đồ] JASS: 0 công thức, 20 lệnh tạo item khác"
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 359,
+      "uid_items": 215,
+      "drop_items": 113,
+      "shop_items": 119,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 220,
+      "secs": 3.3,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 85 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 6 nguồn rơi",
+        "[Ghép đồ] JASS: 36 công thức, 250 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 26 công thức (1 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 599,
+      "uid_items": 320,
+      "drop_items": 2,
+      "shop_items": 318,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 2,
+      "secs": 3.8,
+      "log": [
+        "[Ghép đồ] Công thức gán biến + gọi hàm đăng ký: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 2 item",
+        "[Ghép đồ] JASS: 219 công thức, 194 lệnh tạo item khác"
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "shop_items": 10,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 175,
+      "secs": 1.2,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 175 item",
+        "[Ghép đồ] JASS: 160 công thức, 1205 lệnh tạo item khác"
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 214,
+      "uid_items": 130,
+      "drop_items": 50,
+      "shop_items": 113,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 120,
+      "secs": 0.7,
+      "log": [
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 115 nguồn rơi",
+        "[Ghép đồ] JASS: 87 công thức, 25 lệnh tạo item khác"
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "shop_items": 79,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 5.9,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 533 công thức (hàm FRC, FRP)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 533 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "shop_items": 80,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 891,
+      "secs": 6.6,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 522 công thức (hàm Lbx)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 379 item",
+        "[Ghép đồ] JASS: 522 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 696,
+      "uid_items": 453,
+      "drop_items": 139,
+      "shop_items": 315,
+      "carrier": "Asid",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 153,
+      "secs": 3.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 138 item",
+        "[Ghép đồ] JASS: 210 công thức, 180 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 7 công thức (33 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "shop_items": 186,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 3425,
+      "secs": 4.7,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1022 item",
+        "[Ghép đồ] JASS: 323 công thức, 3658 lệnh tạo item khác"
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 177,
+      "uid_items": 177,
+      "drop_items": 0,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 0.6,
+      "log": [
+        "[Ghép đồ] JASS: 0 công thức, 15 lệnh tạo item khác"
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 61,
+      "uid_items": 52,
+      "drop_items": 0,
+      "shop_items": 52,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 0.5,
+      "log": [
+        "[Ghép đồ] JASS: 36 công thức, 4 lệnh tạo item khác"
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 187,
+      "uid_items": 163,
+      "drop_items": 88,
+      "shop_items": 76,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 111,
+      "secs": 1.0,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 87 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 17 nguồn rơi",
+        "[Ghép đồ] JASS: 14 công thức, 173 lệnh tạo item khác"
+      ]
+    }
+  },
+  "r5_after": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "shop_items": 99,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 32,
+      "secs": 1.5,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 50 công thức (hàm fw)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 50 công thức (hàm fw)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 32 item",
+        "[Ghép đồ] JASS: 50 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "shop_items": 101,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 61,
+      "secs": 1.4,
+      "log": [
+        "[Ghép đồ] RecipeSYS theo chữ ký hàm: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 36 công thức (hàm s__recipe_create)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 61 item",
+        "[Ghép đồ] JASS: 37 công thức, 0 lệnh tạo item khác"
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 10,
+      "items": 175,
+      "uid_items": 163,
+      "drop_items": 97,
+      "shop_items": 66,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 97,
+      "secs": 1.1,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 97 item",
+        "[Ghép đồ] JASS: 10 công thức, 317 lệnh tạo item khác"
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "shop_items": 209,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 1.2,
+      "log": [
+        "[Ghép đồ] JASS: 0 công thức, 11 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 406 công thức (493 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 651,
+      "uid_items": 442,
+      "drop_items": 296,
+      "shop_items": 251,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 296,
+      "secs": 5.3,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 296 item",
+        "[Ghép đồ] JASS: 256 công thức, 1012 lệnh tạo item khác"
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "shop_items": 98,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 251,
+      "secs": 3.4,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 251 item",
+        "[Ghép đồ] JASS: 13 công thức, 364 lệnh tạo item khác"
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 174,
+      "uid_items": 147,
+      "drop_items": 14,
+      "shop_items": 133,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 22,
+      "secs": 1.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 4 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 8 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 8 nguồn rơi",
+        "[Ghép đồ] JASS: 16 công thức, 69 lệnh tạo item khác"
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "shop_items": 408,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 345,
+      "secs": 7.6,
+      "log": [
+        "[Ghép đồ] Bảng rơi nhiều lớp (Boss/loại quái): 345 item",
+        "[Ghép đồ] JASS: 3 công thức, 72 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 20 công thức (20 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "shop_items": 12,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 0,
+      "secs": 3.2,
+      "log": [
+        "[Ghép đồ] JASS: 27 công thức, 134 lệnh tạo item khác"
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "shop_items": 83,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 6.3,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 515 công thức (hàm MOx, m1x)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 515 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 153,
+      "uid_items": 143,
+      "drop_items": 36,
+      "shop_items": 109,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 48,
+      "secs": 5.4,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 25 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 11 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 12 nguồn rơi",
+        "[Ghép đồ] JASS: 8 công thức, 184 lệnh tạo item khác"
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "shop_items": 1,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 1157,
+      "secs": 3.1,
+      "log": [
+        "[Ghép đồ] Công thức bảng tham số (kết quả, thợ, công thức, cặp nguyên liệu/số lượng): 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 99 công thức (hàm goD)",
+        "[Ghép đồ] Bảng rơi dạng tham số (unit, tỉ lệ, item ...): 387 item",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 387 item",
+        "[Ghép đồ] JASS: 100 công thức, 23 lệnh tạo item khác"
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "shop_items": 84,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 33,
+      "secs": 0.5,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 33 item",
+        "[Ghép đồ] JASS: 7 công thức, 44 lệnh tạo item khác"
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 63,
+      "secs": 2.0,
+      "log": [
+        "[Ghép đồ] Công thức mảng song song cùng chỉ số: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 43 công thức (hàm JLJILI[])",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 63 item",
+        "[Ghép đồ] JASS: 46 công thức, 84 lệnh tạo item khác"
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 19,
+      "uid_items": 19,
+      "drop_items": 6,
+      "shop_items": 17,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 6,
+      "secs": 0.4,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 6 item",
+        "[Ghép đồ] JASS: 0 công thức, 20 lệnh tạo item khác"
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 373,
+      "uid_items": 231,
+      "drop_items": 133,
+      "shop_items": 119,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 256,
+      "secs": 3.4,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 85 item",
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 36 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 6 nguồn rơi",
+        "[Ghép đồ] JASS: 36 công thức, 250 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 26 công thức (1 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 599,
+      "uid_items": 320,
+      "drop_items": 2,
+      "shop_items": 318,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 2,
+      "secs": 4.0,
+      "log": [
+        "[Ghép đồ] Công thức gán biến + gọi hàm đăng ký: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 162 công thức (hàm I100Il)",
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 2 item",
+        "[Ghép đồ] JASS: 219 công thức, 194 lệnh tạo item khác"
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "shop_items": 10,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 175,
+      "secs": 1.2,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 175 item",
+        "[Ghép đồ] JASS: 160 công thức, 1205 lệnh tạo item khác"
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 233,
+      "uid_items": 163,
+      "drop_items": 83,
+      "shop_items": 113,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 203,
+      "secs": 0.8,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 83 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 115 nguồn rơi",
+        "[Ghép đồ] JASS: 87 công thức, 25 lệnh tạo item khác"
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "shop_items": 79,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 791,
+      "secs": 5.9,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 533 công thức (hàm FRC, FRP)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 351 item",
+        "[Ghép đồ] JASS: 533 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "shop_items": 80,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 891,
+      "secs": 6.6,
+      "log": [
+        "[Ghép đồ] Bảng công thức đăng ký trong script: 522 công thức (hàm Lbx)",
+        "[Ghép đồ] Bảng rơi đăng ký trong script: 379 item",
+        "[Ghép đồ] JASS: 522 công thức, 3 lệnh tạo item khác"
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 696,
+      "uid_items": 453,
+      "drop_items": 139,
+      "shop_items": 315,
+      "carrier": "Asid",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 153,
+      "secs": 3.2,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 138 item",
+        "[Ghép đồ] JASS: 210 công thức, 180 lệnh tạo item khác",
+        "[Ghép đồ] Tooltip: 7 công thức (33 tên nguyên liệu chưa khớp)"
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "shop_items": 186,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 3425,
+      "secs": 4.6,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 1022 item",
+        "[Ghép đồ] JASS: 323 công thức, 3658 lệnh tạo item khác"
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 177,
+      "uid_items": 177,
+      "drop_items": 35,
+      "shop_items": 177,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 35,
+      "secs": 0.6,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 34 item",
+        "[Ghép đồ] Drop set cua unit dat san (war3mapUnits.doo): 1 item",
+        "[Ghép đồ] JASS: 0 công thức, 15 lệnh tạo item khác"
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 70,
+      "uid_items": 61,
+      "drop_items": 19,
+      "shop_items": 52,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 19,
+      "secs": 0.5,
+      "log": [
+        "[Ghép đồ] Unit dat san gan trigger chet (RandomDistAddItem): 19 item",
+        "[Ghép đồ] JASS: 36 công thức, 4 lệnh tạo item khác"
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 187,
+      "uid_items": 163,
+      "drop_items": 88,
+      "shop_items": 76,
+      "carrier": "Agyv",
+      "pjass": [
+        0,
+        0
+      ],
+      "n_drop_src": 111,
+      "secs": 0.9,
+      "log": [
+        "[Ghép đồ] Trigger quái/Boss chết tạo item: 87 item",
+        "[Ghép đồ] Trigger chết theo biến unit: gắn quái cho 17 nguồn rơi",
+        "[Ghép đồ] JASS: 14 công thức, 173 lệnh tạo item khác"
+      ]
+    }
+  },
+  "changes_round5": [
+    "we_unit_death_drops",
+    "parse_units_doo/doo_unit_drops"
+  ],
+  "tests_round5": "tests/test_craft*.py: 81 passed",
+  "exe_round5": {
+    "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
+    "bytes": 10335449,
+    "sha256": "63ac9135a676a90e1087a4ecc9d9899a31127fc2151484cfe5f381925a80c436",
+    "smoke": {
+      "2265_LEGENDS Divinity.w3x": "byte-identical",
+      "87069_Legend Of The Dragon v1000.w3x": "byte-identical",
+      "892_TheImagicaRPGv3.8.w3x": "exe khong ghi .pld vi map co 0 cong thuc (canh bao co san); log exe van thay 34+1 item drop moi"
+    },
+    "commit": "06b4e31"
+  },
+  "new_maps_round6": [
+    {
+      "file": "183869_Dacia Orpg 1.29 PROS.w3x",
+      "epicwar_id": 183869,
+      "name": "Dacia ORPG 1.29 PROS"
+    },
+    {
+      "file": "321_Wars of Warcraft ORPG.w3x",
+      "epicwar_id": 321,
+      "name": "Wars of Warcraft ORPG"
+    },
+    {
+      "file": "213259_Golden Gods Orpg v2.6 Prot.w3x",
+      "epicwar_id": 213259,
+      "name": "Golden Gods ORPG 2.6"
+    }
+  ],
+  "r6_before": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "n_drop_src": 32,
+      "shop_items": 99,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "n_drop_src": 61,
+      "shop_items": 101,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 10,
+      "items": 175,
+      "uid_items": 163,
+      "drop_items": 97,
+      "n_drop_src": 97,
+      "shop_items": 66,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "shop_items": 209,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 651,
+      "uid_items": 442,
+      "drop_items": 296,
+      "n_drop_src": 296,
+      "shop_items": 251,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "n_drop_src": 251,
+      "shop_items": 98,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 174,
+      "uid_items": 147,
+      "drop_items": 14,
+      "n_drop_src": 22,
+      "shop_items": 133,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "n_drop_src": 345,
+      "shop_items": 408,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "shop_items": 12,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "shop_items": 83,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 153,
+      "uid_items": 143,
+      "drop_items": 36,
+      "n_drop_src": 48,
+      "shop_items": 109,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "n_drop_src": 1157,
+      "shop_items": 1,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "n_drop_src": 33,
+      "shop_items": 84,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "n_drop_src": 63,
+      "shop_items": 177,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 19,
+      "uid_items": 19,
+      "drop_items": 6,
+      "n_drop_src": 6,
+      "shop_items": 17,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 373,
+      "uid_items": 231,
+      "drop_items": 133,
+      "n_drop_src": 256,
+      "shop_items": 119,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 599,
+      "uid_items": 320,
+      "drop_items": 2,
+      "n_drop_src": 2,
+      "shop_items": 318,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "n_drop_src": 175,
+      "shop_items": 10,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 233,
+      "uid_items": 163,
+      "drop_items": 83,
+      "n_drop_src": 203,
+      "shop_items": 113,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "shop_items": 79,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "n_drop_src": 891,
+      "shop_items": 80,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 696,
+      "uid_items": 453,
+      "drop_items": 139,
+      "n_drop_src": 153,
+      "shop_items": 315,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "n_drop_src": 3425,
+      "shop_items": 186,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 177,
+      "uid_items": 177,
+      "drop_items": 35,
+      "n_drop_src": 35,
+      "shop_items": 177,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 70,
+      "uid_items": 61,
+      "drop_items": 19,
+      "n_drop_src": 19,
+      "shop_items": 52,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 187,
+      "uid_items": 163,
+      "drop_items": 88,
+      "n_drop_src": 111,
+      "shop_items": 76,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "183869_Dacia Orpg 1.29 PROS.w3x": {
+      "recipes": 80,
+      "items": 337,
+      "uid_items": 234,
+      "drop_items": 195,
+      "n_drop_src": 209,
+      "shop_items": 45,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "321_Wars of Warcraft ORPG.w3x": {
+      "recipes": 17,
+      "items": 102,
+      "uid_items": 84,
+      "drop_items": 62,
+      "n_drop_src": 62,
+      "shop_items": 25,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "213259_Golden Gods Orpg v2.6 Prot.w3x": {
+      "recipes": 22,
+      "items": 79,
+      "uid_items": 33,
+      "drop_items": 15,
+      "n_drop_src": 15,
+      "shop_items": 18,
+      "pjass": [
+        0,
+        0
+      ]
+    }
+  },
+  "r6_after": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "n_drop_src": 32,
+      "shop_items": 99,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "n_drop_src": 61,
+      "shop_items": 101,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 56,
+      "items": 220,
+      "uid_items": 163,
+      "drop_items": 97,
+      "n_drop_src": 97,
+      "shop_items": 66,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "shop_items": 209,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 651,
+      "uid_items": 442,
+      "drop_items": 296,
+      "n_drop_src": 296,
+      "shop_items": 251,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "n_drop_src": 251,
+      "shop_items": 98,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 174,
+      "uid_items": 147,
+      "drop_items": 14,
+      "n_drop_src": 22,
+      "shop_items": 133,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "n_drop_src": 345,
+      "shop_items": 408,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "shop_items": 12,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "shop_items": 83,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 153,
+      "uid_items": 143,
+      "drop_items": 36,
+      "n_drop_src": 48,
+      "shop_items": 109,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "n_drop_src": 1157,
+      "shop_items": 1,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "n_drop_src": 33,
+      "shop_items": 84,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "n_drop_src": 63,
+      "shop_items": 177,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 19,
+      "uid_items": 19,
+      "drop_items": 6,
+      "n_drop_src": 6,
+      "shop_items": 17,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 373,
+      "uid_items": 231,
+      "drop_items": 133,
+      "n_drop_src": 256,
+      "shop_items": 119,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 599,
+      "uid_items": 320,
+      "drop_items": 2,
+      "n_drop_src": 2,
+      "shop_items": 318,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "n_drop_src": 175,
+      "shop_items": 10,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 233,
+      "uid_items": 163,
+      "drop_items": 83,
+      "n_drop_src": 203,
+      "shop_items": 113,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "shop_items": 79,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "n_drop_src": 891,
+      "shop_items": 80,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 696,
+      "uid_items": 453,
+      "drop_items": 139,
+      "n_drop_src": 153,
+      "shop_items": 315,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "n_drop_src": 3425,
+      "shop_items": 186,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 177,
+      "uid_items": 177,
+      "drop_items": 35,
+      "n_drop_src": 35,
+      "shop_items": 177,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 70,
+      "uid_items": 61,
+      "drop_items": 19,
+      "n_drop_src": 19,
+      "shop_items": 52,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 187,
+      "uid_items": 163,
+      "drop_items": 88,
+      "n_drop_src": 111,
+      "shop_items": 76,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "183869_Dacia Orpg 1.29 PROS.w3x": {
+      "recipes": 80,
+      "items": 337,
+      "uid_items": 234,
+      "drop_items": 195,
+      "n_drop_src": 209,
+      "shop_items": 45,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "321_Wars of Warcraft ORPG.w3x": {
+      "recipes": 17,
+      "items": 102,
+      "uid_items": 84,
+      "drop_items": 62,
+      "n_drop_src": 62,
+      "shop_items": 25,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "213259_Golden Gods Orpg v2.6 Prot.w3x": {
+      "recipes": 106,
+      "items": 165,
+      "uid_items": 33,
+      "drop_items": 15,
+      "n_drop_src": 15,
+      "shop_items": 18,
+      "pjass": [
+        0,
+        0
+      ]
+    }
+  },
+  "changes_round6": [
+    "index_var_recipes: công thức viết theo chỉ số của mảng item toàn cục (set idx=hằng; RemoveItem(GetItemOfTypeFromUnitBJ(u, arr[idx])) -> nguyên liệu; CreateItemLoc(arr[idx]) -> kết quả). Golden Gods 2.6: +81 công thức.",
+    "slot_upgrade_recipes: nâng cấp/ghép theo ô hành trang (điều kiện GetItemTypeId(UnitItemInSlotBJ(u, slot))=='Ixxx' trong nhánh if có RemoveItem(UnitItemInSlotBJ(u, slot)) rồi tạo item mới). Defi4nc3: +46; Golden Gods: +3 (ghép 2 viên ngọc giống nhau).",
+    "tools/wc3_craft_f8_export.py: map 0 công thức nhưng có item vẫn xuất .pld (chỉ từ chối khi không có cả công thức lẫn item). Imagica 177 item, WarChasers 19 item, pjass 0/0.",
+    "Masin 2: bỏ qua theo yêu cầu; ghi chú lại để dành sau."
+  ],
+  "tests_round6": "tests/test_craft*.py: 86 passed (gồm tests/test_craft_v813.py, 5 test); bench 29 map pjass 0/0, 0 regression",
+  "exe_round6": {
+    "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
+    "bytes": 10340594,
+    "sha256": "9f1c7d59bb9ed85f3638c34bc0250768b6bba6d6c862b24a319cf3511fecd39c",
+    "smoke": {
+      "213259_Golden Gods Orpg v2.6 Prot.w3x": "byte-identical",
+      "256667_Defi4nc3's ORPG! V0.18F!.w3x": "byte-identical",
+      "892_TheImagicaRPGv3.8.w3x": "byte-identical (0 công thức, 177 item Boss/Shop, exe đã xuất .pld)"
+    }
+  }
 }

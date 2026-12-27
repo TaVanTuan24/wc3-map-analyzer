@@ -300,8 +300,9 @@ def main(argv=None):
         import wc3_craft_pld as PLD
         db = PLD.db_from_map(map_path, log=safe_log)
         stem = os.path.splitext(os.path.basename(map_path))[0]
-        if not getattr(db, "recipes", None):
-            print("\nCẢNH BÁO: Không tìm thấy công thức ghép đồ nào trong map này.")
+        # v8.13: map 0 công thức nhưng có item (Boss/Shop, nút Tìm trong F8) vẫn xuất .pld chỉ gồm bản ghi I|
+        if not getattr(db, "recipes", None) and not getattr(db, "items", None):
+            print("\nCẢNH BÁO: Không tìm thấy công thức ghép đồ hay item nào trong map này.")
             print("File cũ (nếu có) sẽ KHÔNG bị ghi đè.")
             pause(do_pause)
             return 4
