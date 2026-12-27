@@ -242,15 +242,14 @@ def export_craft_pld(db, out_path, map_name=""):
             fh.write(data)
         os.replace(tmp, out_path)
     except OSError:
-        # Windows Defender Controlled Folder Access / OneDrive co the chan tao file .tmp
-        # (tra ve FileNotFoundError hoac PermissionError) -> ghi thang vao file dich
+        # Windows Defender Controlled Folder Access / OneDrive co the chan tao/doi ten file .tmp
+        # (FileNotFoundError, PermissionError, Errno 9 EBADF ...) -> xoa .tmp (bo qua loi) roi ghi thang file dich
         try:
-            if os.path.exists(tmp):
-                os.remove(tmp)
+            os.unlink(tmp)
         except OSError:
             pass
-        with open(out_path, "wb") as fh:
-            fh.write(data)
+        with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
     lines = text.split("\r\n")
     return dict(recipe_count=sum(1 for r in recs if r.startswith("R|")),
                 item_count=sum(1 for r in recs if r.startswith("I|")),

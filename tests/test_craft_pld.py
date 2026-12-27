@@ -294,3 +294,180 @@ def test_real_map_uids(mockiem_db):
     with_u = [r.split("|") for r in recs if r.startswith("I|") and len(r.split("|")) == 5]
     assert len(with_u) >= 30
     assert any("D:" in f[4] for f in with_u)
+
+
+
+# ------------------------------------------------------------------ v8.3: Errno 9 EBADF + hashtable ingredient-adder
+def _load_exporter():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("wc3_craft_f8_export_t", os.path.join(ROOT, "tools", "wc3_craft_f8_export.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_ebadf_documents_falls_back_beside_exe(tmp_path, monkeypatch, capsys):
+    """v8.3: OneDrive / Controlled Folder Access tra ve OSError(EBADF) khi ghi vao Documents -> xuat du phong canh .exe."""
+    import errno
+    E = _load_exporter()
+    db = fake_db()
+    want_path = str(tmp_path / "ref.pld")
+    P.export_craft_pld(db, want_path, map_name="map")
+    want = open(want_path, "rb").read()
+
+    docs = tmp_path / "OneDrive" / "Documents"
+    (docs / "Warcraft III" / "CustomMapData").mkdir(parents=True)
+    exe_dir = tmp_path / "exe"
+    exe_dir.mkdir()
+    monkeypatch.chdir(exe_dir)
+    monkeypatch.setattr(E, "documents_candidates", lambda: [str(docs)])
+    monkeypatch.setattr(P, "db_from_map", lambda path, log=None: db)
+    real_open = open
+
+    def ebadf_open(path, mode="r", *a, **k):
+        if str(docs) in os.path.abspath(str(path)) and ("w" in mode or "a" in mode):
+            raise OSError(errno.EBADF, "Bad file descriptor")
+        return real_open(path, mode, *a, **k)
+
+    monkeypatch.setattr("builtins.open", ebadf_open)
+    mp = tmp_path / "map.w3x"
+    mp.write_bytes(b"x")
+    rc = E.main([str(mp), "--no-pause"])
+    monkeypatch.undo()
+    out = capsys.readouterr().out
+    fb = exe_dir / "wc3mm_craft.pld"
+    assert rc == 0, out
+    assert fb.read_bytes() == want
+    assert "Bad file descriptor" in out and "ĐÃ XUẤT XONG" in out
+    assert not os.listdir(str(docs / "Warcraft III" / "CustomMapData"))   # khong sot .tmp
+
+    # os.makedirs trong default_out_path bi EBADF -> fallback_out_path() gon gang
+    def bad_makedirs(*a, **k):
+        raise OSError(errno.EBADF, "Bad file descriptor")
+
+    monkeypatch.chdir(exe_dir)
+    monkeypatch.setattr(E, "documents_candidates", lambda: [str(tmp_path / "nodocs")])
+    monkeypatch.setattr(E.os, "makedirs", bad_makedirs)
+    assert E.default_out_path() == os.path.join(str(exe_dir), "wc3mm_craft.pld")
+    monkeypatch.undo()
+
+    # loi o noi khac -> in 'Tai: file:dong in ham'
+    def boom(path, log=None):
+        raise OSError(errno.EBADF, "Bad file descriptor")
+
+    monkeypatch.setattr(P, "db_from_map", boom)
+    rc = E.main([str(mp), str(tmp_path / "o.pld"), "--no-pause"])
+    out = capsys.readouterr().out
+    assert rc == 5 and "Lý do: OSError" in out and "Tại: test_craft_pld.py:" in out and "in boom" in out
+
+
+def test_pld_ebadf_on_tmp_write_direct_fallback(tmp_path, monkeypatch):
+    import errno
+    db = fake_db()
+    ref = str(tmp_path / "ref.pld")
+    P.export_craft_pld(db, ref)
+    real_open = open
+
+    def ebadf_tmp(path, mode="r", *a, **k):
+        if str(path).endswith(".tmp") and "w" in mode:
+            raise OSError(errno.EBADF, "Bad file descriptor")
+        return real_open(path, mode, *a, **k)
+
+    monkeypatch.setattr("builtins.open", ebadf_tmp)
+    out = str(tmp_path / "d" / "wc3mm_craft.pld")
+    P.export_craft_pld(db, out)
+    monkeypatch.undo()
+    assert open(out, "rb").read() == open(ref, "rb").read()
+    assert not os.path.exists(out + ".tmp")
+
+
+HASH_JASS = r'''globals
+hashtable Nv=InitHashtable()
+integer gq=0
+integer array Dq
+integer array fq
+integer array Fq
+integer array LB
+integer array mB
+integer array qU
+endglobals
+function oOx takes nothing returns integer
+set gq=gq
+return gq+100
+endfunction
+function Lbx takes integer iyx returns integer
+local integer xbx=gq+1
+set Dq[xbx]=iyx
+set fq[xbx]=oOx()
+set Fq[xbx]=0
+set gq=xbx
+return xbx
+endfunction
+function LNx takes integer xbx,integer iIx,integer xhx returns integer
+call SaveInteger(Nv,(fq[xbx]),(2*Fq[xbx]),(iIx))
+call SaveInteger(Nv,(fq[xbx]),(2*Fq[xbx]+1),(xhx))
+set Fq[xbx]=Fq[xbx]+1
+return xbx
+endfunction
+function X_x takes integer xbx,integer Xpx,integer xhx returns integer
+loop
+exitwhen Xpx>=mB[xbx]
+call SaveInteger(Nv,(LB[xbx]),(Xpx-xhx),(LoadInteger(Nv,(LB[xbx]),(Xpx))))
+set Xpx=Xpx+1
+endloop
+return xbx
+endfunction
+function Tax takes integer xbx,integer bWx,integer Tnx returns integer
+if Tnx<=0 then
+return 0
+endif
+call SaveInteger(Nv,(qU[xbx]),(bWx),(Tnx))
+set mB[xbx]=mB[xbx]+1
+return xbx
+endfunction
+function Dec takes integer xbx,integer a,integer b returns integer
+call SaveInteger(Nv,(qU[xbx]),(a),(b))
+call SaveInteger(Nv,(qU[xbx]),(b),(a))
+return xbx
+endfunction
+function LBx takes nothing returns nothing
+call LNx(LNx(Lbx('I00U'),'I01E',1),'I011',1)
+call LNx(LNx(LNx(Lbx('I00V'),'I01E',2),'I012',1),'I013',3)
+call LNx(Lbx('I00W'),'I014',1)
+call LNx(LNx(Lbx('I00X'),'I015',1),'I016',$2)
+call LNx(LNx(Lbx('I00Y'),'I017',1),'I018',1)
+call LNx(LNx(Lbx('I00Z'),'I019',1),'I01A',1)
+call X_x(1,2,3)
+call Tax(1,2,3)
+call Dec(1,2,3)
+endfunction
+'''
+
+
+def test_hashtable_ingredient_adder_registry():
+    """v8.3: LOF World RPG - Lbx(ket_qua) + LNx(h, nguyen_lieu, so_luong) luu bang SaveInteger vao hashtable."""
+    sc = C.Script(HASH_JASS)
+    reg, add = C._registry_fns(sc)
+    assert "Lbx" in reg
+    assert add == {"LNx"}            # X_x / Tax / Dec khong bi nham
+    recs = C.registry_recipes(sc, {})
+    got = {tuple(sorted(r["results"])): r["ingredients"] for r in recs}
+    assert len(recs) == 6, recs
+    assert got[("I00U",)] == {"I01E": 1, "I011": 1}
+    assert got[("I00V",)] == {"I01E": 2, "I012": 1, "I013": 3}
+    assert got[("I00X",)] == {"I015": 1, "I016": 2}
+
+
+LOF_MAP = os.environ.get("WC3_LOF_MAP") or "/workspace/tmp_epicwar_359012/LOF WORLD RPGv0.74c1_eng.w3x"
+
+
+@pytest.mark.skipif(not os.path.isfile(LOF_MAP), reason="khong co map LOF World RPG")
+def test_lof_world_rpg_522_recipes(tmp_path):
+    db = P.db_from_map(LOF_MAP)
+    out = str(tmp_path / "wc3mm_craft.pld")
+    st = P.export_craft_pld(db, out, "LOF WORLD RPGv0.74c1_eng")
+    assert st["recipe_count"] >= 522, st
+    if HAS_PJASS:
+        for rc, txt in pjass_ok(out):
+            assert rc == 0, txt
+

@@ -1156,6 +1156,60 @@ def _params(p):
     return out
 
 
+_SAVE_INT = re.compile(r"^call\s+SaveInteger\((.*)\)\s*$")
+
+
+def _strip_parens(x):
+    x = x.strip()
+    while x.startswith("(") and x.endswith(")"):
+        d, ok = 0, True
+        for i, ch in enumerate(x):
+            d += ch == "("
+            d -= ch == ")"
+            if d == 0 and i < len(x) - 1:
+                ok = False
+                break
+        if not ok:
+            break
+        x = x[1:-1].strip()
+    return x
+
+
+def _hash_adder(ps, body):
+    """v8.3: ham them nguyen lieu luu vao HASHTABLE (vd LOF World RPG 'LNx'):
+        function ADD takes integer h, integer ing, integer qty returns integer
+            call SaveInteger(ht, key[h], 2*cnt[h],   ing)
+            call SaveInteger(ht, key[h], 2*cnt[h]+1, qty)
+            set cnt[h] = cnt[h] + 1
+            return h
+    Dieu kien chat (tranh nham ham xu ly list/ClosetItem...): ca 2 tham so ing/qty duoc luu NGUYEN VAN
+    (gia tri SaveInteger = dung ten tham so), key cua ca 2 lenh co [h], co bo dem cnt[h]=cnt[h]+1,
+    return h la lenh return duy nhat, khong co loop/if."""
+    h, a, b = ps[0][1], ps[1][1], ps[2][1]
+    rets = [l for l in body if l == "return" or l.startswith("return ") or l.startswith("return(")]
+    if rets != ["return %s" % h]:
+        return False
+    if any(l == "loop" or l.startswith("if ") or l.startswith("if(") for l in body):
+        return False
+    idx = re.compile(r"\[\s*\(?\s*%s\s*\)?\s*\]" % re.escape(h))
+    stored = set()
+    for l in body:
+        m = _SAVE_INT.match(l)
+        if not m:
+            continue
+        args, _ = split_args(m.group(1) + ")")
+        if len(args) != 4:
+            continue
+        v = _strip_parens(args[3])
+        if v in (a, b) and (idx.search(args[1]) or idx.search(args[2])):
+            stored.add(v)
+    if stored != {a, b}:
+        return False
+    inc = re.compile(r"^set\s+(\w+)\s*\[\s*%s\s*\]\s*=\s*\(?\s*(\w+)\s*\[\s*%s\s*\]\s*\+\s*1\s*\)?$"
+                     % (re.escape(h), re.escape(h)))
+    return any((lambda m: m and m.group(1) == m.group(2))(inc.match(l)) for l in body)
+
+
 def _registry_fns(sc):
     """-> (reg_fns {name}, add_fns {name})"""
     reg, add = set(), set()
@@ -1168,6 +1222,8 @@ def _registry_fns(sc):
         sets = {m.group(1) for l in body for m in [_SET_ARR.match(l)] if m}
         if len(ps) == 3 and all(t == "integer" for t, _ in ps):
             if ps[1][1] in sets and ps[2][1] in sets and ("return %s" % ps[0][1]) in body:
+                add.add(n)
+            elif _hash_adder(ps, body):
                 add.add(n)
         elif len(ps) == 1 and ps[0][0] == "integer" and ps[0][1] in sets:
             reg.add(n)
@@ -1200,8 +1256,12 @@ def registry_recipes(sc, names, min_calls=5):
     def tok_int(t):
         t = (t or "").strip()
         if t in consts:
-            t = consts[t]
+            t = consts[t].strip()
         try:
+            if t[:1] == "$":                      # v8.3: so hex JASS ($2, $0A) - vJASS toi uu hay dung
+                return int(t[1:], 16)
+            if t[:2].lower() == "0x":
+                return int(t[2:], 16)
             return int(t)
         except ValueError:
             return None

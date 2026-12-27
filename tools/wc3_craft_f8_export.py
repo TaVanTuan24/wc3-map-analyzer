@@ -9,12 +9,13 @@ Dung:
                           (ke ca khi Documents bi OneDrive chuyen huong).
 Logic doc cong thuc = wc3_craft_pld.db_from_map + export_craft_pld (giong nut "Xuat vao game (F8)" cua WC3_RPG_Analyzer).
 """
+import builtins
 import ctypes
 import os
 import sys
 import traceback
 
-VERSION = "v8.2"
+VERSION = "v8.3"
 TITLE = "WC3 Craft F8 Export " + VERSION
 
 
@@ -175,7 +176,12 @@ def default_out_path():
     if chosen is None:
         chosen = docs[0] if docs else os.path.expanduser("~")
     dst = os.path.join(chosen, "Warcraft III", "CustomMapData")
-    os.makedirs(dst, exist_ok=True)
+    try:
+        os.makedirs(dst, exist_ok=True)
+    except OSError:
+        # v8.3: OneDrive / Controlled Folder Access co the tra ve bat ky OSError nao (ke ca Errno 9 EBADF)
+        # -> ghi du phong canh file .exe thay vi bo cuoc
+        return fallback_out_path()
     return os.path.join(dst, "wc3mm_craft.pld")
 
 
@@ -189,12 +195,39 @@ def fallback_out_path():
 
 
 # ---------------------------------------------------------------- main
+def safe_print(*a):
+    """v8.3: in ra console nhung bo qua moi OSError (console dong / chuyen huong hong -> Errno 9 EBADF)."""
+    try:
+        builtins.print(*a)
+    except (OSError, ValueError):
+        pass
+
+
+print = safe_print  # noqa: A001  - moi lenh print trong tool deu an toan
+
+
+def safe_log(m):
+    safe_print("  . %s" % (m,))
+
+
+def fail_location(e):
+    """-> 'file:dong in ham' cua frame cuoi trong traceback (de biet chinh xac cho loi tren Windows)."""
+    try:
+        tb = traceback.extract_tb(e.__traceback__)
+        if not tb:
+            return ""
+        f = tb[-1]
+        return "%s:%s in %s" % (os.path.basename(f.filename), f.lineno, f.name)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def pause(enabled):
     if not enabled:
         return
     try:
         input("\nNhấn Enter để đóng...")
-    except (EOFError, KeyboardInterrupt):
+    except (EOFError, KeyboardInterrupt, OSError, RuntimeError):
         pass
 
 
@@ -265,7 +298,7 @@ def main(argv=None):
         sys.path.insert(0, root)
     try:
         import wc3_craft_pld as PLD
-        db = PLD.db_from_map(map_path)
+        db = PLD.db_from_map(map_path, log=safe_log)
         stem = os.path.splitext(os.path.basename(map_path))[0]
         if not getattr(db, "recipes", None):
             print("\nCẢNH BÁO: Không tìm thấy công thức ghép đồ nào trong map này.")
@@ -274,7 +307,7 @@ def main(argv=None):
             return 4
         try:
             st = PLD.export_craft_pld(db, out_path, map_name=stem)
-        except (FileNotFoundError, PermissionError) as we:
+        except OSError as we:  # v8.3: moi OSError (PermissionError, FileNotFoundError, Errno 9 EBADF ...)
             fb = fallback_out_path()
             if out_explicit or os.path.normcase(os.path.abspath(fb)) == os.path.normcase(os.path.abspath(out_path)):
                 raise
@@ -286,7 +319,10 @@ def main(argv=None):
             write_err = we
     except Exception as e:  # noqa: BLE001
         print("\nLỖI: Không xuất được công thức từ map này.")
-        print("  Lý do: %s: %s" % (type(e).__name__, e))
+        safe_print("  Lý do: %s: %s" % (type(e).__name__, e))
+        loc = fail_location(e)
+        if loc:
+            safe_print("  Tại: %s" % loc)
         if os.environ.get("WC3_F8_DEBUG"):
             traceback.print_exc()
         pause(do_pause)
