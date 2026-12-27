@@ -53,4 +53,25 @@
     real array wc3bp_parkY
     item array wc3bp_buyItem
     unit array wc3bp_buyHero
+    // v8.6 wc3bp_sell*: Ban do truc tiep trong Balo (nut Ban do TAT/BAT, shop tam an canh Hero -> gia ban chuan cua map)
+    boolean array wc3bp_sellOn
+    framehandle wc3bp_sellBtn = null
+    integer wc3bp_slType = 0
+    unit wc3bp_slTmp = null
+    unit array wc3bp_slHero
+    item array wc3bp_slItem
+    unit array wc3bp_slShop
+    integer array wc3bp_slSrc
+    integer array wc3bp_slIdx
+    string array wc3bp_slName
+    integer array wc3bp_slG0
+    integer array wc3bp_slL0
+    real array wc3bp_slT
+    integer array wc3bp_slOrd
+    item array wc3bp_spItem
+    unit array wc3bp_spHero
+    integer array wc3bp_spSlot
+    boolean array wc3bp_spInv
+    real array wc3bp_spL
+    real array wc3bp_spM
     // ===== end wc3bp =====

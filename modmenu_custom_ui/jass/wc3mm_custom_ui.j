@@ -614,7 +614,7 @@ endfunction
 // wc3mm v6.1 - Trang "Tiện ích" (tab 4) trong Menu F7
 // Đưa các chức năng custom gốc trong blizzard.j lên Menu F7, KHÔNG đổi lệnh chat / phím tắt gốc:
 //   Auto Revive (-rev) | Super Move (-smove) | Kéo quái (-pull / -unpull / -unpull all)
-//   Shop Goblin (phím V) | 4 thao tác unit (4 phím mũi tên) | -create | -sitem / -sunit
+//   (v8.6: bỏ Shop Goblin / phím V - bán đồ trong Balo F6) | 4 thao tác unit (4 phím mũi tên) | -create | -sitem / -sunit
 // Mọi thao tác chạy cho GetTriggerPlayer() của sự kiện frame (đồng bộ cho mọi máy).
 //===========================================================================
 
@@ -622,7 +622,7 @@ endfunction
 //   5 = tab Tiện ích
 //   600 bật/tắt Auto Revive | 601 -10% | 602 +10% | 610 bật/tắt Super Move
 //   620 Kéo loại chọn | 621 Bỏ loại chọn | 622 Tắt kéo hết
-//   630 Gọi Shop Goblin (5s)
+//   (630 Gọi Shop Goblin: đã bỏ ở v8.6)
 //   640 -> | 641 <- | 642 lên | 643 xuống
 //   650 Tạo | 651 Quét Item | 652 Quét Unit | 510 ô nhập rawcode
 //   611 bật/tắt kho đồ phụ cộng chỉ số (v7.3)
@@ -964,48 +964,6 @@ function wc3mm_UtilUnpullAll takes player p returns nothing
     set p = null
 endfunction
 
-// ---- Shop Goblin (phím V): xoá shop sau 5s bằng timer (không dùng TriggerSleepAction) ----
-function wc3mm_UtilGoblinExpire takes nothing returns nothing
-    local timer t = GetExpiredTimer()
-    local integer k = GetHandleId(t)
-    local unit shop = LoadUnitHandle(wc3mm_ht, k, 0)
-    if shop != null then
-        call RemoveUnit(shop)
-    endif
-    call FlushChildHashtable(wc3mm_ht, k)
-    call DestroyTimer(t)
-    set shop = null
-    set t = null
-endfunction
-
-function wc3mm_UtilGoblin takes player p returns nothing
-    local unit hero = udh_SelectedHeroOf(p)
-    local unit shop
-    local timer t
-    local real x
-    local real y
-    if hero == null then
-        call wc3mm_Msg(GetPlayerId(p), "Hãy chọn Hero của bạn trước khi gọi Shop Goblin.")
-        set p = null
-        return
-    endif
-    set x = GetUnitX(hero) + 150.
-    set y = GetUnitY(hero)
-    set shop = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), 'ngme', x, y, 270.)
-    if shop != null then
-        call SetUnitInvulnerable(shop, true)
-        call SetUnitPathing(shop, false)
-        call SetUnitScale(shop, 0.80, 0.80, 0.80)
-        set t = CreateTimer()
-        call SaveUnitHandle(wc3mm_ht, GetHandleId(t), 0, shop)
-        call TimerStart(t, 5.0, false, function wc3mm_UtilGoblinExpire)
-        set t = null
-    endif
-    set hero = null
-    set shop = null
-    set p = null
-endfunction
-
 // ---- 4 thao tác unit: cùng logic udh_OnKeyRight / Left / Up / Down ----
 // Mũi tên phải: kéo các unit đang chọn về chỗ 1 hero của mình
 function wc3mm_UtilKeyRight takes player p returns nothing
@@ -1178,8 +1136,6 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call wc3mm_UtilUnpull(p)
     elseif act == 622 then
         call wc3mm_UtilUnpullAll(p)
-    elseif act == 630 then
-        call wc3mm_UtilGoblin(p)
     elseif act == 631 then
         call wc3mm_UtilToggleTempCtrl(p)
     elseif act == 640 then
@@ -3310,7 +3266,7 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+10%", 0.423, -0.092, 0.051, 0.028, 602)
     // ---- Super Move ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aSuper Move|r |cffb8a27a(-smove)|r", 0.026, -0.124, 0.16, 0.028)
-    // v7.3: nut Super Move hep lai 0.164 -> 0.136, ben phai la nut kho phu cong chi so (giong hang Shop Goblin y=-0.236)
+    // v7.3: nut Super Move hep lai 0.164 -> 0.136, ben phai la nut kho phu cong chi so (giong hang DK tam y=-0.212)
     set wc3mm_utilSmBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Super Move: OFF", 0.196, -0.124, 0.136, 0.028, 610)
     set wc3mm_utilExtStatBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kho phụ +chỉ số: ON", 0.338, -0.124, 0.136, 0.028, 611)
     // ---- Kéo quái ----
@@ -3319,9 +3275,8 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo loại chọn", 0.026, -0.180, 0.144, 0.028, 620)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.180, 0.144, 0.028, 621)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.180, 0.144, 0.028, 622)
-    // ---- Shop Goblin ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aShop Goblin|r |cffb8a27a(phím V)|r", 0.026, -0.212, 0.16, 0.028)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gọi Shop Goblin (5s)", 0.196, -0.212, 0.136, 0.028, 630)
+    // ---- v8.6: bo Shop Goblin (phim V) -> ban do truc tiep trong Balo F6 ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aBán đồ|r |cffb8a27a(Balo F6 -> nút Bán đồ)|r", 0.026, -0.212, 0.300, 0.028)
     set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.338, -0.212, 0.136, 0.028, 631)
     // ---- 4 thao tác unit ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.243, 0.30, 0.020)

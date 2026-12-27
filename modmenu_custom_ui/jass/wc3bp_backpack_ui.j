@@ -4,6 +4,7 @@
 //  - Chuyen 1 cham: Balo <-> 6 o chinh (C1..C6) <-> 8 o phu (P1..P8, can wc3_inv18.dll)
 //  - Nhat do khi 6 o chinh day: tran 6 chinh -> 8 phu -> 90 Balo, khong con "Inventory is full."
 //  - Mua do khi 6 o chinh day: tam cat 1 o chinh luc dang chon cua hang, do mua vao kho phu / Balo
+//  - v8.6: nut 'Ban do: TAT/BAT' -> bam o Balo / C / P = ban ngay qua shop tam an (gia vang / go chuan cua map)
 //  Moi trang thai doi trong su kien dong bo; ve UI chi trong GetLocalPlayer() == Player(pid).
 //===========================================================================
 
@@ -583,6 +584,13 @@ function wc3bp_Render takes integer pid returns nothing
             endif
             call BlzFrameSetText(wc3bp_body, body)
         endif
+        if wc3bp_sellOn[pid] then
+            call BlzFrameSetText(wc3bp_sellBtn, "|cffff5050Bán đồ: BẬT|r")
+            call BlzFrameSetText(wc3bp_hint, "|cffff7777Bán đồ BẬT:|r bấm ô Balo / C / P = bán ngay cho Shop (giá của map).|nĐồ không bán được: giữ lại.|nBấm nút lần nữa = TẮT.")
+        else
+            call BlzFrameSetText(wc3bp_sellBtn, "Bán đồ: TẮT")
+            call BlzFrameSetText(wc3bp_hint, "|cffe8c46aBấm ô C/P:|r cất vào Balo.|n|cffe8c46aBấm ô Balo 2 lần:|r lấy nhanh ra Hero.|nBalo đầy: chọn 1 ô Balo rồi bấm ô C/P để đổi chỗ.")
+        endif
         call BlzFrameSetText(wc3bp_statusTxt, wc3bp_status[pid])
     endif
     set u = null
@@ -989,9 +997,364 @@ function wc3bp_OnSell takes nothing returns nothing
     set it = null
 endfunction
 
+// ---------------------------------------------------------------- v8.6: ban do truc tiep trong Balo
+// Shop tam (Neutral Passive, trong suot, 0.01 scale, khong chan duong, bat tu) dung ngay cho Hero; Hero UnitDropItemTarget
+// -> game tu ban: dung gia vang / go cua map, am thanh, EVENT_PLAYER_UNIT_PAWN_ITEM cho trigger cua map. Khong bao gio xoa item tay.
+function wc3bp_SlTryType takes integer t, real x, real y returns boolean
+    if t == 0 then
+        return false
+    endif
+    set wc3bp_slTmp = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), t, x, y, 270.0)
+    if wc3bp_slTmp == null then
+        return false
+    endif
+    if GetUnitAbilityLevel(wc3bp_slTmp, 'Apit') <= 0 then
+        call UnitAddAbility(wc3bp_slTmp, 'Apit')
+    endif
+    if GetUnitAbilityLevel(wc3bp_slTmp, 'Apit') <= 0 then
+        call RemoveUnit(wc3bp_slTmp)
+        set wc3bp_slTmp = null
+        return false
+    endif
+    call SetUnitPathing(wc3bp_slTmp, false)
+    call SetUnitX(wc3bp_slTmp, x)
+    call SetUnitY(wc3bp_slTmp, y)
+    call SetUnitInvulnerable(wc3bp_slTmp, true)
+    call SetUnitVertexColor(wc3bp_slTmp, 255, 255, 255, 0)
+    call SetUnitScale(wc3bp_slTmp, 0.01, 0.01, 0.01)
+    set wc3bp_slType = t
+    return true
+endfunction
+
+// tao shop tam -> wc3bp_slTmp. Thu: loai da dung lan truoc, 'ngme' Goblin Merchant, 'nmrk' Marketplace, 'ngad' Goblin Laboratory,
+// roi quet map tim unit co san co Apit / Asid / Aneu / Ane2 (map toi uu SLK da xoa 'ngme') va nhan ban loai cua no.
+function wc3bp_SlMakeShop takes real x, real y returns boolean
+    local group gr
+    local unit c
+    local integer t
+    local boolean ok = false
+    set wc3bp_slTmp = null
+    if wc3bp_SlTryType(wc3bp_slType, x, y) or wc3bp_SlTryType('ngme', x, y) or wc3bp_SlTryType('nmrk', x, y) or wc3bp_SlTryType('ngad', x, y) then
+        return true
+    endif
+    set gr = CreateGroup()
+    call GroupEnumUnitsInRect(gr, bj_mapInitialPlayableArea, null)
+    loop
+        set c = FirstOfGroup(gr)
+        exitwhen c == null or ok
+        call GroupRemoveUnit(gr, c)
+        set t = GetUnitTypeId(c)
+        if t != 0 and not IsUnitType(c, UNIT_TYPE_HERO) and (GetUnitAbilityLevel(c, 'Apit') > 0 or GetUnitAbilityLevel(c, 'Asid') > 0 or GetUnitAbilityLevel(c, 'Aneu') > 0 or GetUnitAbilityLevel(c, 'Ane2') > 0) then
+            set ok = wc3bp_SlTryType(t, x, y)
+        endif
+    endloop
+    call DestroyGroup(gr)
+    set gr = null
+    set c = null
+    return ok
+endfunction
+
+// 6 o chinh day: tam cat o chinh cuoi cung bo ra duoc (thuong C6) de dua item can ban len o chinh. true neu da co 1 o chinh trong.
+function wc3bp_SlPark takes integer pid, unit h returns boolean
+    local item it = null
+    local integer s = wc3bp_PhysN(h) - 1
+    local real l0
+    local real m0
+    loop
+        exitwhen s < 0
+        set it = UnitItemInSlot(h, s)
+        exitwhen it != null and BlzGetItemBooleanField(it, ITEM_BF_CAN_BE_DROPPED)
+        set it = null
+        set s = s - 1
+    endloop
+    if it == null then
+        return false
+    endif
+    set l0 = GetWidgetLife(h)
+    set m0 = GetUnitState(h, UNIT_STATE_MANA)
+    call UnitRemoveItem(h, it)
+    if UnitHasItem(h, it) then
+        set it = null
+        return false
+    endif
+    if wc3bp_ItemAlive(it) and not IsItemOwned(it) then
+        set wc3bp_spL[pid] = RMaxBJ(0.0, l0 - GetWidgetLife(h))
+        set wc3bp_spM[pid] = RMaxBJ(0.0, m0 - GetUnitState(h, UNIT_STATE_MANA))
+        set wc3bp_spSlot[pid] = s
+        set wc3bp_spInv[pid] = IsItemInvulnerable(it)
+        call SetItemInvulnerable(it, true)
+        call wc3bp_HideItem(it)
+        set wc3bp_spItem[pid] = it
+        set wc3bp_spHero[pid] = h
+    endif
+    set it = null
+    return wc3bp_FreePhys(h) >= 0
+endfunction
+
+// tra item tam cat ve dung o cu (Hero chet / day -> Balo, Balo day -> tha xuong dat). Khong bao gio mat item.
+function wc3bp_SlUnpark takes integer pid returns nothing
+    local item it = wc3bp_spItem[pid]
+    local unit h = wc3bp_spHero[pid]
+    local integer s = wc3bp_spSlot[pid]
+    set wc3bp_spItem[pid] = null
+    set wc3bp_spHero[pid] = null
+    if it == null or not wc3bp_ItemAlive(it) or IsItemOwned(it) then
+        set it = null
+        set h = null
+        return
+    endif
+    call SetItemInvulnerable(it, wc3bp_spInv[pid])
+    if h != null and GetUnitTypeId(h) != 0 and GetWidgetLife(h) > 0.405 then
+        call SetItemPosition(it, GetUnitX(h), GetUnitY(h))
+        call SetItemVisible(it, true)
+        if UnitAddItem(h, it) and UnitHasItem(h, it) then
+            if wc3bp_SlotOf(h, it) != s and s >= 0 and s < 6 and UnitItemInSlot(h, s) == null then
+                call UnitDropItemSlot(h, it, s)
+            endif
+            call SetWidgetLife(h, GetWidgetLife(h) + wc3bp_spL[pid])
+            call SetUnitState(h, UNIT_STATE_MANA, GetUnitState(h, UNIT_STATE_MANA) + wc3bp_spM[pid])
+            set it = null
+            set h = null
+            return
+        endif
+        if not wc3bp_ItemAlive(it) or IsItemOwned(it) then
+            set it = null
+            set h = null
+            return
+        endif
+    endif
+    if not wc3bp_StoreFrom(pid, null, it) then
+        if h != null and GetUnitTypeId(h) != 0 then
+            call SetItemPosition(it, GetUnitX(h), GetUnitY(h))
+        endif
+        call SetItemVisible(it, true)
+    endif
+    set it = null
+    set h = null
+endfunction
+
+// ket thuc 1 lan ban: sold = game da mua item. Chua ban -> huy lenh, tra item ve dung cho cu (Balo / C / P). Luon tra o C tam cat.
+function wc3bp_SellEnd takes integer pid, boolean sold returns nothing
+    local unit u = wc3bp_slHero[pid]
+    local item it = wc3bp_slItem[pid]
+    local integer src = wc3bp_slSrc[pid]
+    local integer k = wc3bp_slIdx[pid]
+    local integer dg = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_GOLD) - wc3bp_slG0[pid]
+    local integer dl = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_LUMBER) - wc3bp_slL0[pid]
+    local string m
+    set wc3bp_slHero[pid] = null
+    set wc3bp_slItem[pid] = null
+    if not sold and u != null and GetUnitTypeId(u) != 0 and wc3bp_slOrd[pid] != 0 and GetUnitCurrentOrder(u) == wc3bp_slOrd[pid] then
+        // lenh ban con treo (Hero choang / dang niem): huy truoc khi tra item
+        set wc3mm_invSelfOrder = true
+        call IssueImmediateOrder(u, "stop")
+        set wc3mm_invSelfOrder = false
+    endif
+    if wc3bp_slShop[pid] != null then
+        call RemoveUnit(wc3bp_slShop[pid])
+        set wc3bp_slShop[pid] = null
+    endif
+    if not sold and wc3bp_ItemAlive(it) then
+        if src == 0 then
+            if u != null and UnitHasItem(u, it) then
+                call UnitRemoveItem(u, it)
+            endif
+            if wc3bp_ItemAlive(it) and not IsItemOwned(it) then
+                if wc3bp_Get(pid, k - pid * wc3bp_SLOTS) == null then
+                    call wc3bp_Rehide(k, it)
+                elseif not wc3bp_StoreFrom(pid, null, it) and u != null then
+                    call SetItemPosition(it, GetUnitX(u), GetUnitY(u))
+                    call SetItemVisible(it, true)
+                endif
+            endif
+        elseif u != null and GetUnitTypeId(u) != 0 then
+            if not IsItemOwned(it) then
+                call SetItemVisible(it, true)
+                call UnitAddItem(u, it)
+            endif
+            if k >= 6 and UnitHasItem(u, it) and wc3bp_SlotOf(u, it) != k and UnitItemInSlot(u, k) == null then
+                call UnitDropItemSlot(u, it, k)
+            endif
+        endif
+    endif
+    call wc3bp_SlUnpark(pid)
+    if sold then
+        set m = "Đã bán |cffffd700" + wc3bp_slName[pid] + "|r (+" + I2S(IMaxBJ(dg, 0)) + "g"
+        if dl > 0 then
+            set m = m + ", +" + I2S(dl) + "l"
+        endif
+        call wc3bp_Msg(pid, m + ").")
+    elseif u != null and GetUnitTypeId(u) != 0 and GetWidgetLife(u) <= 0.405 then
+        call wc3bp_Msg(pid, "|cffff7777Hero đang chết, không bán được.|r")
+    else
+        call wc3bp_Msg(pid, "|cffff7777Hero đang bận/choáng, thử bấm bán lại.|r")
+    endif
+    set wc3bp_slName[pid] = null
+    call wc3mm_InvRenderLocal(pid)
+    call wc3bp_Render(pid)
+    set u = null
+    set it = null
+    set m = null
+endfunction
+
+// 0.05s: kiem tra game da mua item chua (item bi xoa / thuoc ve unit khac), lenh bi ngat, Hero chet, qua 1.0s
+function wc3bp_SellTick takes nothing returns nothing
+    local integer pid = 0
+    local unit u
+    local item it
+    loop
+        exitwhen pid >= bj_MAX_PLAYERS
+        set it = wc3bp_slItem[pid]
+        if it != null then
+            set u = wc3bp_slHero[pid]
+            set wc3bp_slT[pid] = wc3bp_slT[pid] + 0.05
+            if not wc3bp_ItemAlive(it) or (IsItemOwned(it) and not UnitHasItem(u, it)) then
+                call wc3bp_SellEnd(pid, true)
+            elseif GetUnitTypeId(u) == 0 or GetWidgetLife(u) <= 0.405 or not UnitHasItem(u, it) then
+                call wc3bp_SellEnd(pid, false)
+            elseif (wc3bp_slT[pid] >= 0.30 and GetUnitCurrentOrder(u) != wc3bp_slOrd[pid]) or (wc3bp_slT[pid] >= 0.50 and wc3bp_slOrd[pid] == 0) or wc3bp_slT[pid] >= 1.00 then
+                call wc3bp_SellEnd(pid, false)
+            endif
+        endif
+        set pid = pid + 1
+    endloop
+    set u = null
+    set it = null
+endfunction
+
+// Ban item: src 0 = o Balo s (0..89), src 1 = o Hero s (0..5 C, 6..13 P)
+function wc3bp_SellBegin takes integer pid, integer src, integer s returns nothing
+    local unit u
+    local item it = null
+    local integer i = s
+    local integer fp
+    local integer at
+    local string nm
+    local boolean ok
+    if wc3bp_slItem[pid] != null then
+        call wc3bp_Msg(pid, "Đang bán món trước, đợi chút rồi bấm lại.")
+        return
+    endif
+    set u = wc3bp_Hero(pid)
+    if src == 0 then
+        set i = pid * wc3bp_SLOTS + s
+        set it = wc3bp_Get(pid, s)
+    elseif u != null and ((s < 6 and s < wc3bp_PhysN(u)) or (s >= 6 and wc3bp_HasExt(u))) then
+        set it = UnitItemInSlot(u, s)
+    endif
+    if it == null then
+        call wc3bp_Msg(pid, "Ô này đang trống.")
+        set u = null
+        return
+    endif
+    if not IsItemPawnable(it) then
+        call wc3bp_Msg(pid, "|cffff7777Món này không bán được (không thể bán cho Shop).|r")
+        set u = null
+        set it = null
+        return
+    endif
+    if u == null then
+        call wc3bp_Msg(pid, "|cffff7777Hãy chọn Hero của bạn trước.|r")
+        set it = null
+        return
+    endif
+    if GetWidgetLife(u) <= 0.405 then
+        call wc3bp_Msg(pid, "|cffff7777Hero đang chết, không bán được.|r")
+        set u = null
+        set it = null
+        return
+    endif
+    call wc3bp_Settle(pid)
+    set nm = GetItemName(it)
+    // dua item can ban vao 1 o chinh (game chi ban duoc item o 6 o chinh)
+    if src == 0 or s >= 6 then
+        set fp = wc3bp_FreePhys(u)
+        if fp < 0 then
+            if not wc3bp_SlPark(pid, u) then
+                call wc3bp_SlUnpark(pid)
+                call wc3bp_Msg(pid, "|cffff7777Kho chính đầy đồ không tháo ra được - không bán được.|r")
+                set u = null
+                set it = null
+                return
+            endif
+            set fp = wc3bp_FreePhys(u)
+        endif
+        if src == 0 then
+            call wc3bp_Unhide(i, it, u)
+            if not UnitAddItem(u, it) or not UnitHasItem(u, it) then
+                if wc3bp_ItemAlive(it) and not IsItemOwned(it) then
+                    call wc3bp_Rehide(i, it)
+                endif
+                call wc3bp_SlUnpark(pid)
+                call wc3bp_Msg(pid, "|cffff7777Không đưa được " + nm + " lên Hero để bán (map chặn nhặt item này).|r")
+                set u = null
+                set it = null
+                return
+            endif
+        endif
+        set at = wc3bp_SlotOf(u, it)
+        if at >= 6 and UnitItemInSlot(u, fp) == null then
+            call UnitDropItemSlot(u, it, fp)
+            set at = wc3bp_SlotOf(u, it)
+        endif
+        if at < 0 or at >= 6 then
+            if src == 0 then
+                if UnitHasItem(u, it) then
+                    call UnitRemoveItem(u, it)
+                endif
+                call wc3bp_Rehide(i, it)
+            elseif at >= 0 and at != s and UnitItemInSlot(u, s) == null then
+                call UnitDropItemSlot(u, it, s)
+            endif
+            call wc3bp_SlUnpark(pid)
+            call wc3bp_Msg(pid, "|cffff7777Không chuyển được " + nm + " sang kho chính để bán.|r")
+            set u = null
+            set it = null
+            return
+        endif
+    endif
+    if not wc3bp_SlMakeShop(GetUnitX(u), GetUnitY(u)) then
+        set wc3bp_slHero[pid] = u
+        set wc3bp_slItem[pid] = it
+        set wc3bp_slSrc[pid] = src
+        set wc3bp_slIdx[pid] = i
+        set wc3bp_slOrd[pid] = 0
+        call wc3bp_SellEnd(pid, false)
+        call wc3bp_Msg(pid, "|cffff7777Map này đã xoá mọi loại cửa hàng - không tạo được Shop tạm để bán.|r")
+        set u = null
+        set it = null
+        return
+    endif
+    set wc3bp_slShop[pid] = wc3bp_slTmp
+    set wc3bp_slTmp = null
+    set wc3bp_slHero[pid] = u
+    set wc3bp_slItem[pid] = it
+    set wc3bp_slSrc[pid] = src
+    set wc3bp_slIdx[pid] = i
+    set wc3bp_slName[pid] = nm
+    set wc3bp_slG0[pid] = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_GOLD)
+    set wc3bp_slL0[pid] = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_LUMBER)
+    set wc3bp_slT[pid] = 0.0
+    set wc3mm_invSelfOrder = true
+    set ok = UnitDropItemTarget(u, it, wc3bp_slShop[pid])
+    set wc3mm_invSelfOrder = false
+    set wc3bp_slOrd[pid] = GetUnitCurrentOrder(u)
+    if not wc3bp_ItemAlive(it) or (IsItemOwned(it) and not UnitHasItem(u, it)) then
+        call wc3bp_SellEnd(pid, true)
+    elseif not ok then
+        call wc3bp_SellEnd(pid, false)
+    else
+        call wc3bp_Msg(pid, "Đang bán |cffffd700" + nm + "|r...")
+    endif
+    set u = null
+    set it = null
+    set nm = null
+endfunction
+
 // ---------------------------------------------------------------- mo / dong (F6 khong mo cung F7 / F8)
 function wc3bp_Close takes integer pid returns nothing
     set wc3mm_bpOpen[pid] = false
+    set wc3bp_sellOn[pid] = false
     set wc3bp_hov[pid] = -1
     if wc3bp_panel != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3bp_panel, false)
@@ -1018,6 +1381,7 @@ function wc3bp_Open takes integer pid returns nothing
     call wc3bp_Hero(pid)
     call wc3bp_Sweep(pid)
     set wc3mm_bpOpen[pid] = true
+    set wc3bp_sellOn[pid] = false
     set wc3bp_hov[pid] = -1
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3bp_panel, true)
@@ -1034,7 +1398,7 @@ function wc3bp_Toggle takes integer pid returns nothing
 endfunction
 
 // ---------------------------------------------------------------- su kien (dong bo)
-// Ma: 1 dong | 2 sap xep | 10..12 trang | 20 -> kho chinh | 21 -> kho phu | 22 tha ra dat
+// Ma: 1 dong | 2 sap xep | 3 Ban do TAT/BAT (v8.6) | 10..12 trang | 20 -> kho chinh | 21 -> kho phu | 22 tha ra dat
 //     100..129 o Balo (trang dang xem) | 200..213 o Hero C1..C6, P1..P8
 function wc3bp_OnClick takes nothing returns nothing
     local framehandle f = BlzGetTriggerFrame()
@@ -1052,8 +1416,20 @@ function wc3bp_OnClick takes nothing returns nothing
         call wc3bp_Compact(pid)
         set wc3bp_sel[pid] = -1
         call wc3bp_Msg(pid, "Đã sắp xếp Balo (" + I2S(wc3bp_Count(pid)) + "/90).")
+    elseif a == 3 then
+        set wc3bp_sellOn[pid] = not wc3bp_sellOn[pid]
+        set wc3bp_sel[pid] = -1
+        if wc3bp_sellOn[pid] then
+            call wc3bp_Msg(pid, "|cffff5050Bán đồ: BẬT|r - bấm 1 ô Balo / C / P để bán ngay (giá của map). Đóng Balo sẽ tự TẮT.")
+        else
+            call wc3bp_Msg(pid, "Bán đồ: TẮT.")
+        endif
     elseif a >= 10 and a < 10 + wc3bp_PAGES then
         set wc3bp_page[pid] = a - 10
+    elseif wc3bp_sellOn[pid] and a >= 100 and a < 100 + wc3bp_PER_PAGE then
+        call wc3bp_SellBegin(pid, 0, wc3bp_page[pid] * wc3bp_PER_PAGE + a - 100)
+    elseif wc3bp_sellOn[pid] and a >= 200 and a < 200 + 6 + wc3mm_INV_EXT then
+        call wc3bp_SellBegin(pid, 1, a - 200)
     elseif a >= 20 and a <= 22 then
         set s = wc3bp_sel[pid]
         if s < 0 or wc3bp_Get(pid, s) == null then
@@ -1345,6 +1721,7 @@ function wc3bp_BuildUI takes nothing returns nothing
     set wc3bp_pageBtn[1] = wc3bp_MkBtn("WC3MM_ActionButton", "Trang 2", 0.250, -0.017, 0.062, 0.026, 11)
     set wc3bp_pageBtn[2] = wc3bp_MkBtn("WC3MM_ActionButton", "Trang 3", 0.316, -0.017, 0.062, 0.026, 12)
     call wc3bp_MkBtn("WC3MM_ActionButton", "Sắp xếp", 0.386, -0.017, 0.072, 0.026, 2)
+    set wc3bp_sellBtn = wc3bp_MkBtn("WC3MM_ActionButton", "Bán đồ: TẮT", 0.464, -0.017, 0.096, 0.026, 3)
     call wc3bp_MkBtn("WC3MM_CloseButton", "X", 0.566, -0.016, 0.030, 0.028, 1)
     // ---- luoi Balo 6 cot x 5 hang (30 o / trang)
     // layout-loop k 0 30
@@ -1446,6 +1823,7 @@ function wc3bp_Init takes nothing returns nothing
     call TriggerAddAction(e, function wc3bp_OnEsc)
     call TriggerAddAction(b, function wc3bp_OnSell)
     call TimerStart(CreateTimer(), 0.05, true, function wc3bp_PkTick)
+    call TimerStart(CreateTimer(), 0.05, true, function wc3bp_SellTick)
     call TimerStart(CreateTimer(), 0.25, true, function wc3bp_Tick)
     // UI sau wc3mm_BuildUI (0.0s, nap TOC), wc3mm_InvBuildUI (0.05s), wc3cg_BuildUI (0.10s)
     call TimerStart(CreateTimer(), 0.15, false, function wc3bp_BuildUI)

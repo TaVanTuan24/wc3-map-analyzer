@@ -663,3 +663,39 @@ def test_v85_pin_drag_cursor_bridge():
               "constant real wc3cg_PIN_WMIN = 0.160", "constant real wc3cg_PIN_WMAX = 0.360"):
         assert s in g, s
     assert "BlzFrameSetLevel" not in cg
+
+
+def test_v86_balo_sell_and_no_goblin():
+    jd = os.path.join(CUI, "jass")
+    bp = open(os.path.join(jd, "wc3bp_backpack_ui.j"), encoding="utf-8").read()
+    gb = open(os.path.join(jd, "wc3bp_globals.j"), encoding="utf-8").read()
+    mm = open(os.path.join(jd, "wc3mm_custom_ui.j"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    # F7: Shop Goblin da bo
+    assert "function wc3mm_UtilGoblin" not in mm and "act == 630" not in mm and '"Gọi Shop Goblin' not in mm
+    # F6: nut Ban do (act 3) giua 'Sap xep' va 'X'
+    assert 'set wc3bp_sellBtn = wc3bp_MkBtn("WC3MM_ActionButton", "Bán đồ: TẮT", 0.464, -0.017, 0.096, 0.026, 3)' in bp
+    assert "boolean array wc3bp_sellOn" in gb and "item array wc3bp_spItem" in gb
+    assert "set wc3bp_sellOn[pid] = false" in fn(bp, "wc3bp_Close") and "set wc3bp_sellOn[pid] = false" in fn(bp, "wc3bp_Open")
+    oc = fn(bp, "wc3bp_OnClick")
+    assert oc.index("elseif wc3bp_sellOn[pid] and a >= 100") < oc.index("elseif a >= 100 and a < 100 + wc3bp_PER_PAGE then")
+    sb = fn(bp, "wc3bp_SellBegin")
+    assert sb.index("if wc3bp_slItem[pid] != null then") < sb.index("if not IsItemPawnable(it) then") < sb.index("UnitDropItemTarget(")
+    assert "Món này không bán được (không thể bán cho Shop)." in sb and "Hero đang chết, không bán được." in sb
+    se = fn(bp, "wc3bp_SellEnd")
+    assert "call wc3bp_SlUnpark(pid)" in se and "Hero đang bận/choáng, thử bấm bán lại." in se and "call RemoveUnit(wc3bp_slShop[pid])" in se
+    allsell = "".join(fn(bp, n) for n in ("wc3bp_SlTryType", "wc3bp_SlMakeShop", "wc3bp_SlPark", "wc3bp_SlUnpark", "wc3bp_SellEnd", "wc3bp_SellTick", "wc3bp_SellBegin"))
+    assert "RemoveItem(" not in allsell.replace("UnitRemoveItem(", "")      # khong bao gio xoa item bang tay
+    tt = fn(bp, "wc3bp_SlTryType")
+    assert "PauseUnit" not in tt and "ShowUnit" not in tt and "UnitAddAbility(wc3bp_slTmp, 'Apit')" in tt
+    ms = fn(bp, "wc3bp_SlMakeShop")
+    assert "'ngme'" in ms and "'nmrk'" in ms and "bj_mapInitialPlayableArea" in ms
+    assert "BlzFrameSetLevel" not in bp
+
+
+def test_v86_sources_loaded():
+    sys.path.insert(0, CUI)
+    import build_package as B
+    gl, fu = B.read_sources()
+    # pjass strict tren blizzard.j that: wc3_inv_dll/checks/build_v86.py
+    assert "function wc3bp_SellBegin" in fu and "wc3bp_sellOn" in gl

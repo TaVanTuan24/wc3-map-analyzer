@@ -1,3 +1,31 @@
+THAY ĐỔI Ở BẢN v8.6 (trên nền v8.5: kho phụ, F6 Balo, F7, F8 Ghép đồ + Ghim kéo-thả giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
+1) BỎ PHÍM V GỌI SHOP GOBLIN
+- Bấm phím V không còn gọi Shop Goblin nữa. Trong blizzard.j gốc chỉ bỏ đúng 1 dòng đăng ký phím V trong InitBlizzard,
+  mọi hàm gốc khác (udh_*, KEOQUAI_*, -rev, Super Move, 4 phím mũi tên...) giữ nguyên 100%.
+- Menu F7 > Tiện ích: bỏ nút "Gọi Shop Goblin (5s)". Hàng đó giờ là dòng nhắc "Bán đồ (Balo F6 -> nút Bán đồ)",
+  nút "ĐK tạm phe khác" bên phải vẫn như cũ.
+
+2) BÁN ĐỒ TRỰC TIẾP TRONG BALO (F6)
+- Trên thanh tiêu đề Balo có nút "Bán đồ: TẮT". Bấm 1 lần -> "Bán đồ: BẬT" (chữ đỏ), bấm lần nữa -> TẮT.
+- Khi BẬT: bấm vào 1 ô có đồ trong Balo (30 ô của trang đang xem) hoặc ô Hero (C1..C6, P1..P8) = bán ngay món đó.
+  Dòng trạng thái báo: "Đã bán <tên món> (+Xg)" hoặc "(+Xg, +Yl)" nếu món bán ra cả gỗ.
+- Giá bán đúng của map: tool tạo 1 cửa hàng tạm vô hình ngay chỗ Hero và cho Hero bán món đó cho cửa hàng như bình thường,
+  nên số vàng/gỗ, âm thanh và các trigger bán đồ (Pawn Item) của map đều chạy đúng như khi bán ở Shop thật.
+  Cửa hàng tạm bị xoá ngay khi bán xong. Map tối ưu SLK đã xoá Goblin Merchant: tool tự dùng Marketplace / Goblin Laboratory
+  hoặc nhân bản 1 loại cửa hàng có sẵn trong map.
+- An toàn:
+  * Món không bán được cho Shop (đồ nhiệm vụ...): báo "Món này không bán được (không thể bán cho Shop)." và giữ nguyên, không bao giờ xoá.
+  * Hero chết: báo "Hero đang chết, không bán được.". Hero bị choáng / đang bận không bán kịp (quá 1 giây):
+    món đồ được trả lại đúng chỗ cũ (Balo / C / P) và báo "Hero đang bận/choáng, thử bấm bán lại.".
+  * Bán đồ từ Balo hoặc kho phụ khi 6 ô chính đầy: tạm cất 1 món ở ô chính cuối (thường là C6) rồi trả lại ngay sau khi bán.
+  * Bấm nhanh liên tục: món trước bán xong mới nhận món tiếp theo, không bao giờ lẫn đồ.
+  * Đóng Balo (F6 / Esc / X / mở F7, F8) là "Bán đồ" tự về TẮT, lần mở sau không lỡ tay bán đồ.
+- Lưu ý: lệnh bán sẽ dừng lệnh đang làm của Hero (đi / đánh) giống như khi bạn tự bán ở Shop.
+
+3) CÀI ĐẶT
+- Chép đè cả gói như các bản trước (Scripts\blizzard.j thay đổi; wc3_inv18.dll giống hệt v8.5).
+==========================================================================================
+
 THAY ĐỔI Ở BẢN v8.5 (trên nền v8.4: F6 Balo, F7 Tiện ích/Mở Map, F8 Ghép đồ + Ghim + Tìm giữ nguyên)
 1) KÉO-THẢ VÀ CO GIÃN KHUNG "GHIM CÔNG THỨC" BẰNG CHUỘT
 - Di chuyển: giữ chuột trái trên thanh tiêu đề "Ghim công thức" rồi kéo. Khung chạy theo chuột và luôn nằm trong màn hình.
@@ -226,7 +254,7 @@ THAY ĐỔI Ở BẢN v6.1 (trên nền v6, DLL và attach giữ nguyên bản v
   * Super Move (-smove): nút bật/tắt hiện "Super Move: ON / OFF".
   * Kéo quái (-pull / -unpull / -unpull all): dòng "Đang kéo: X / 16 loại" + 3 nút
     "Kéo loại chọn", "Bỏ loại chọn", "Tắt kéo hết". Chọn quái/địch trước rồi mới bấm nút.
-  * Shop Goblin (phím V): nút "Gọi Shop Goblin (5s)" cạnh Hero đang chọn, tự biến mất sau 5 giây.
+  * (v8.6: đã bỏ Shop Goblin / phím V - thay bằng nút "Bán đồ" trong Balo F6.)
   * Thao tác unit (4 phím mũi tên): "Kéo unit về Hero [->]", "Dịch chuyển tới unit [<-]",
     "Chiếm quyền unit [^]", "Xem tọa độ unit [v]".
   * Tạo (-create): ô nhập rawcode 4 ký tự + nút "Tạo" (hoặc Enter trong ô nhập), tạo tại unit đang chọn.
