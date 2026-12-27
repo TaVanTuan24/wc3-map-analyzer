@@ -10987,5 +10987,12 @@
   "indexed_array_drops: mang item toan cuc doc theo chi so hex/ky tu JASS hoac khoang GetRandomInt, trigger chet nhan dien Boss qua loai unit hoac bien unit (GetDyingUnit()==q[k]); Golden Gods 2.6 drop_items 15 -> 69"
  ],
  "tests_round12": "tests/test_craft*.py: 125 passed (gom tests/test_craft_v819.py, 9 test); bench 47 map pjass [0, 0] 47/47, 0 regression; .pld 47 map giong nhau giua 2 lan chay",
- "maps_total_round12": 47
+ "maps_total_round12": 47,
+ "exe_round12": {
+  "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
+  "bytes": 10372511,
+  "sha256": "bada2105261fdf4174bd109d12c37363c0a782120cf9a8320cb4720c8401b2fb",
+  "backup_prev": "f8_export_build/WC3_Craft_F8_Export_v8.18_backup.exe",
+  "smoke": "Wine, 2 lan moi map: Golden Gods Orpg v2.6 (71622 bytes), Legion of Heroes ORPG 2.6c (9164 bytes) khop tung byte voi Linux Python"
+ }
 }

@@ -619,3 +619,5 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (47/47 map pjass
 ### Kiểm thử
 - Thêm tests/test_craft_v819.py (9 test: dạng chỉ số, chỉ số hex/ký tự + khoảng GetRandomInt ký tự, điều kiện Boss qua biến unit, chỉ số thập phân không có biến unit bị bỏ, trigger chết chung không điều kiện bị bỏ, trigger không phải chết bị bỏ, lọc item_ids và hero người chơi, ô mảng xung đột, deterministic sorted); pytest tests/test_craft*.py: 125 passed.
 - .pld của 47 map giống nhau giữa 2 lần chạy (deterministic).
+
+- Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10372511 bytes, sha256 bada2105261fdf4174bd109d12c37363c0a782120cf9a8320cb4720c8401b2fb), spec giữ assets/wc3_builtin.zip, bản trước lưu ở f8_export_build/WC3_Craft_F8_Export_v8.18_backup.exe. Smoke-test Wine (2 lần mỗi map): Golden Gods Orpg v2.6 (71622 bytes) và Legion of Heroes ORPG 2.6c (9164 bytes) khớp từng byte với Linux Python (cùng tên map không đuôi .w3x). So với .pld của bench chỉ khác dòng tiêu đề H| vì bench truyền tên file kèm .w3x.
