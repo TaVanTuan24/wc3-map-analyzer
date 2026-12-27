@@ -1,755 +1,974 @@
 {
- "round": 2,
- "updated_at": "2026-12-27 12:53:05 UTC+7",
- "repo": "/workspace/wc3_tool_mod_menu",
- "branch": "feat/inv18",
- "version": "v8.9",
- "metrics_note": "uid_items = số item có rawcode Boss/Shop cho nút Tìm; drop_items = số item có nguồn rơi; n_drop_src = số bản ghi nguồn rơi",
- "maps_tested": [
-  {
-   "file": "324635_DarkyDaemonic Sword ORPG 6.79.w3x",
-   "name": "Daemonic Sword ORPG 6.79",
-   "path": "/workspace/wc3_craft_bench/maps/324635_DarkyDaemonic Sword ORPG 6.79.w3x",
-   "epicwar_id": 324635,
-   "before": {
-    "recipes": 283,
-    "items": 466,
-    "uid_items": 138,
-    "drop_items": 0,
-    "shop_items": 251,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 283,
-    "items": 466,
-    "uid_items": 257,
-    "drop_items": 296,
-    "shop_items": 251,
-    "n_drop_src": 296,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 283,
-    "items": 466,
-    "uid_items": 257,
-    "drop_items": 296,
-    "shop_items": 251,
-    "n_drop_src": 296,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 283,
-    "items": 466,
-    "uid_items": 257,
-    "drop_items": 296,
-    "shop_items": 251,
-    "n_drop_src": 296,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 283,
-    "items": 651,
-    "uid_items": 442,
-    "drop_items": 296,
-    "shop_items": 251,
-    "n_drop_src": 296,
-    "pjass": [
-     0,
-     0
-    ]
-   }
+  "round": 3,
+  "updated_at": "2026-12-27 20:28:17 UTC+7",
+  "repo": "/workspace/wc3_tool_mod_menu",
+  "branch": "feat/inv18",
+  "version": "v8.10",
+  "metrics_note": "uid_items = số item có rawcode Boss/Shop cho nút Tìm; drop_items = số item có nguồn rơi; n_drop_src = số bản ghi nguồn rơi",
+  "maps_tested": [
+    {
+      "file": "324635_DarkyDaemonic Sword ORPG 6.79.w3x",
+      "name": "Daemonic Sword ORPG 6.79",
+      "path": "/workspace/wc3_craft_bench/maps/324635_DarkyDaemonic Sword ORPG 6.79.w3x",
+      "epicwar_id": 324635,
+      "before": {
+        "recipes": 283,
+        "items": 466,
+        "uid_items": 138,
+        "drop_items": 0,
+        "shop_items": 251,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 283,
+        "items": 466,
+        "uid_items": 257,
+        "drop_items": 296,
+        "shop_items": 251,
+        "n_drop_src": 296,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 283,
+        "items": 466,
+        "uid_items": 257,
+        "drop_items": 296,
+        "shop_items": 251,
+        "n_drop_src": 296,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 283,
+        "items": 466,
+        "uid_items": 257,
+        "drop_items": 296,
+        "shop_items": 251,
+        "n_drop_src": 296,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 283,
+        "items": 651,
+        "uid_items": 442,
+        "drop_items": 296,
+        "shop_items": 251,
+        "n_drop_src": 296,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "333965_U9_Ragnarok2.2_translated.w3x",
+      "name": "Ragnarok RPG 2.2",
+      "path": "/workspace/wc3_craft_bench/maps/333965_U9_Ragnarok2.2_translated.w3x",
+      "epicwar_id": 333965,
+      "before": {
+        "recipes": 13,
+        "items": 47,
+        "uid_items": 5,
+        "drop_items": 0,
+        "shop_items": 98,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 13,
+        "items": 47,
+        "uid_items": 37,
+        "drop_items": 251,
+        "shop_items": 98,
+        "n_drop_src": 251,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 13,
+        "items": 47,
+        "uid_items": 37,
+        "drop_items": 251,
+        "shop_items": 98,
+        "n_drop_src": 251,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 13,
+        "items": 47,
+        "uid_items": 37,
+        "drop_items": 251,
+        "shop_items": 98,
+        "n_drop_src": 251,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 13,
+        "items": 341,
+        "uid_items": 331,
+        "drop_items": 251,
+        "shop_items": 98,
+        "n_drop_src": 251,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "354022_TheBlackRoadRPGv139b35_2.w3x",
+      "name": "The Black Road RPG 1.39b3.5",
+      "path": "/workspace/wc3_craft_bench/maps/354022_TheBlackRoadRPGv139b35_2.w3x",
+      "epicwar_id": 354022,
+      "before": {
+        "recipes": 3,
+        "items": 54,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 177,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 3,
+        "items": 54,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 177,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 3,
+        "items": 54,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 177,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 3,
+        "items": 54,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 177,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 3,
+        "items": 231,
+        "uid_items": 177,
+        "drop_items": 0,
+        "shop_items": 177,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "345730_twrpgv0.72d2_eng.w3x",
+      "name": "The World RPG v0.72d2",
+      "path": "/workspace/wc3_craft_bench/maps/345730_twrpgv0.72d2_eng.w3x",
+      "epicwar_id": 345730,
+      "before": {
+        "recipes": 515,
+        "items": 712,
+        "uid_items": 3,
+        "drop_items": 0,
+        "shop_items": 83,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 515,
+        "items": 712,
+        "uid_items": 232,
+        "drop_items": 351,
+        "shop_items": 83,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 515,
+        "items": 712,
+        "uid_items": 232,
+        "drop_items": 351,
+        "shop_items": 83,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 515,
+        "items": 712,
+        "uid_items": 232,
+        "drop_items": 351,
+        "shop_items": 83,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 515,
+        "items": 913,
+        "uid_items": 433,
+        "drop_items": 351,
+        "shop_items": 83,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "348177_GaiasORPG_v1_3A(6).w3x",
+      "name": "Gaias Retaliation ORPG v1.3A",
+      "path": "/workspace/wc3_craft_bench/maps/348177_GaiasORPG_v1_3A(6).w3x",
+      "epicwar_id": 348177,
+      "before": {
+        "recipes": 1,
+        "items": 5,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 1,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 1,
+        "items": 5,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 1,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 1,
+        "items": 5,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 1,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 1,
+        "items": 5,
+        "uid_items": 0,
+        "drop_items": 0,
+        "shop_items": 1,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 1,
+        "items": 45,
+        "uid_items": 1,
+        "drop_items": 0,
+        "shop_items": 1,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "twrpgv0.77d_eng.w3x",
+      "name": "The World RPG v0.77d",
+      "path": "/workspace/wc3_maps/twrpgv0.77d_eng.w3x",
+      "epicwar_id": null,
+      "before": {
+        "recipes": 533,
+        "items": 733,
+        "uid_items": 236,
+        "drop_items": 351,
+        "shop_items": 79,
+        "n_drop_src": 401,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 533,
+        "items": 733,
+        "uid_items": 236,
+        "drop_items": 351,
+        "shop_items": 79,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 533,
+        "items": 733,
+        "uid_items": 236,
+        "drop_items": 351,
+        "shop_items": 79,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 533,
+        "items": 733,
+        "uid_items": 236,
+        "drop_items": 351,
+        "shop_items": 79,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 533,
+        "items": 928,
+        "uid_items": 429,
+        "drop_items": 351,
+        "shop_items": 79,
+        "n_drop_src": 791,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "LOF WORLD RPGv0.74c2_eng.w3x",
+      "name": "LOF World RPG v0.74c2",
+      "path": "/workspace/tmp_epicwar_359015/LOF WORLD RPGv0.74c2_eng.w3x",
+      "epicwar_id": 359015,
+      "before": {
+        "recipes": 522,
+        "items": 750,
+        "uid_items": 5,
+        "drop_items": 0,
+        "shop_items": 80,
+        "n_drop_src": 0,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 522,
+        "items": 750,
+        "uid_items": 264,
+        "drop_items": 379,
+        "shop_items": 80,
+        "n_drop_src": 891,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 522,
+        "items": 750,
+        "uid_items": 264,
+        "drop_items": 379,
+        "shop_items": 80,
+        "n_drop_src": 891,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 522,
+        "items": 750,
+        "uid_items": 264,
+        "drop_items": 379,
+        "shop_items": 80,
+        "n_drop_src": 891,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 522,
+        "items": 944,
+        "uid_items": 458,
+        "drop_items": 379,
+        "shop_items": 80,
+        "n_drop_src": 891,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "The Sacrifice RPG v1.19.29.2.w3x",
+      "name": "The Sacrifice RPG v1.19.29.2",
+      "path": "/workspace/wc3_maps/The Sacrifice RPG v1.19.29.2.w3x",
+      "epicwar_id": null,
+      "before": {
+        "recipes": 243,
+        "items": 425,
+        "uid_items": 140,
+        "drop_items": 93,
+        "shop_items": 315,
+        "n_drop_src": 102,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 243,
+        "items": 425,
+        "uid_items": 182,
+        "drop_items": 139,
+        "shop_items": 315,
+        "n_drop_src": 232,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 243,
+        "items": 425,
+        "uid_items": 182,
+        "drop_items": 139,
+        "shop_items": 315,
+        "n_drop_src": 153,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 243,
+        "items": 425,
+        "uid_items": 182,
+        "drop_items": 139,
+        "shop_items": 315,
+        "n_drop_src": 153,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 243,
+        "items": 696,
+        "uid_items": 453,
+        "drop_items": 139,
+        "shop_items": 315,
+        "n_drop_src": 153,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "MocKiem_v1.7.2.w3x",
+      "name": "Mộc Kiếm Anh Hùng Truyện v1.7.2",
+      "path": "/workspace/wc3_maps/MocKiem_v1.7.2.w3x",
+      "epicwar_id": null,
+      "before": {
+        "recipes": 323,
+        "items": 291,
+        "uid_items": 71,
+        "drop_items": 1022,
+        "shop_items": 186,
+        "n_drop_src": 3425,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round1": {
+        "recipes": 323,
+        "items": 291,
+        "uid_items": 71,
+        "drop_items": 1022,
+        "shop_items": 186,
+        "n_drop_src": 4447,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "final_v88": {
+        "recipes": 323,
+        "items": 291,
+        "uid_items": 71,
+        "drop_items": 1022,
+        "shop_items": 186,
+        "n_drop_src": 3425,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "before_round2": {
+        "recipes": 323,
+        "items": 291,
+        "uid_items": 71,
+        "drop_items": 1022,
+        "shop_items": 186,
+        "n_drop_src": 3425,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 323,
+        "items": 1421,
+        "uid_items": 1201,
+        "drop_items": 1022,
+        "shop_items": 186,
+        "n_drop_src": 3425,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "156258_Kiem The v5.3.w3x",
+      "name": "Kiếm Thế v5.3",
+      "path": "/workspace/wc3_craft_bench/maps/156258_Kiem The v5.3.w3x",
+      "epicwar_id": 156258,
+      "before_round2": {
+        "recipes": 0,
+        "items": 0,
+        "uid_items": 0,
+        "drop_items": 25,
+        "shop_items": 99,
+        "n_drop_src": 25,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 50,
+        "items": 174,
+        "uid_items": 124,
+        "drop_items": 25,
+        "shop_items": 99,
+        "n_drop_src": 25,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "192923_Thien Kiem v6.5.w3x",
+      "name": "Thiên Kiếm v6.5",
+      "path": "/workspace/wc3_craft_bench/maps/192923_Thien Kiem v6.5.w3x",
+      "epicwar_id": 192923,
+      "before_round2": {
+        "recipes": 1,
+        "items": 2,
+        "uid_items": 0,
+        "drop_items": 54,
+        "shop_items": 101,
+        "n_drop_src": 54,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 37,
+        "items": 205,
+        "uid_items": 155,
+        "drop_items": 54,
+        "shop_items": 101,
+        "n_drop_src": 54,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "71041_Master Crafters ORPG 2.7.w3x",
+      "name": "Master Crafters ORPG 2.7",
+      "path": "/workspace/wc3_craft_bench/maps/71041_Master Crafters ORPG 2.7.w3x",
+      "epicwar_id": 71041,
+      "before_round2": {
+        "recipes": 160,
+        "items": 176,
+        "uid_items": 16,
+        "drop_items": 175,
+        "shop_items": 10,
+        "n_drop_src": 175,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 160,
+        "items": 345,
+        "uid_items": 185,
+        "drop_items": 175,
+        "shop_items": 10,
+        "n_drop_src": 175,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "87069_Legend Of The Dragon v1000.w3x",
+      "name": "Legend Of The Dragon v1000",
+      "path": "/workspace/wc3_craft_bench/maps/87069_Legend Of The Dragon v1000.w3x",
+      "epicwar_id": 87069,
+      "before_round2": {
+        "recipes": 87,
+        "items": 167,
+        "uid_items": 74,
+        "drop_items": 0,
+        "shop_items": 113,
+        "n_drop_src": 120,
+        "pjass": [
+          0,
+          0
+        ]
+      },
+      "after_round2": {
+        "recipes": 87,
+        "items": 214,
+        "uid_items": 130,
+        "drop_items": 50,
+        "shop_items": 113,
+        "n_drop_src": 120,
+        "pjass": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "changes": [
+    "registry_drops: đối số bọc ngoặc ('I009'), hằng ký tự 'd', hex $F/0x",
+    "registry_drops: hàm dùng chung bảng drop (FQM) -> unit dùng chung bảng của unit trước",
+    "registry_drops: rawcode khai báo bằng hằng toàn cục (constant integer dL=$6E303359)",
+    "death_drops: trigger chết GUI/JASS (GetTriggerUnit/GetDyingUnit + CreateItemLoc/UnitAddItemById...), mảng udg_Unit_Bosses + udg_ItemDrop_Type[GetRandomInt]",
+    "playable_hero_types: loại hero người chơi chọn (mảng pick-hero dùng trong CreateNUnitsAtLoc(..., GetTriggerPlayer(), ...)) khỏi death_drops",
+    "khử trùng: death_drops không ghi lại unit đã có nguồn rơi (sửa hồi quy test_craft48, bỏ nguồn trùng ở Mộc Kiếm/Sacrifice)"
+  ],
+  "tests": {
+    "command": "pytest -q tests/test_craft_pld.py tests/test_craft_registry48.py tests/test_craft_drops_v88.py",
+    "result": "34 passed",
+    "extra": "kèm tests/test_craft48.py: 39 passed; toàn bộ tests/: 4 failed (3 test_modmenu_custom_ui đã fail sẵn ở HEAD a0b3aee)"
   },
-  {
-   "file": "333965_U9_Ragnarok2.2_translated.w3x",
-   "name": "Ragnarok RPG 2.2",
-   "path": "/workspace/wc3_craft_bench/maps/333965_U9_Ragnarok2.2_translated.w3x",
-   "epicwar_id": 333965,
-   "before": {
-    "recipes": 13,
-    "items": 47,
-    "uid_items": 5,
-    "drop_items": 0,
-    "shop_items": 98,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 13,
-    "items": 47,
-    "uid_items": 37,
-    "drop_items": 251,
-    "shop_items": 98,
-    "n_drop_src": 251,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 13,
-    "items": 47,
-    "uid_items": 37,
-    "drop_items": 251,
-    "shop_items": 98,
-    "n_drop_src": 251,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 13,
-    "items": 47,
-    "uid_items": 37,
-    "drop_items": 251,
-    "shop_items": 98,
-    "n_drop_src": 251,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 13,
-    "items": 341,
-    "uid_items": 331,
-    "drop_items": 251,
-    "shop_items": 98,
-    "n_drop_src": 251,
-    "pjass": [
-     0,
-     0
-    ]
-   }
+  "exe": {
+    "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
+    "version": "v8.10",
+    "built": "2026-12-27 20:28:17 UTC+7",
+    "size": 7595025,
+    "sha256": "c27330312272983cb54776cd6ecf276f5204056418825878d5c95708bfdb339c",
+    "backup_prev": "f8_export_build/WC3_Craft_F8_Export_v8.9_backup.exe"
   },
-  {
-   "file": "354022_TheBlackRoadRPGv139b35_2.w3x",
-   "name": "The Black Road RPG 1.39b3.5",
-   "path": "/workspace/wc3_craft_bench/maps/354022_TheBlackRoadRPGv139b35_2.w3x",
-   "epicwar_id": 354022,
-   "before": {
-    "recipes": 3,
-    "items": 54,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 177,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 3,
-    "items": 54,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 177,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 3,
-    "items": 54,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 177,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 3,
-    "items": 54,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 177,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 3,
-    "items": 231,
-    "uid_items": 177,
-    "drop_items": 0,
-    "shop_items": 177,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "345730_twrpgv0.72d2_eng.w3x",
-   "name": "The World RPG v0.72d2",
-   "path": "/workspace/wc3_craft_bench/maps/345730_twrpgv0.72d2_eng.w3x",
-   "epicwar_id": 345730,
-   "before": {
-    "recipes": 515,
-    "items": 712,
-    "uid_items": 3,
-    "drop_items": 0,
-    "shop_items": 83,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 515,
-    "items": 712,
-    "uid_items": 232,
-    "drop_items": 351,
-    "shop_items": 83,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 515,
-    "items": 712,
-    "uid_items": 232,
-    "drop_items": 351,
-    "shop_items": 83,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 515,
-    "items": 712,
-    "uid_items": 232,
-    "drop_items": 351,
-    "shop_items": 83,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 515,
-    "items": 913,
-    "uid_items": 433,
-    "drop_items": 351,
-    "shop_items": 83,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "348177_GaiasORPG_v1_3A(6).w3x",
-   "name": "Gaias Retaliation ORPG v1.3A",
-   "path": "/workspace/wc3_craft_bench/maps/348177_GaiasORPG_v1_3A(6).w3x",
-   "epicwar_id": 348177,
-   "before": {
-    "recipes": 1,
-    "items": 5,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 1,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 1,
-    "items": 5,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 1,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 1,
-    "items": 5,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 1,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 1,
-    "items": 5,
-    "uid_items": 0,
-    "drop_items": 0,
-    "shop_items": 1,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 1,
-    "items": 45,
-    "uid_items": 1,
-    "drop_items": 0,
-    "shop_items": 1,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "twrpgv0.77d_eng.w3x",
-   "name": "The World RPG v0.77d",
-   "path": "/workspace/wc3_maps/twrpgv0.77d_eng.w3x",
-   "epicwar_id": null,
-   "before": {
-    "recipes": 533,
-    "items": 733,
-    "uid_items": 236,
-    "drop_items": 351,
-    "shop_items": 79,
-    "n_drop_src": 401,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 533,
-    "items": 733,
-    "uid_items": 236,
-    "drop_items": 351,
-    "shop_items": 79,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 533,
-    "items": 733,
-    "uid_items": 236,
-    "drop_items": 351,
-    "shop_items": 79,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 533,
-    "items": 733,
-    "uid_items": 236,
-    "drop_items": 351,
-    "shop_items": 79,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 533,
-    "items": 928,
-    "uid_items": 429,
-    "drop_items": 351,
-    "shop_items": 79,
-    "n_drop_src": 791,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "LOF WORLD RPGv0.74c2_eng.w3x",
-   "name": "LOF World RPG v0.74c2",
-   "path": "/workspace/tmp_epicwar_359015/LOF WORLD RPGv0.74c2_eng.w3x",
-   "epicwar_id": 359015,
-   "before": {
-    "recipes": 522,
-    "items": 750,
-    "uid_items": 5,
-    "drop_items": 0,
-    "shop_items": 80,
-    "n_drop_src": 0,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 522,
-    "items": 750,
-    "uid_items": 264,
-    "drop_items": 379,
-    "shop_items": 80,
-    "n_drop_src": 891,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 522,
-    "items": 750,
-    "uid_items": 264,
-    "drop_items": 379,
-    "shop_items": 80,
-    "n_drop_src": 891,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 522,
-    "items": 750,
-    "uid_items": 264,
-    "drop_items": 379,
-    "shop_items": 80,
-    "n_drop_src": 891,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 522,
-    "items": 944,
-    "uid_items": 458,
-    "drop_items": 379,
-    "shop_items": 80,
-    "n_drop_src": 891,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "The Sacrifice RPG v1.19.29.2.w3x",
-   "name": "The Sacrifice RPG v1.19.29.2",
-   "path": "/workspace/wc3_maps/The Sacrifice RPG v1.19.29.2.w3x",
-   "epicwar_id": null,
-   "before": {
-    "recipes": 243,
-    "items": 425,
-    "uid_items": 140,
-    "drop_items": 93,
-    "shop_items": 315,
-    "n_drop_src": 102,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 243,
-    "items": 425,
-    "uid_items": 182,
-    "drop_items": 139,
-    "shop_items": 315,
-    "n_drop_src": 232,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 243,
-    "items": 425,
-    "uid_items": 182,
-    "drop_items": 139,
-    "shop_items": 315,
-    "n_drop_src": 153,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 243,
-    "items": 425,
-    "uid_items": 182,
-    "drop_items": 139,
-    "shop_items": 315,
-    "n_drop_src": 153,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 243,
-    "items": 696,
-    "uid_items": 453,
-    "drop_items": 139,
-    "shop_items": 315,
-    "n_drop_src": 153,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "MocKiem_v1.7.2.w3x",
-   "name": "Mộc Kiếm Anh Hùng Truyện v1.7.2",
-   "path": "/workspace/wc3_maps/MocKiem_v1.7.2.w3x",
-   "epicwar_id": null,
-   "before": {
-    "recipes": 323,
-    "items": 291,
-    "uid_items": 71,
-    "drop_items": 1022,
-    "shop_items": 186,
-    "n_drop_src": 3425,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round1": {
-    "recipes": 323,
-    "items": 291,
-    "uid_items": 71,
-    "drop_items": 1022,
-    "shop_items": 186,
-    "n_drop_src": 4447,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "final_v88": {
-    "recipes": 323,
-    "items": 291,
-    "uid_items": 71,
-    "drop_items": 1022,
-    "shop_items": 186,
-    "n_drop_src": 3425,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "before_round2": {
-    "recipes": 323,
-    "items": 291,
-    "uid_items": 71,
-    "drop_items": 1022,
-    "shop_items": 186,
-    "n_drop_src": 3425,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 323,
-    "items": 1421,
-    "uid_items": 1201,
-    "drop_items": 1022,
-    "shop_items": 186,
-    "n_drop_src": 3425,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "156258_Kiem The v5.3.w3x",
-   "name": "Kiếm Thế v5.3",
-   "path": "/workspace/wc3_craft_bench/maps/156258_Kiem The v5.3.w3x",
-   "epicwar_id": 156258,
-   "before_round2": {
-    "recipes": 0,
-    "items": 0,
-    "uid_items": 0,
-    "drop_items": 25,
-    "shop_items": 99,
-    "n_drop_src": 25,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 50,
-    "items": 174,
-    "uid_items": 124,
-    "drop_items": 25,
-    "shop_items": 99,
-    "n_drop_src": 25,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "192923_Thien Kiem v6.5.w3x",
-   "name": "Thiên Kiếm v6.5",
-   "path": "/workspace/wc3_craft_bench/maps/192923_Thien Kiem v6.5.w3x",
-   "epicwar_id": 192923,
-   "before_round2": {
-    "recipes": 1,
-    "items": 2,
-    "uid_items": 0,
-    "drop_items": 54,
-    "shop_items": 101,
-    "n_drop_src": 54,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 37,
-    "items": 205,
-    "uid_items": 155,
-    "drop_items": 54,
-    "shop_items": 101,
-    "n_drop_src": 54,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "71041_Master Crafters ORPG 2.7.w3x",
-   "name": "Master Crafters ORPG 2.7",
-   "path": "/workspace/wc3_craft_bench/maps/71041_Master Crafters ORPG 2.7.w3x",
-   "epicwar_id": 71041,
-   "before_round2": {
-    "recipes": 160,
-    "items": 176,
-    "uid_items": 16,
-    "drop_items": 175,
-    "shop_items": 10,
-    "n_drop_src": 175,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 160,
-    "items": 345,
-    "uid_items": 185,
-    "drop_items": 175,
-    "shop_items": 10,
-    "n_drop_src": 175,
-    "pjass": [
-     0,
-     0
-    ]
-   }
-  },
-  {
-   "file": "87069_Legend Of The Dragon v1000.w3x",
-   "name": "Legend Of The Dragon v1000",
-   "path": "/workspace/wc3_craft_bench/maps/87069_Legend Of The Dragon v1000.w3x",
-   "epicwar_id": 87069,
-   "before_round2": {
-    "recipes": 87,
-    "items": 167,
-    "uid_items": 74,
-    "drop_items": 0,
-    "shop_items": 113,
-    "n_drop_src": 120,
-    "pjass": [
-     0,
-     0
-    ]
-   },
-   "after_round2": {
-    "recipes": 87,
-    "items": 214,
-    "uid_items": 130,
-    "drop_items": 50,
-    "shop_items": 113,
-    "n_drop_src": 120,
-    "pjass": [
-     0,
-     0
-    ]
-   }
+  "next_priorities": [
+    "TKoK Eastern Kingdom 3.5.15 (341005): lần tiếp luồng rớt đồ Boss L4O -> RKM -> TriggerExecute(K1L[1]) -> O0U -> T0P",
+    "Black Road 1.39b3.5 (354022): lọc/gắn nhãn nhóm 29 loại quái thường theo khu vực; kiểm tra thêm JLLILI/JLLIII và bảng rơi LoadInteger(JJLL,...)",
+    "Tải thêm 3-4 map RPG thường mới có ghép đồ từ EpicWar (không phải map DZ) để test và mở rộng tổng quát"
+  ],
+  "changes_round2": [
+    "A) sig_recipes/recipe_sig_fns: RecipeSYS theo chữ ký hàm (integer x6 nguyên liệu ghi vào ô mảng liên tiếp + integer kết quả ghi vào mảng khác), không phụ thuộc tên (s__recipe_create Thiên Kiếm, 'fw' Kiếm Thế)",
+    "B) unit_death_actions: death-trigger theo biến unit (set u=CreateUnit/CreateUnitAtLoc/BlzCreateUnitWithSkin -> TriggerRegisterUnitEvent(t,u,EVENT_UNIT_DEATH) -> TriggerAddAction(t,function F)); gắn uid + tên quái vào nguồn rơi ref=F (Legend of the Dragon S2)",
+    "C) wc3_craft_pld.build_records: xuất I| cho item có nguồn rơi/shop dù không thuộc công thức"
+  ],
+  "tests_round2": "pytest test_craft_pld/test_craft_drops_v88/test_craft46/test_craft48/test_craft49/test_craft_registry48: 67 passed; bench 13 map pjass 0/0, không chỉ số nào giảm",
+  "r3_after": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "shop_items": 99,
+      "n_drop_src": 32,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "shop_items": 101,
+      "n_drop_src": 61,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 10,
+      "items": 175,
+      "uid_items": 163,
+      "drop_items": 97,
+      "shop_items": 66,
+      "n_drop_src": 97,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 651,
+      "uid_items": 442,
+      "drop_items": 296,
+      "shop_items": 251,
+      "n_drop_src": 296,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "shop_items": 98,
+      "n_drop_src": 251,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 435,
+      "uid_items": 408,
+      "drop_items": 0,
+      "shop_items": 408,
+      "n_drop_src": 0,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "shop_items": 83,
+      "n_drop_src": 791,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "shop_items": 1,
+      "n_drop_src": 1157,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "shop_items": 84,
+      "n_drop_src": 33,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "shop_items": 177,
+      "n_drop_src": 63,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 17,
+      "uid_items": 17,
+      "drop_items": 0,
+      "shop_items": 17,
+      "n_drop_src": 0,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 599,
+      "uid_items": 320,
+      "drop_items": 2,
+      "shop_items": 318,
+      "n_drop_src": 2,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "shop_items": 10,
+      "n_drop_src": 175,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 214,
+      "uid_items": 130,
+      "drop_items": 50,
+      "shop_items": 113,
+      "n_drop_src": 120,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "shop_items": 79,
+      "n_drop_src": 791,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "shop_items": 80,
+      "n_drop_src": 891,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 696,
+      "uid_items": 453,
+      "drop_items": 139,
+      "shop_items": 315,
+      "n_drop_src": 153,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "shop_items": 186,
+      "n_drop_src": 3425,
+      "pjass": [
+        0,
+        0
+      ]
+    }
   }
- ],
- "changes": [
-  "registry_drops: đối số bọc ngoặc ('I009'), hằng ký tự 'd', hex $F/0x",
-  "registry_drops: hàm dùng chung bảng drop (FQM) -> unit dùng chung bảng của unit trước",
-  "registry_drops: rawcode khai báo bằng hằng toàn cục (constant integer dL=$6E303359)",
-  "death_drops: trigger chết GUI/JASS (GetTriggerUnit/GetDyingUnit + CreateItemLoc/UnitAddItemById...), mảng udg_Unit_Bosses + udg_ItemDrop_Type[GetRandomInt]",
-  "playable_hero_types: loại hero người chơi chọn (mảng pick-hero dùng trong CreateNUnitsAtLoc(..., GetTriggerPlayer(), ...)) khỏi death_drops",
-  "khử trùng: death_drops không ghi lại unit đã có nguồn rơi (sửa hồi quy test_craft48, bỏ nguồn trùng ở Mộc Kiếm/Sacrifice)"
- ],
- "tests": {
-  "command": "pytest -q tests/test_craft_pld.py tests/test_craft_registry48.py tests/test_craft_drops_v88.py",
-  "result": "34 passed",
-  "extra": "kèm tests/test_craft48.py: 39 passed; toàn bộ tests/: 4 failed (3 test_modmenu_custom_ui đã fail sẵn ở HEAD a0b3aee)"
- },
- "exe": {
-  "path": "/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe",
-  "version": "v8.9",
-  "built": "2026-12-27 12:53:05 UTC+7",
-  "sha256": "3f75861accce17afe42025a89bb1b8bf30dcc71aaa03e37a8574118443e81d63",
-  "build_dir": "/workspace/wc3_inv_dll/v7/f8_export_build/pyi_out_v89",
-  "backup_prev": "f8_export_build/WC3_Craft_F8_Export_v8.8_backup.exe"
- },
- "next_priorities": [
-  "Black Road 354022: id dạng số thập phân, BlzCreateUnitWithSkin, item pool, hashtable JJLL",
-  "Gaias 348177: action dạng code-variable, hashtable kW"
- ],
- "changes_round2": [
-  "A) sig_recipes/recipe_sig_fns: RecipeSYS theo chữ ký hàm (integer x6 nguyên liệu ghi vào ô mảng liên tiếp + integer kết quả ghi vào mảng khác), không phụ thuộc tên (s__recipe_create Thiên Kiếm, 'fw' Kiếm Thế)",
-  "B) unit_death_actions: death-trigger theo biến unit (set u=CreateUnit/CreateUnitAtLoc/BlzCreateUnitWithSkin -> TriggerRegisterUnitEvent(t,u,EVENT_UNIT_DEATH) -> TriggerAddAction(t,function F)); gắn uid + tên quái vào nguồn rơi ref=F (Legend of the Dragon S2)",
-  "C) wc3_craft_pld.build_records: xuất I| cho item có nguồn rơi/shop dù không thuộc công thức"
- ],
- "tests_round2": "pytest test_craft_pld/test_craft_drops_v88/test_craft46/test_craft48/test_craft49/test_craft_registry48: 67 passed; bench 13 map pjass 0/0, không chỉ số nào giảm"
 }

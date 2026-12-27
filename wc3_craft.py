@@ -1523,13 +1523,13 @@ def sig_recipes(sc, names, min_calls=2):
 
 
 # ------------------------------------------------------------------ v8.9: death-trigger theo BIEN unit
-_DT_CREATE = re.compile(r"^set\s+(\w+)\s*=\s*(?:CreateUnit|CreateUnitAtLoc|BlzCreateUnitWithSkin)\(\s*[^,]+,\s*('.{4}'|\$[0-9A-Fa-f]+)")
+_DT_CREATE = re.compile(r"^set\s+(\w+)\s*=\s*(?:CreateUnit|CreateUnitAtLoc|BlzCreateUnitWithSkin)\(\s*[^,]+,\s*('.{4}'|\$[0-9A-Fa-f]+|\d{9,10})")
 _DT_SET = re.compile(r"^set\s+(\w+)\s*=")
 _DT_REG = re.compile(r"^call\s+TriggerRegisterUnitEvent\(\s*(\w+)\s*,\s*(\w+)\s*,\s*EVENT_UNIT_DEATH\s*\)")
 _DT_ACT = re.compile(r"^call\s+TriggerAddAction\(\s*(\w+)\s*,\s*function\s+(\w+)\s*\)")
 
 
-def unit_death_actions(sc):
+def unit_death_actions(sc, uvars=None, unit_names=None):
     """-> {ham_action: [uid]}: set u=CreateUnit(p,'XXXX',..) ; TriggerRegisterUnitEvent(t,u,EVENT_UNIT_DEATH) ;
     TriggerAddAction(t,function F) (truoc khi t bi CreateTrigger lai). Quet tuan tu trong tung ham."""
     out = collections.defaultdict(list)
@@ -1539,7 +1539,7 @@ def unit_death_actions(sc):
             t = raw.strip()
             m = _DT_CREATE.match(t)
             if m:
-                uvar[m.group(1)] = lit_id(m.group(2))
+                uvar[m.group(1)] = id_of(m.group(2), unit_names) if unit_names else lit_id(m.group(2))
                 continue
             m = _DT_SET.match(t)
             if m:
@@ -1549,7 +1549,7 @@ def unit_death_actions(sc):
                 continue
             m = _DT_REG.match(t)
             if m:
-                u = uvar.get(m.group(2))
+                u = uvar.get(m.group(2)) or (uvars or {}).get(m.group(2))
                 if u:
                     pend.setdefault(m.group(1), [])
                     if u not in pend[m.group(1)]:
@@ -1967,12 +1967,12 @@ def global_item_arrays(sc, item_ids):
             if not m:
                 continue
             k = (m.group(1), int(m.group(2)))
-            v = lit_id(unparen(m.group(3)))
+            v = id_of(unparen(m.group(3)), item_ids)
             if v is None:
                 if "GetItemTypeId(null)" not in m.group(3):
                     bad.add(k)
                 continue
-            if v not in item_ids or (k in vals and vals[k] != v):
+            if v is None or v not in item_ids or (k in vals and vals[k] != v):
                 bad.add(k)
             else:
                 vals[k] = v
@@ -1989,7 +1989,7 @@ def _unit_type_of(expr, unit_names, gconst=None):
     args, _ = split_args(expr)
     for a in args:
         t = unparen(a)
-        v = lit_id(t) or (gconst or {}).get(t)
+        v = id_of(t, unit_names) or (gconst or {}).get(t)
         if v and v in unit_names:
             return v
     return None
@@ -2019,7 +2019,7 @@ def unit_var_types(sc, unit_names):
                 typ = g.group(1)
             elif re.fullmatch(r"GetLastCreatedUnit\(\)|bj_lastCreatedUnit", v):
                 typ = last
-            elif re.match(r"CreateUnit\w*\(", v):
+            elif re.match(r"(?:Blz)?CreateUnit\w*\(", v):
                 typ = _unit_type_of(v[v.index("(") + 1:], unit_names, gconst)
             else:
                 continue
@@ -2073,7 +2073,7 @@ def playable_hero_types(sc, unit_names):
     return out
 
 
-def death_drops(sc, unit_names, item_ids, max_range=80):
+def death_drops(sc, unit_names, item_ids, max_range=80, max_group=12, max_ctx=40, max_wrap_ctx=16):
     """v8.8: roi do qua trigger chet kieu GUI / JASS thuong (Ragnarok, Daemonic Sword, TWRPG doi cu ...):
          E: TriggerRegisterAnyUnitEventBJ(t, EVENT_PLAYER_UNIT_DEATH) | TriggerRegisterUnitEvent(t, gg_unit_n00A_0012, EVENT_UNIT_DEATH)
          C: GetUnitTypeId(GetTriggerUnit()|GetDyingUnit()|u)=='n00A'  /  GetTriggerUnit()==udg_Boss[3] (bien -> loai)
@@ -2093,9 +2093,13 @@ def death_drops(sc, unit_names, item_ids, max_range=80):
         out = set()
         for rx in (r"GetUnitTypeId\(\s*" + d + r"\s*\)\s*==\s*" + idtok, idtok + r"\s*==\s*GetUnitTypeId\(\s*" + d + r"\s*\)"):
             for m in re.finditer(rx, text):
-                v = lit_id(m.group(1)) or gconst.get(m.group(1))
+                v = id_of(m.group(1), unit_names) or gconst.get(m.group(1))
                 if v and v in unit_names:
                     out.add(v)
+        for m in re.finditer(r"HaveSavedInteger\(\s*(\w+)\s*,\s*\(*\s*(\w+)\s*\)*\s*,\s*GetUnitTypeId\(\s*" + d + r"\s*\)\s*\)", text):
+            g = htg.get((m.group(1), m.group(2)), set())
+            if len(g) <= max_group:        # nhom Boss nho; nhom quai thuong (hang chuc loai) -> bo, tranh nhieu
+                out |= g
         for m in re.finditer(d + r"\s*==\s*(\w+(?:\[\s*\d+\s*\])?)|(\w+(?:\[\s*\d+\s*\])?)\s*==\s*" + d, text):
             k = re.sub(r"\s+", "", m.group(1) or m.group(2))
             g = _GGU_RE.fullmatch(k)
@@ -2118,8 +2122,11 @@ def death_drops(sc, unit_names, item_ids, max_range=80):
             a = args[1]
         if a is None:
             return []
+        return item_arg(a)
+
+    def item_arg(a):
         a = re.sub(r"\s+", "", unparen(a))
-        v = lit_id(a) or gconst.get(a)
+        v = id_of(a, item_ids) or gconst.get(a)
         if v:
             return [v] if v in item_ids else []
         m = _RND_IDX.match(a)
@@ -2142,6 +2149,25 @@ def death_drops(sc, unit_names, item_ids, max_range=80):
 
     heroes = playable_hero_types(sc, unit_names)
     out = collections.defaultdict(set)
+    htg = ht_unit_groups(sc, unit_names)
+    wraps = item_create_wrappers(sc)
+    pools = item_pools(sc, item_ids)
+    wrx = re.compile(r"\b(" + "|".join(map(re.escape, sorted(wraps, key=len, reverse=True))) + r"|PlaceRandomItem)\s*\(") if wraps or pools else None
+
+    def wrap_ids(t):
+        res = []
+        for m in wrx.finditer(t):
+            if m.start() > 0 and (t[m.start() - 1].isalnum() or t[m.start() - 1] == "_"):
+                continue
+            args, _ = split_args(t[m.end():])
+            kind, k = wraps.get(m.group(1), ("pool", 0))
+            if k >= len(args):
+                continue
+            if kind == "id":
+                res += item_arg(args[k])
+            else:
+                res += pools.get(re.sub(r"\s+", "", unparen(args[k])), [])
+        return res
 
     def walk(nodes, ctx, alias, depth, seen):
         for nd in nodes:
@@ -2154,9 +2180,12 @@ def death_drops(sc, unit_names, item_ids, max_range=80):
             else:
                 t = nd["text"]
                 m = GRANT_FN.search(t)
-                if m and ctx:
+                if m and ctx and len(ctx) <= max_ctx:
                     args, _ = split_args(t[m.end():])
                     for iid in grant_ids(m.group(1), args):
+                        out[iid] |= set(ctx)
+                if wrx is not None and ctx and len(ctx) <= max_wrap_ctx:   # v8.10: pool/wrapper cho ca nhom quai thuong -> bo
+                    for iid in wrap_ids(t):
                         out[iid] |= set(ctx)
                 if depth < 4:
                     for f in re.findall(r"function\s+(\w+)|\bcall\s+(\w+)\(\)", t):
@@ -2172,6 +2201,27 @@ def death_drops(sc, unit_names, item_ids, max_range=80):
                 m = _REG_LINE.search(l.strip())
                 if m:
                     dev[m.group(1)].append(m.group(2))
+    ncreate = collections.Counter(m.group(1) for l in sc.lines
+                                  for m in [re.match(r"\s*set\s+(\w+(?:\[[^\]]*\])?)\s*=\s*CreateTrigger\(\)", l)] if m)
+    dconds = set()            # v8.10: bien trigger dung lai -> chi lay dieu kien gan cung khoi co su kien chet
+    for n in sc.order:
+        blk = {}
+        for l in sc.F[n][3] + ["<end>"]:
+            m = re.match(r"\s*set\s+(\w+(?:\[[^\]]*\])?)\s*=\s*CreateTrigger\(\)", l)
+            if m or l == "<end>":
+                for T, (dth, cs) in list(blk.items()):
+                    if (m is None or T == m.group(1)) and dth:
+                        dconds |= {(T, c) for c in cs}
+                if m:
+                    blk[m.group(1)] = [False, []]
+                continue
+            m = re.match(r"\s*call\s+TriggerAddCondition\(\s*(\w+(?:\[[^\]]*\])?)\s*,\s*Condition\(\s*function\s+(\w+)", l)
+            if m and m.group(1) in blk:
+                blk[m.group(1)][1].append(m.group(2))
+            elif "TriggerRegister" in l and _DEATH_EV.search(l):
+                m = _REG_LINE.search(l.strip())
+                if m and m.group(1) in blk:
+                    blk[m.group(1)][0] = True
     for tname, t in sc.trig.items():
         evs = dev.get(tname)
         if not evs:
@@ -2181,18 +2231,357 @@ def death_drops(sc, unit_names, item_ids, max_range=80):
             for g in _GGU_RE.finditer(e or ""):
                 if g.group(1) in unit_names:
                     base.add(g.group(1))
-        for c in t["conds"]:
+            ev = re.sub(r"\s+", "", (e or "").split(",")[0])
+            if ev in uvars and ncreate.get(tname, 0) <= 1:     # bien trigger dung lai nhieu lan -> bo (tranh ghep nham)
+                base.add(uvars[ev])
+        for c in (t["conds"] if ncreate.get(tname, 0) <= 1 else [c for c in t["conds"] if (tname, c) in dconds]):
             if c in sc.F:
                 base |= ids_in("\n".join(sc.F[c][3]), _aliases(c))
         for a in t["actions"]:
             if a in sc.F:
                 walk(sc.body(a), base, _aliases(a), 0, {a})
+    done = {a for t in sc.trig.values() for a in t["actions"]}
+    for f, us in unit_death_actions(sc, uvars, unit_names).items():       # v8.10: trigger local + bien unit toan cuc
+        if f in sc.F and f not in done:
+            walk(sc.body(f), {u for u in us if u in unit_names}, _aliases(f), 0, {f})
     res = {}
     for k, v in out.items():
         v = sorted(set(v) - heroes)
         if v:
             res[k] = v
     return res
+
+
+# ================================================================ v8.10: rawcode thap phan, bang tham so, mang song song, set+call
+_DEC_RE = re.compile(r"-?\d{9,10}")
+
+
+def dec_id(tok, valid):
+    """v8.10: so nguyen thap phan 32-bit -> rawcode 4 ky tu (1227894832 -> 'I000'), CHI khi thuoc 'valid'."""
+    tok = (tok or "").strip()
+    if not valid or not _DEC_RE.fullmatch(tok):
+        return None
+    v = int(tok)
+    if v < 0:
+        v += 1 << 32
+    if not 0x20202020 <= v <= 0x7E7E7E7E:
+        return None
+    b = v.to_bytes(4, "big")
+    if not all(0x20 <= c <= 0x7E for c in b):
+        return None
+    s = b.decode("ascii")
+    return s if s in valid else None
+
+
+def id_of(tok, valid):
+    """lit_id + so thap phan (chi chap nhan rawcode thuoc 'valid')."""
+    v = lit_id(tok)
+    if v is not None:
+        return v if (valid is None or v in valid) else None
+    return dec_id(tok, valid)
+
+
+_CALL_LINE = re.compile(r"^\s*call\s+(\w+)\s*\((.*)\)\s*$")
+_NUM_LIT = re.compile(r"-?(?:\d+\.?\d*|\.\d+)")
+
+
+def _repeated_calls(sc, min_calls=5, min_args=3):
+    """{ham: [(fn_goi, dong, [doi so])]} cho ham script duoc goi lap lai voi >= min_args doi so."""
+    cache = getattr(sc, "_rep_calls", None)
+    if cache is None:
+        cache = collections.defaultdict(list)
+        for n in sc.order:
+            start = sc.F[n][0]
+            for k, raw in enumerate(sc.F[n][3]):
+                if "call " not in raw or "," not in raw:
+                    continue
+                m = _CALL_LINE.match(raw)
+                if not m or m.group(1) not in sc.F:
+                    continue
+                args, _ = split_args(m.group(2) + ")")
+                if len(args) >= 3:
+                    cache[m.group(1)].append((n, start + 1 + k, [re.sub(r"\s+", "", unparen(a)) for a in args]))
+        try:
+            sc._rep_calls = cache
+        except Exception:  # noqa: BLE001
+            pass
+    return {f: v for f, v in cache.items() if len(v) >= min_calls and len(v[0][2]) >= min_args}
+
+
+def _zero(t):
+    return t in ("0", "0.", "0.0", ".0", "null", "-1")
+
+
+def plist_recipes(sc, names, unit_names, min_calls=5, min_args=8, min_ok=0.8):
+    """v8.10 (kieu Gaias goD): call F(ket_qua, unit_tho|0, item_cong_thuc|0, ng1, sl1, ng2, sl2, ..., [ng_le ...]).
+    Cap (nguyen lieu item, so luong 1..99) hoac (0,0); cuoi co the co nguyen lieu le (so luong 1)."""
+    recs = []
+    for f, calls in _repeated_calls(sc, min_calls, min_args).items():
+        rows = []
+        for n, line, a in calls:
+            if len(a) < min_args:
+                continue
+            rid = id_of(a[0], names)
+            if not rid:
+                continue
+            shop = id_of(a[1], unit_names)
+            btn = id_of(a[2], names)
+            if (not shop and a[1] != "0") or (not btn and a[2] != "0"):
+                continue
+            ing, i, ok, singles = collections.Counter(), 3, True, False
+            while i < len(a):
+                x = a[i]
+                y = a[i + 1] if i + 1 < len(a) else None
+                xi = id_of(x, names)
+                if not singles and y is not None and xi and re.fullmatch(r"\d{1,2}", y) and 1 <= int(y) <= 99:
+                    ing[xi] += int(y)
+                    i += 2
+                elif not singles and y is not None and x == "0" and y == "0":
+                    i += 2
+                elif xi:
+                    singles = True
+                    ing[xi] += 1
+                    i += 1
+                elif x == "0":
+                    singles = True
+                    i += 1
+                else:
+                    ok = False
+                    break
+            if not ok or not ing or rid in ing:
+                continue
+            rows.append((n, line, rid, shop, btn, dict(ing)))
+        if len(rows) < min_calls or len(rows) < min_ok * len(calls):
+            continue
+        for n, line, rid, shop, btn, ing in rows:
+            req = {}
+            if shop:
+                req["shop"] = shop
+            if btn:
+                req["button"] = btn
+            recs.append(dict(fn=n, line=line, events=[], results={rid: 1}, ingredients=ing, needs={}, other_conds=[],
+                             via=[f], in_else=False, in_loop=False, ev="", cat="table", conf="high", reg_fn=f, req=req))
+    return recs
+
+
+def plist_drops(sc, unit_names, item_ids, min_calls=5, min_ok=0.8):
+    """v8.10 (kieu Gaias eQI): call F(unit, ti_le1, item1, ti_le2, item2, ...) (hoac item, ti_le) -> {item: [(unit, pct)]}."""
+    out = collections.defaultdict(list)
+    for f, calls in _repeated_calls(sc, min_calls, 3).items():
+        best = None
+        for order in ("pi", "ip"):
+            rows = []
+            for _n, _l, a in calls:
+                u = id_of(a[0], unit_names)
+                if not u or len(a) % 2 == 0:
+                    continue
+                got, ok = [], True
+                for j in range(1, len(a) - 1, 2):
+                    p, it = (a[j], a[j + 1]) if order == "pi" else (a[j + 1], a[j])
+                    if _zero(p) and _zero(it):
+                        continue
+                    iid = id_of(it, item_ids)
+                    if not iid or not _NUM_LIT.fullmatch(p):
+                        ok = False
+                        break
+                    pv = float(p)
+                    if pv <= 0:
+                        continue
+                    if pv > 100:
+                        ok = False
+                        break
+                    got.append((iid, pv))
+                if ok and got:
+                    rows.append((u, got))
+            if len(rows) >= min_calls and len(rows) >= min_ok * len(calls) and (best is None or len(rows) > len(best)):
+                best = rows
+        for u, got in best or []:
+            for iid, pv in got:
+                if (u, pv) not in out[iid]:
+                    out[iid].append((u, pv))
+    return dict(out)
+
+
+_ARR_LIT_SET = re.compile(r"^set\s+(\w+)\[\s*(\d+)\s*\]\s*=\s*\(*\s*('.{4}'|\$[0-9A-Fa-f]{8}|\d{9,10})\s*\)*\s*$")
+
+
+def parallel_array_recipes(sc, names, min_shared=10):
+    """v8.10: mang song song cung chi so: R[i]=ket qua (co CreateItem(R[..]) / UnitAddItemById(u,R[..])),
+    A[i], B[i].. = nguyen lieu (>= 2 mang, >= min_shared chi so chung, duoc doc trong ham tao item)."""
+    arrs, bad = collections.defaultdict(dict), set()
+    where = {}
+    for n in sc.order:
+        start = sc.F[n][0]
+        for k, raw in enumerate(sc.F[n][3]):
+            m = _ARR_LIT_SET.match(raw.strip())
+            if not m:
+                continue
+            a, i = m.group(1), int(m.group(2))
+            v = id_of(m.group(3), names)
+            if v is None or (i in arrs[a] and arrs[a][i] != v):
+                bad.add((a, i))
+                continue
+            arrs[a][i] = v
+            where.setdefault(a, start + 1 + k)
+    for a, i in bad:
+        arrs[a].pop(i, None)
+    arrs = {a: d for a, d in arrs.items() if len(d) >= min_shared}
+    if len(arrs) < 3:
+        return []
+    rx = re.compile(r"\b(?:CreateItem(?:Loc)?|UnitAddItemByIdSwapped)\(\s*(\w+)\[\s*(\w+)\s*\]|\bUnitAddItem(?:ToSlot)?ById\(\s*[^,]+,\s*(\w+)\[\s*(\w+)\s*\]")
+    recs = []
+    for n in sc.order:
+        body = "\n".join(sc.F[n][3])
+        for m in rx.finditer(body):
+            R, ix = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+            if R not in arrs or re.fullmatch(r"\d+|bj_forLoop\w*", ix):
+                continue
+            # nguyen lieu phai duoc DOC cung bien chi so voi mang ket qua (vd set tmp[0]=A[idx]) trong ham tao item
+            reads = set(re.findall(r"\b(\w+)\[\s*" + re.escape(ix) + r"\s*\]", re.sub(r"(?m)^\s*set\s+\w+\[[^\]]*\]\s*=", "=", body)))
+            ings = [A for A in arrs if A != R and A in reads
+                    and len(set(arrs[A]) & set(arrs[R])) >= min_shared
+                    and len(set(arrs[A]) & set(arrs[R])) >= 0.5 * len(arrs[A])]
+            if len(ings) < 2:
+                continue
+            made = []
+            for i, rid in sorted(arrs[R].items()):
+                ing = collections.Counter(arrs[A][i] for A in ings if i in arrs[A])
+                ing.pop(rid, None)
+                if ing:
+                    made.append(dict(fn=n, line=where.get(R, sc.F[n][0] + 1), events=[], results={rid: 1}, ingredients=dict(ing),
+                                     needs={}, other_conds=[], via=[R] + ings, in_else=False, in_loop=False, ev="",
+                                     cat="table", conf="medium", reg_fn="%s[]" % R))
+            if len(made) >= min_shared:
+                recs += made
+                arrs.pop(R, None)          # moi mang ket qua chi lay 1 lan
+    return recs
+
+
+_SET_ANY = re.compile(r"^set\s+(\w+)\s*(?:\[\s*(\d+)\s*\])?\s*=\s*(.*?)\s*$")
+_CALL0 = re.compile(r"^call\s+(\w+)\s*\(\s*\)\s*$")
+
+
+def setcall_recipes(sc, names, min_calls=5, min_ok=0.8):
+    """v8.10 (kieu Twilight's Eve): set ING[1..n]=item ; set RES=item ; [set KEY=item] ; call REG()  (REG 0 tham so).
+    Chi dung cac lenh 'set' ngay truoc moi 'call REG()' (block lien tiep sau lan goi truoc)."""
+    blocks = collections.defaultdict(list)
+    for n in sc.order:
+        start = sc.F[n][0]
+        cur = []
+        for k, raw in enumerate(sc.F[n][3]):
+            t = raw.strip()
+            m = _SET_ANY.match(t)
+            if m:
+                cur.append((m.group(1), m.group(2), unparen(m.group(3))))
+                continue
+            m = _CALL0.match(t)
+            if m and m.group(1) in sc.F and not _params(sc.F[m.group(1)][1]) and cur:
+                blocks[m.group(1)].append((n, start + 1 + k, cur))
+            cur = []
+    recs = []
+    for reg, bl in blocks.items():
+        if len(bl) < min_calls:
+            continue
+        arr_cnt, sca_cnt = collections.Counter(), collections.Counter()
+        for _n, _l, cur in bl:
+            seen_a, seen_s = set(), set()
+            for v, idx, val in cur:
+                if id_of(val, names):
+                    (seen_a if idx is not None else seen_s).add(v)
+            arr_cnt.update(seen_a)
+            sca_cnt.update(seen_s)
+        need = min_ok * len(bl)
+        A = [v for v, c in arr_cnt.items() if c >= need]
+        S = [v for v, c in sca_cnt.items() if c >= need]
+        if len(A) != 1 or not 1 <= len(S) <= 2:
+            continue
+        A = A[0]
+        rows = []
+        for n, line, cur in bl:
+            ing, sc_v = collections.Counter(), {}
+            for v, idx, val in cur:
+                iid = id_of(val, names)
+                if v == A and idx is not None and iid:
+                    ing[iid] += 1
+                elif v in S and idx is None and iid:
+                    sc_v[v] = iid
+            if ing and len(sc_v) == len(S):
+                rows.append((n, line, dict(ing), sc_v))
+        if len(rows) < min_calls or len(rows) < need:
+            continue
+        all_ing = {i for r in rows for i in r[2]}
+        if len(S) == 2:                    # bien ket qua = bien co gia tri tung lam nguyen lieu nhieu hon (chuoi nang cap)
+            ov = {s: sum(1 for r in rows if r[3][s] in all_ing) for s in S}
+            res_v = max(S, key=lambda s: (ov[s], -S.index(s)))
+            key_v = next(s for s in S if s != res_v)
+        else:
+            res_v, key_v = S[0], None
+        if len({r[3][res_v] for r in rows}) < 0.5 * len(rows):
+            continue
+        for n, line, ing, sc_v in rows:
+            rid = sc_v[res_v]
+            if rid in ing:
+                continue
+            req = {"button": sc_v[key_v]} if key_v and sc_v.get(key_v) and sc_v[key_v] not in ing else {}
+            recs.append(dict(fn=n, line=line, events=[], results={rid: 1}, ingredients=ing, needs={}, other_conds=[],
+                             via=[reg], in_else=False, in_loop=False, ev="", cat="table", conf="high", reg_fn=reg, req=req))
+    return recs
+
+
+def item_create_wrappers(sc, max_lines=60):
+    """v8.10: ham boc 1 lenh tao item: F(integer id, ..) -> CreateItem(id,..) | F(itempool p, ..) -> PlaceRandomItem(p,..).
+    -> {ten_ham: ('id'|'pool', vi_tri_tham_so)}."""
+    cache = getattr(sc, "_item_wrappers", None)
+    if cache is not None:
+        return cache
+    out = {}
+    for n in sc.order:
+        _s, params, _r, lines = sc.F[n]
+        if len(lines) > max_lines:
+            continue
+        ps = _params(params)
+        if not ps:
+            continue
+        body = "\n".join(lines)
+        for k, (t, v) in enumerate(ps):
+            if t == "integer" and re.search(r"\b(?:CreateItem(?:Loc)?|UnitAddItemByIdSwapped)\(\s*" + re.escape(v) + r"\s*[,)]", body):
+                out[n] = ("id", k)
+                break
+            if t == "itempool" and re.search(r"\bPlaceRandomItem\(\s*" + re.escape(v) + r"\s*,", body):
+                out[n] = ("pool", k)
+                break
+    try:
+        sc._item_wrappers = out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def item_pools(sc, item_ids):
+    """v8.10: ItemPoolAddItemType(pool, item, w) -> {bien_pool: [item]}."""
+    out = collections.defaultdict(list)
+    for l in sc.lines:
+        if "ItemPoolAddItemType" not in l:
+            continue
+        for m in re.finditer(r"\bItemPoolAddItemType\(\s*(\w+(?:\[\s*\d+\s*\])?)\s*,\s*\(*\s*([^,()\s]+)\s*\)*\s*,", l):
+            iid = id_of(m.group(2), item_ids)
+            k = re.sub(r"\s+", "", m.group(1))
+            if iid and iid not in out[k]:
+                out[k].append(iid)
+    return dict(out)
+
+
+def ht_unit_groups(sc, unit_names):
+    """v8.10: SaveInteger(ht, nhom, unit_id, ..) -> {(ht, nhom): {unit}} (nhom quai dung HaveSavedInteger(ht,nhom,GetUnitTypeId(u)))."""
+    out = collections.defaultdict(set)
+    for l in sc.lines:
+        if "SaveInteger" not in l and "SaveBoolean" not in l:
+            continue
+        for m in re.finditer(r"\bSave(?:Integer|Boolean)\(\s*(\w+)\s*,\s*\(*\s*(\w+)\s*\)*\s*,\s*\(*\s*([^,()\s]+)\s*\)*\s*,", l):
+            u = id_of(m.group(3), unit_names)
+            if u:
+                out[(m.group(1), m.group(2))].add(u)
+    return dict(out)
 
 
 def _evidence(sc, line, before=3, after=1):
@@ -2886,6 +3275,22 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] RecipeSYS theo chữ ký hàm: %d công thức (hàm %s)"
                         % (len(tsig), ", ".join(sorted({r["reg_fn"] for r in tsig}))))
                     treg = treg + tsig
+            for lbl, fnx in (("bảng tham số (kết quả, thợ, công thức, cặp nguyên liệu/số lượng)",
+                              lambda: plist_recipes(sc, names, unit_names)),
+                             ("mảng song song cùng chỉ số", lambda: parallel_array_recipes(sc, names)),
+                             ("gán biến + gọi hàm đăng ký", lambda: setcall_recipes(sc, names))):
+                try:                # v8.10
+                    tx = fnx()
+                except Exception as e:  # noqa: BLE001
+                    tx = []
+                    log("[!] Ghép đồ (%s): %s" % (lbl, e))
+                if tx:
+                    have = {(tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) for r in recs + treg}
+                    tx = [r for r in tx if (tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) not in have]
+                    if tx:
+                        log("[Ghép đồ] Công thức %s: %d công thức (hàm %s)"
+                            % (lbl, len(tx), ", ".join(sorted({r["reg_fn"] for r in tx}))))
+                        treg = treg + tx
             if treg:
                 log("[Ghép đồ] Bảng công thức đăng ký trong script: %d công thức (hàm %s)"
                     % (len(treg), ", ".join(sorted({r["reg_fn"] for r in treg}))))
@@ -2930,6 +3335,18 @@ def build(res, output_dir=None, log=None):
                 db.sources[i] += l
             try:
                 drops = registry_drops(sc, unit_names, set(names))
+                try:                            # v8.10: ham dang ky roi do dang danh sach (unit, ti le, item, ...)
+                    pd = plist_drops(sc, unit_names, set(names))
+                except Exception as e:  # noqa: BLE001
+                    pd = {}
+                    log("[!] Ghép đồ (bảng rơi dạng tham số): %s" % e)
+                if pd:
+                    drops = {k: list(v) for k, v in drops.items()}
+                    for i, lst in pd.items():
+                        for x in lst:
+                            if x not in drops.setdefault(i, []):
+                                drops[i].append(x)
+                    log("[Ghép đồ] Bảng rơi dạng tham số (unit, tỉ lệ, item ...): %d item" % len(pd))
                 for i, lst in drops.items():
                     for u, p in lst:
                         t = "Rơi từ %s (%s%%)" % (unit_names.get(u, u), ("%g" % p))

@@ -71,3 +71,28 @@ Mỗi ô: recipes / items (I| trong .pld) / uid_items / drop_items / n_drop_src.
 ### Còn tồn (vòng sau)
 - Black Road 354022: id dạng số thập phân, BlzCreateUnitWithSkin, item pool, hashtable JJLL.
 - Gaias 348177: action dạng code-variable, hashtable kW.
+
+
+## Vòng 3 (2026-12-27 20:28:17 UTC+7) - v8.10
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (18/18 map pjass 0/0, 0 map tụt chỉ số).
+
+| Map | EpicWar ID | Trước (v8.9) | Sau v8.10 |
+|---|---|---|---|
+| Gaias Retaliation ORPG v1.3A | 348177 | 1 / 45 / 1 / 0 / 0 | **100** / 544 / **388** / **387** / **1157** |
+| The Black Road RPG 1.39b3.5 | 354022 | 3 / 231 / 177 / 0 / 0 | **46** / 330 / **231** / **63** / **63** |
+| Twilight's Eve Evo RPG v7.44b | 359135 | 63 / 374 / 320 / 2 / 2 | **225** / 599 / 320 / 2 / 2 |
+| Kiếm Thế v5.3 | 156258 | 50 / 174 / 124 / 25 / 25 | 50 / 181 / **131** / **32** / **32** |
+| Thiên Kiếm v6.5 | 192923 | 37 / 205 / 155 / 54 / 54 | 37 / 212 / **162** / **61** / **61** |
+
+5 map mới tải vòng 3: Twilight's Eve Evo v7.44b (359135), TKoK Eastern Kingdom 3.5.15 (341005), WarChasers Total Edition Final (355750), Nickba's ORPG v5.04b (350931), Defi4nc3's ORPG v0.18F (256667). Các map còn lại giữ nguyên chỉ số.
+
+### Thay đổi kỹ thuật (wc3_craft.py)
+- Rawcode thập phân (`dec_id`/`id_of`): giải mã số nguyên 9-10 chữ số chỉ khi khớp item/unit thật, hỗ trợ `death_drops`, mảng item toàn cục, `BlzCreateUnitWithSkin`.
+- `plist_recipes` & `plist_drops`: hàm đăng ký công thức (kết quả, thợ, nút công thức, cặp nguyên liệu/số lượng, nguyên liệu lẻ) và hàm đăng ký rớt đồ (unit, cặp tỉ lệ/item) kiểu Gaias.
+- `parallel_array_recipes`, `item_create_wrappers`, `item_pools`, `ht_unit_groups`: mảng song song cùng chỉ số (bỏ qua vòng lặp ForLoop), wrapper `CreateItem`/`PlaceRandomItem`, ItemPool và nhóm unit trong hashtable kiểu Black Road.
+- `setcall_recipes`: chuỗi gán biến toàn cục ngay trước hàm đăng ký 0 tham số kiểu Twilight's Eve Evo.
+
+### Kiểm thử & Build
+- Thêm `tests/test_craft_v810.py` (6 test); `pytest` 7 file craft: **73/73 passed**.
+- Rebuild `/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe` (7.595.025 bytes, sha256 `c27330312272983cb54776cd6ecf276f5204056418825878d5c95708bfdb339c`).
