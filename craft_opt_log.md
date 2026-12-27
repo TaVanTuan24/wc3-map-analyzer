@@ -1,0 +1,73 @@
+# WC3 Craft optimizer - nhật ký
+
+## Vòng 1 (2026-12-27 18:48:41 UTC+7)
+
+Mục tiêu: nút Tìm của F8 không thấy Boss rớt đồ trên các map có hệ thống rớt đồ riêng (The World RPG, LOF World RPG...), và nhận diện ghép đồ trên map RPG thường.
+
+Mỗi ô: uid_items (item có Boss/Shop cho nút Tìm) / drop_items (item có nguồn rơi) / n_drop_src (số bản ghi nguồn rơi).
+
+| Map | EpicWar ID | Trước | Sau vòng 1 (after2) | Chốt v8.8 |
+|---|---|---|---|---|
+| Daemonic Sword ORPG 6.79 | 324635 | 138 / 0 / 0 | 257 / 296 / 296 | 257 / 296 / 296 |
+| Ragnarok RPG 2.2 | 333965 | 5 / 0 / 0 | 37 / 251 / 251 | 37 / 251 / 251 |
+| The Black Road RPG 1.39b3.5 | 354022 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| The World RPG v0.72d2 | 345730 | 3 / 0 / 0 | 232 / 351 / 791 | 232 / 351 / 791 |
+| Gaias Retaliation ORPG v1.3A | 348177 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| The World RPG v0.77d | - | 236 / 351 / 401 | 236 / 351 / 791 | 236 / 351 / 791 |
+| LOF World RPG v0.74c2 | 359015 | 5 / 0 / 0 | 264 / 379 / 891 | 264 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2 | - | 140 / 93 / 102 | 182 / 139 / 232 | 182 / 139 / 153 |
+| Mộc Kiếm Anh Hùng Truyện v1.7.2 | - | 71 / 1022 / 3425 | 71 / 1022 / 4447 | 71 / 1022 / 3425 |
+
+Tất cả 9 map: pjass 0/0 (strict + thường), số công thức không đổi.
+
+### Thay đổi kỹ thuật (wc3_craft.py)
+- `registry_drops`: hiểu đối số bọc ngoặc thừa `('I009')`, hằng ký tự `'d'` (=100), hex `$F`/`0x` (=15) — LOF World RPG.
+- `registry_drops`: nhận hàm dùng chung bảng drop (`FQM('otau',0)` đứng ngay sau bảng của unit trước) và gán bảng đó cho unit dùng chung — TWRPG v0.77d.
+- `registry_drops` + `global_id_consts`: rawcode unit khai báo bằng hằng toàn cục (`constant integer dL=$6E303359`).
+- `death_drops` (mới): trigger chết kiểu GUI/JASS — điều kiện `GetUnitTypeId(GetTriggerUnit())=='n08A'` hoặc `GetTriggerUnit()==udg_Unit_Bosses[i]` (biến unit -> loại qua CreateNUnitsAtLoc/gg_unit_), hành động `CreateItemLoc` / `UnitAddItemByIdSwapped`, kể cả `udg_ItemDrop_Type[GetRandomInt(a,b)]`.
+- `playable_hero_types` (mới): loại hero người chơi chọn trong mảng pick-hero bị bỏ khỏi death_drops; boss `[HERO]` vẫn giữ.
+- Khử trùng nguồn rơi: death_drops bỏ các unit đã có nguồn rơi từ bộ dò cũ. Phát hiện khi chạy cả bộ test (`test_craft48` fail vì thêm dòng "Rơi từ Bandit, Bandit" trùng). Sau sửa, Mộc Kiếm n_drop_src 4447 -> 3425 và Sacrifice 232 -> 153 (chỉ bỏ bản ghi trùng), uid_items/drop_items giữ nguyên.
+
+### Kiểm thử
+- Thêm `tests/test_craft_drops_v88.py` (6 test).
+- `pytest -q tests/test_craft_pld.py tests/test_craft_registry48.py tests/test_craft_drops_v88.py`: 34 passed.
+
+### Còn tồn
+- Black Road 1.39b3.5 và Gaias 1.3A vẫn 0 item có Boss/Shop và rất ít công thức -> ưu tiên vòng 2.
+
+
+## Vòng 2 (2026-12-27 12:53:05 UTC+7) - v8.9
+
+Mỗi ô: recipes / items (I| trong .pld) / uid_items / drop_items / n_drop_src. shop_items không đổi ở mọi map.
+
+| Map | EpicWar ID | Trước (r3_before, v8.8) | Sau v8.9 |
+|---|---|---|---|
+| Daemonic Sword ORPG 6.79 | 324635 | 283 / 466 / 257 / 296 / 296 | 283 / 651 / 442 / 296 / 296 |
+| Ragnarok RPG 2.2 | 333965 | 13 / 47 / 37 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| The Black Road RPG 1.39b3.5 | 354022 | 3 / 54 / 0 / 0 / 0 | 3 / 231 / 177 / 0 / 0 |
+| The World RPG v0.72d2 | 345730 | 515 / 712 / 232 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| Gaias Retaliation ORPG v1.3A | 348177 | 1 / 5 / 0 / 0 / 0 | 1 / 45 / 1 / 0 / 0 |
+| The World RPG v0.77d | - | 533 / 733 / 236 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF World RPG v0.74c2 | 359015 | 522 / 750 / 264 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2 | - | 243 / 425 / 182 / 139 / 153 | 243 / 696 / 453 / 139 / 153 |
+| Mộc Kiếm Anh Hùng Truyện v1.7.2 | - | 323 / 291 / 71 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| Kiếm Thế v5.3 | 156258 | 0 / 0 / 0 / 25 / 25 | 50 / 174 / 124 / 25 / 25 |
+| Thiên Kiếm v6.5 | 192923 | 1 / 2 / 0 / 54 / 54 | 37 / 205 / 155 / 54 / 54 |
+| Master Crafters ORPG 2.7 | 71041 | 160 / 176 / 16 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| Legend Of The Dragon v1000 | 87069 | 87 / 167 / 74 / 0 / 120 | 87 / 214 / 130 / 50 / 120 |
+
+13 map: pjass 0/0 (strict + thường); không chỉ số nào giảm.
+
+### Thay đổi kỹ thuật
+- (A) `wc3_craft.recipe_sig_fns` / `sig_recipes`: nhận RecipeSYS theo hình dạng hàm — `takes integer x6, integer result, ...`, thân ghi 6 tham số nguyên liệu vào ô mảng liên tiếp (`A[b]`..`A[b+5]`) và tham số kết quả vào mảng khác. Mọi lời gọi literal -> công thức (nguyên liệu = rawcode khác 0, kết quả = tham số 7). Kiếm Thế 0 -> 50, Thiên Kiếm 1 -> 37 công thức.
+- (B) `wc3_craft.unit_death_actions`: quét tuần tự trong từng hàm, theo dõi `set u=CreateUnit/CreateUnitAtLoc/BlzCreateUnitWithSkin(p,'XXXX',..)`, `TriggerRegisterUnitEvent(t,u,EVENT_UNIT_DEATH)` rồi `TriggerAddAction(t,function F)` (reset khi t/u bị gán lại). Gắn uid (và đổi text "Rơi từ fd (6%)" -> tên quái nếu không trùng) cho nguồn rơi ref=F. Legend of the Dragon drop_items 0 -> 50, n_drop_src giữ 120. Test âm: Trig_init_Actions (Master Crafters) không sinh nguồn rơi.
+- (C) `wc3_craft_pld.build_records`: xuất thêm I| cho item có nguồn rơi/shop dù không thuộc công thức -> items/uid_items tăng ở mọi map.
+
+### Kiểm thử
+- Thêm 4 test v8.9 vào `tests/test_craft_pld.py` (fixture JASS nhỏ: chữ ký hàm, death-trigger biến unit + chỉ EVENT_UNIT_DEATH, test âm MC, I| ngoài công thức).
+- `pytest -q tests/test_craft_pld.py tests/test_craft_drops_v88.py tests/test_craft46.py tests/test_craft48.py tests/test_craft49.py tests/test_craft_registry48.py`: 67 passed.
+- Exe rebuild (Wine + PyInstaller 6.11.1): `/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe` sha256 3f75861a…; chạy thử Kiếm Thế: 50 công thức, 124 item có Shop/Boss.
+
+### Còn tồn (vòng sau)
+- Black Road 354022: id dạng số thập phân, BlzCreateUnitWithSkin, item pool, hashtable JJLL.
+- Gaias 348177: action dạng code-variable, hashtable kW.

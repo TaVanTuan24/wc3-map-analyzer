@@ -215,6 +215,12 @@ def build_records(db, map_name=""):
         used.add(r["result"])
         for i in r.get("ingredients", []):
             used.add(i["id"])
+    # v8.9: item co nguon roi/shop (kem uid hoac text) du khong thuoc cong thuc nao -> van xuat I|
+    for iid, lst in (getattr(db, "sources", None) or {}).items():
+        if iid in used or not is_raw(iid):
+            continue
+        if any(isinstance(x, dict) and x.get("kind") in ("drop", "shop") for x in (lst or [])):
+            used.add(iid)
     name = clean(map_name or os.path.splitext(db.map_name or "")[0] or "Map")
     out = ["|".join(["H", cut(name, 120), str(len(recs))])]
     order = sorted(used, key=lambda i: (not is_raw(i), i))

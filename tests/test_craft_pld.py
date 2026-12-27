@@ -726,3 +726,110 @@ def test_v87_pin_fullscreen_and_no_pinned_find():
     assert "set y = 0.598" in mv and "set y = h + 0.002" in mv
     assert "leaderboard wc3cg_pinLb = null" in g and "real wc3cg_pinXL = 0.002" in g
     assert "BlzFrameSetLevel" not in cg and "BlzFrameSetParent" not in cg
+
+
+
+# ---------------------------------------------------------------- v8.9
+_V89_SIG = """function fw takes integer i1,integer i2,integer i3,integer i4,integer i5,integer i6,integer FS,string hS,boolean gw returns integer
+local integer i=jP()
+set Wf[yf[i]]=i1
+set Wf[yf[i]+1]=i2
+set Wf[yf[i]+2]=i3
+set Wf[yf[i]+3]=i4
+set Wf[yf[i]+4]=i5
+set Wf[yf[i]+5]=i6
+set Yf[i]=FS
+return i
+endfunction
+function nope takes integer a,integer b,integer c,integer d,integer e,integer f,integer g returns nothing
+set X[a]=g
+endfunction
+function init takes nothing returns nothing
+call fw(('I03O'),('I00Y'),(0),(0),(0),(0),('I03N'),("x"),false)
+call fw('I001','I001','I002',0,0,0,'I003',"",true)
+call fw(udg_x,'I001',0,0,0,0,'I004',"",true)
+call nope('I001','I002',0,0,0,0,'I009')
+endfunction
+"""
+
+
+def test_v89_recipe_by_signature():
+    sc = C.Script(_V89_SIG)
+    assert C.recipe_sig_fns(sc) == {"fw"}
+    rs = C.sig_recipes(sc, {})
+    got = sorted((list(r["results"])[0], sorted(r["ingredients"].items())) for r in rs)
+    assert got == [("I003", [("I001", 2), ("I002", 1)]), ("I03N", [("I00Y", 1), ("I03O", 1)])]
+    assert all(r["reg_fn"] == "fw" for r in rs)
+
+
+_V89_DEATH = """function fd takes nothing returns nothing
+call RandomDistReset()
+call RandomDistAddItem('I025',6)
+call RandomDistAddItem('I026',4)
+call UnitDropItem(GetTriggerUnit(),RandomDistChoose())
+endfunction
+function gd takes nothing returns nothing
+call RandomDistReset()
+call RandomDistAddItem('I027',5)
+call UnitDropItem(GetTriggerUnit(),RandomDistChoose())
+endfunction
+function S2 takes nothing returns nothing
+local trigger t
+local unit u
+local player p=Player(12)
+set u=CreateUnit(p,'n001',0.,0.,0.)
+call SetUnitState(u,UNIT_STATE_LIFE,100.)
+call SelectHeroSkill(u,'A000')
+call SelectHeroSkill(u,'A000')
+call SelectHeroSkill(u,'A000')
+call SelectHeroSkill(u,'A000')
+call SelectHeroSkill(u,'A000')
+call SelectHeroSkill(u,'A000')
+set t=CreateTrigger()
+call TriggerRegisterUnitEvent(t,u,EVENT_UNIT_DEATH)
+call TriggerRegisterUnitEvent(t,u,EVENT_UNIT_CHANGE_OWNER)
+call TriggerAddAction(t,function fd)
+set u=CreateUnitAtLoc(p,'n002',GetRectCenter(bj_mapInitialPlayableArea),0.)
+set t=CreateTrigger()
+call TriggerRegisterUnitEvent(t,u,EVENT_UNIT_SELECTED)
+call TriggerAddAction(t,function gd)
+endfunction
+"""
+
+
+def test_v89_death_trigger_by_unit_var():
+    sc = C.Script(_V89_DEATH)
+    assert C.unit_death_actions(sc) == {"fd": ["n001"]}   # chi EVENT_UNIT_DEATH (gd: SELECTED -> khong)
+    from types import SimpleNamespace
+    res = SimpleNamespace(lists={"item": [dict(id=i, name="It" + i) for i in ("I025", "I026", "I027")],
+                                 "unit": [dict(id="n001", name="Rong Lua"), dict(id="n002", name="Soi")]},
+                          map_path="", script_text=_V89_DEATH, script_name="war3map.j", objects={}, files=[], wts=None)
+    db = C.build(res)
+    d = [x for x in db.sources["I025"] if x.get("kind") == "drop"]
+    assert d and d[0].get("uids") == ["n001"] and "Rong Lua" in d[0]["text"]
+    g = [x for x in db.sources["I027"] if x.get("kind") == "drop"]
+    assert g and not g[0].get("uids")
+
+
+def test_v89_negative_mc_init_no_death_source():
+    p = "/workspace/wc3_craft_bench/maps_x/mc/war3map.j"
+    if not os.path.isfile(p):
+        pytest.skip("khong co script Master Crafters")
+    sc = C.Script(open(p, encoding="utf-8", errors="replace").read())
+    assert "Trig_init_Actions" not in C.unit_death_actions(sc)
+
+
+def test_v89_records_include_drop_shop_items_outside_recipes():
+    db = fake_db()
+    db.items["I0ZZ"] = dict(id="I0ZZ", name="Kiem Roi", icon="", kind="item")
+    db.items["I0ZY"] = dict(id="I0ZY", name="Giap Shop", icon="", kind="item")
+    db.items["I0ZX"] = dict(id="I0ZX", name="Khong nguon", icon="", kind="item")
+    db.sources["I0ZZ"].append(dict(kind="drop", text="Rơi từ Rong (5%)", ref="fd", uids=["n001"]))
+    db.sources["I0ZY"].append(dict(kind="shop", text="Bán tại Tiem", ref="n00S"))
+    recs = P.build_records(db, "T")
+    ids = [r.split("|")[2] for r in recs if r.startswith("I|")]
+    names = "\n".join(r for r in recs if r.startswith("I|"))
+    assert "Kiem Roi" in names and "Giap Shop" in names and "Khong nguon" not in names
+    assert any("D:n001" in r for r in recs if r.startswith("I|")) and any("S:n00S" in r for r in recs if r.startswith("I|"))
+    assert len(ids) == len(set(ids))
+

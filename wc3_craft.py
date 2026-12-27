@@ -1441,6 +1441,128 @@ def append_registry_recipes(sc, names, min_calls=5):
 _CSV_RECIPE = re.compile(r'^"([A-Za-z0-9!]{4}),(\d+)((?:,[A-Za-z0-9!]{4},\d+)+)"$')
 
 
+# ------------------------------------------------------------------ v8.9: RecipeSYS theo HINH DANG ham (khong theo ten)
+# function X takes integer i1..i6, integer result, ... : than ghi i1..i6 vao o mang lien tiep A[base..base+5]
+# va 'result' vao mang khac B[..] (vd s__recipe_create Thien Kiem; ban doi ten 'fw' Kiem The).
+# Moi loi goi X('a','b',0,0,0,0,'r',...) -> cong thuc: nguyen lieu = rawcode khac 0, ket qua = tham so thu 7.
+_SIG_SET = re.compile(r"^set\s+(\w+)\s*\[(.+)\]\s*=\s*(\w+)\s*$")
+
+
+def recipe_sig_fns(sc):
+    """-> {ten_ham: True} cac ham co chu ky integer x6 + integer ket qua va than ghi mang nhu tren."""
+    out = set()
+    for n in sc.order:
+        _st, params, _ret, lines = sc.F[n]
+        ps = _params(params)
+        if len(ps) < 7 or any(t != "integer" for t, _ in ps[:7]):
+            continue
+        ing = [v for _, v in ps[:6]]
+        res = ps[6][1]
+        arr_of, idx_of, res_arr = {}, {}, None
+        for raw in lines:
+            m = _SIG_SET.match(raw.strip())
+            if not m:
+                continue
+            arr, idx, val = m.group(1), re.sub(r"\s+", "", m.group(2)), m.group(3)
+            if val in ing and val not in arr_of:
+                arr_of[val], idx_of[val] = arr, idx
+            elif val == res and res_arr is None:
+                res_arr = arr
+        if len(arr_of) != 6 or len(set(arr_of.values())) != 1 or not res_arr or res_arr in arr_of.values():
+            continue
+        base = idx_of[ing[0]]
+        ok = all(idx_of[ing[k]] in (base + "+%d" % k, "%d" % k if base == "0" else None) for k in range(1, 6))
+        if not ok:          # chi so lien tiep dang hang so: 0..5 / n..n+5
+            try:
+                nums = [int(idx_of[v]) for v in ing]
+                ok = nums == list(range(nums[0], nums[0] + 6))
+            except ValueError:
+                ok = False
+        if ok:
+            out.add(n)
+    return out
+
+
+def sig_recipes(sc, names, min_calls=2):
+    fns = recipe_sig_fns(sc)
+    if not fns:
+        return []
+    rx = re.compile(r"\b(" + "|".join(map(re.escape, sorted(fns, key=len, reverse=True))) + r")\s*\(")
+    recs = []
+    for n in sc.order:
+        if n in fns:
+            continue
+        start, _p, _r, lines = sc.F[n]
+        for k, raw in enumerate(lines):
+            for m in rx.finditer(raw):
+                if m.start() > 0 and (raw[m.start() - 1].isalnum() or raw[m.start() - 1] == "_"):
+                    continue
+                args, _rest = split_args(raw[m.end():])
+                if len(args) < 7:
+                    continue
+                a = [unparen(x) for x in args[:7]]
+                rid = lit_id(a[6])
+                if not rid:
+                    continue
+                ing = collections.Counter()
+                bad = False
+                for x in a[:6]:
+                    if x in ("0", "null"):
+                        continue
+                    i = lit_id(x)
+                    if not i:
+                        bad = True
+                        break
+                    ing[i] += 1
+                if bad or not ing:
+                    continue
+                recs.append(dict(fn=n, line=start + 1 + k, events=[], results={rid: 1}, ingredients=dict(ing), needs={},
+                                 other_conds=[], via=[m.group(1)], in_else=False, in_loop=False, ev="",
+                                 cat="table", conf="high", reg_fn=m.group(1)))
+    return recs if len(recs) >= min_calls else []
+
+
+# ------------------------------------------------------------------ v8.9: death-trigger theo BIEN unit
+_DT_CREATE = re.compile(r"^set\s+(\w+)\s*=\s*(?:CreateUnit|CreateUnitAtLoc|BlzCreateUnitWithSkin)\(\s*[^,]+,\s*('.{4}'|\$[0-9A-Fa-f]+)")
+_DT_SET = re.compile(r"^set\s+(\w+)\s*=")
+_DT_REG = re.compile(r"^call\s+TriggerRegisterUnitEvent\(\s*(\w+)\s*,\s*(\w+)\s*,\s*EVENT_UNIT_DEATH\s*\)")
+_DT_ACT = re.compile(r"^call\s+TriggerAddAction\(\s*(\w+)\s*,\s*function\s+(\w+)\s*\)")
+
+
+def unit_death_actions(sc):
+    """-> {ham_action: [uid]}: set u=CreateUnit(p,'XXXX',..) ; TriggerRegisterUnitEvent(t,u,EVENT_UNIT_DEATH) ;
+    TriggerAddAction(t,function F) (truoc khi t bi CreateTrigger lai). Quet tuan tu trong tung ham."""
+    out = collections.defaultdict(list)
+    for n in sc.order:
+        uvar, pend = {}, {}
+        for raw in sc.F[n][3]:
+            t = raw.strip()
+            m = _DT_CREATE.match(t)
+            if m:
+                uvar[m.group(1)] = lit_id(m.group(2))
+                continue
+            m = _DT_SET.match(t)
+            if m:
+                v = m.group(1)
+                uvar.pop(v, None)
+                pend.pop(v, None)          # t bi gan lai (CreateTrigger / khac) -> bo
+                continue
+            m = _DT_REG.match(t)
+            if m:
+                u = uvar.get(m.group(2))
+                if u:
+                    pend.setdefault(m.group(1), [])
+                    if u not in pend[m.group(1)]:
+                        pend[m.group(1)].append(u)
+                continue
+            m = _DT_ACT.match(t)
+            if m and pend.get(m.group(1)):
+                for u in pend[m.group(1)]:
+                    if u and u not in out[m.group(2)]:
+                        out[m.group(2)].append(u)
+    return dict(out)
+
+
 def csv_recipes(sc, names, min_calls=5, min_known=0.8):
     """v4.19: recipe table registered as CSV strings, e.g. IS9RPG:
     call F('I00C',"!W08,0,I00C,1,!W07,1,I00F,20")  ->  result !W08 (2nd field = flag) from I00C×1 + !W07×1 + I00F×20.
@@ -2752,6 +2874,18 @@ def build(res, output_dir=None, log=None):
                 log("[Ghép đồ] Chuỗi nâng cấp theo máu item: %d công thức (hàm %s)"
                     % (len(tlife), ", ".join(sorted({r["reg_fn"] for r in tlife}))))
                 recs += tlife
+            try:                    # v8.9: RecipeSYS theo chu ky ham (integer x6 + ket qua)
+                tsig = sig_recipes(sc, names)
+            except Exception as e:  # noqa: BLE001
+                tsig = []
+                log("[!] Ghép đồ (RecipeSYS theo chữ ký hàm): %s" % e)
+            if tsig:
+                have = {(tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) for r in recs + treg}
+                tsig = [r for r in tsig if (tuple(sorted(r["results"])), tuple(sorted(r["ingredients"].items()))) not in have]
+                if tsig:
+                    log("[Ghép đồ] RecipeSYS theo chữ ký hàm: %d công thức (hàm %s)"
+                        % (len(tsig), ", ".join(sorted({r["reg_fn"] for r in tsig}))))
+                    treg = treg + tsig
             if treg:
                 log("[Ghép đồ] Bảng công thức đăng ký trong script: %d công thức (hàm %s)"
                     % (len(treg), ", ".join(sorted({r["reg_fn"] for r in treg}))))
@@ -2829,6 +2963,27 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Trigger quái/Boss chết tạo item: %d item" % len(dd))
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (trigger chết): %s" % e)
+            try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
+                fa = unit_death_actions(sc)
+                nfix = 0
+                for i, lst in db.sources.items():
+                    for x in lst:
+                        if isinstance(x, dict) and x.get("kind") == "drop" and not x.get("uids") and x.get("ref") in fa:
+                            us = [u for u in fa[x["ref"]] if is_raw_uid(u)]
+                            if not us:
+                                continue
+                            _merge_uids(x, us)
+                            pre = "Rơi từ %s" % x["ref"]
+                            if x["text"].startswith(pre + " ") or x["text"] == pre:
+                                wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                                nt = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))                                     + x["text"][len(pre):]
+                                if not any(y is not x and y.get("text") == nt for y in lst if isinstance(y, dict)):
+                                    x["text"] = nt
+                            nfix += 1
+                if nfix:
+                    log("[Ghép đồ] Trigger chết theo biến unit: gắn quái cho %d nguồn rơi" % nfix)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (trigger chết theo biến unit): %s" % e)
             log("[Ghép đồ] JASS: %d công thức, %d lệnh tạo item khác" % (len(recs), len(plain)))
             db.mode = "jass"
         except Exception as e:  # noqa: BLE001
