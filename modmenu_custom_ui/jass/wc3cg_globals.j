@@ -112,8 +112,8 @@
     real wc3cg_pinY = 0.460
     real wc3cg_pinW = 0.181
     real wc3cg_pinP = 0.073
-    real wc3cg_pinXL = 0.0
-    real wc3cg_pinXR = 0.8
+    real wc3cg_pinXL = 0.002
+    real wc3cg_pinXR = 0.798
     real wc3cg_pinAX = 0.0
     real wc3cg_pinAY = 0.0
     real wc3cg_pinW0 = 0.181
@@ -135,7 +135,7 @@
     framehandle array wc3cg_pcTitle
     framehandle array wc3cg_pcBody
     framehandle array wc3cg_pcX
-    // wc3cg_loc* (v8.2): nut 'Tim' (F8 + the ghim) -> tim Shop / quai-Boss roi nguyen lieu, lia camera + ping minimap.
+    // wc3cg_loc* (v8.2): nut 'Tim' (F8; v8.7 da bo tren the ghim) -> tim Shop / quai-Boss roi nguyen lieu, lia camera + ping minimap.
     // wc3cg_iUids (truong 5 cua I|) doc tu .pld cuc bo => quet / lia camera CHI chay trong khoi GetLocalPlayer() (group / rect tao san luc Init).
     string array wc3cg_iUids
     integer array wc3cg_locCycle
@@ -149,5 +149,10 @@
     integer array wc3cg_locT
     integer array wc3cg_locTK
     framehandle array wc3cg_ingFind
-    framehandle array wc3cg_pcFind
+    // wc3cg_pin* (v8.7): khung ghim ra ngoai 4:3. WC3 1.31.1 chua co "ConsoleUIBackdrop" (1.32+); frame con cua GAME_UI bi cat trong 4:3.
+    // wc3cg_pin* v8.7: cach TasFullScreenFrame (Tasyen) cho 1.31.1: cha = frame "Leaderboard" (lop tren SimpleFrame, khong bi cat 4:3).
+    // wc3cg_pin* v8.7: dung 1 Leaderboard RIENG cua tool (khong gan vao Multiboard / Leaderboard cua map -> map an / xoa bang cua no khong anh huong khung ghim).
+    leaderboard wc3cg_pinLb = null
+    framehandle wc3cg_pinLbF = null
+    boolean wc3cg_pinWide = false
     // ===== end wc3cg =====

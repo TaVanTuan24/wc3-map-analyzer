@@ -699,3 +699,30 @@ def test_v86_sources_loaded():
     gl, fu = B.read_sources()
     # pjass strict tren blizzard.j that: wc3_inv_dll/checks/build_v86.py
     assert "function wc3bp_SellBegin" in fu and "wc3bp_sellOn" in gl
+
+def test_v87_pin_fullscreen_and_no_pinned_find():
+    jd = os.path.join(CUI, "jass")
+    cg = open(os.path.join(jd, "wc3cg_craft_ui.j"), encoding="utf-8").read()
+    g = open(os.path.join(jd, "wc3cg_globals.j"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    # nut 'Tim' tren the ghim da bo sach; F8 van giu 6 nut Tim (act 210..215)
+    for s in ("pcFind", "act >= 430", "wc3cg_PinLocate", "wc3cg_PinLocItem"):
+        assert s not in cg and s not in g, s
+    bu = fn(cg, "wc3cg_BuildUI")
+    assert '"Tìm", 0.556, y, 0.038, 0.024, 210 + k)' in bu and "call wc3cg_FindAndPan(" in fn(cg, "wc3cg_OnClick")
+    lay = fn(cg, "wc3cg_PinLayout")
+    assert "call wc3cg_PinPut(wc3cg_pcBtn[k], 0.005, y, w - 0.030, p - 0.003)" in lay
+    assert "call wc3cg_PinPut(wc3cg_pcTitle[k], 0.026, y - 0.001, w - 0.053, 0.017)" in lay
+    assert "call wc3cg_PinPut(wc3cg_pcBody[k], 0.008, y - 0.019, w - 0.035, p - 0.024)" in lay
+    # cha toan man hinh: Leaderboard rieng (1.31.1 khong co ConsoleUIBackdrop), fallback GAME_UI
+    mk = fn(cg, "wc3cg_PinRootMake")
+    assert mk.index("BlzFrameIsVisible(mb)") < mk.index("CreateLeaderboard()") < mk.index("call BlzFrameSetVisible(mb, true)")
+    assert "set wc3cg_pinLbF = g" in mk and "ConsoleUIBackdrop" not in mk
+    assert bu.index("set wc3cg_pinLbF = wc3cg_PinRootMake(g)") < bu.index('"wc3cgPinPanel", wc3cg_pinLbF, "", 0)')
+    assert "call wc3cg_PinRootHeal()" in fn(cg, "wc3cg_PinDraw") and "not bj_cineModeAlreadyIn" in fn(cg, "wc3cg_PinRootHeal")
+    pv = fn(cg, "wc3cg_PinView")
+    assert "if wc3cg_pinWide or 0.4 - half > 0.0 then" in pv and "set wc3cg_pinXL = 0.4 - half + 0.002" in pv and "set wc3cg_pinXR = 0.4 + half - 0.002" in pv
+    mv = fn(cg, "wc3cg_PinMoveTo")
+    assert "set y = 0.598" in mv and "set y = h + 0.002" in mv
+    assert "leaderboard wc3cg_pinLb = null" in g and "real wc3cg_pinXL = 0.002" in g
+    assert "BlzFrameSetLevel" not in cg and "BlzFrameSetParent" not in cg

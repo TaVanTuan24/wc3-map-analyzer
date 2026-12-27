@@ -7,7 +7,8 @@
 //  - v8.5: keo thanh tieu de khung ghim = di chuyen, keo nut '::' (goc phai-duoi) = co gian rong 0.160..0.360 + cao the 0.062..0.122
 //          (can wc3_inv18.dll v8.5: doc chuot Win32 qua UnitDropItemSlot(null, null, 7790..7792) -> UnitInventorySize(null));
 //          nut 'R' / -ghim reset / -pin reset: ve mac dinh. Khong co DLL: bam thanh tieu de chi hien ghi chu 1 dong.
-//  - v8.2: nut 'Tim' canh nguyen lieu (F8) + tren the ghim: lia camera toi Shop / quai-Boss roi do (uids trong .pld) + ping minimap
+//  - v8.7: khung ghim keo tu do toi sat 2 mep man hinh rong (cha = Leaderboard rieng vo hinh); bo nut 'Tim' tren the ghim
+//  - v8.2: nut 'Tim' canh nguyen lieu (F8): lia camera toi Shop / quai-Boss roi do (uids trong .pld) + ping minimap
 //  - Du lieu: CustomMapData\wc3mm_craft.pld (xuat tu tool: tab Ghep do -> "Xuat vao game (F8)")
 //    Preloader -> moi dong BlzSetAbilityTooltip('Agyv' / ability du phong, "<ban ghi>", 0) + ExecuteFunc("wc3cg_Take")
 //  - Du lieu doc tu file cuc bo => moi thu chi ve tren may cua nguoi choi (GetLocalPlayer);
@@ -481,7 +482,7 @@ function wc3cg_PinRemove takes integer pid, integer k returns nothing
 endfunction
 
 // v8.5: dat lai vi tri / kich thuoc moi frame cua khung ghim theo rong w = wc3cg_pinW va buoc the p = wc3cg_pinP (CUC BO).
-// Mac dinh w 0.181, p 0.073 = dung bo cuc v8.4. check_layout_v85.py doc truc tiep ham nay (w 0.160..0.360, p 0.062..0.122, 0..3 the).
+// Mac dinh w 0.181, p 0.073. v8.7: bo nut 'Tim' -> the / ten / nguyen lieu rong toi sat nut X. check_layout_v85.py doc truc tiep ham nay (w 0.160..0.360, p 0.062..0.122, 0..3 the).
 function wc3cg_PinPut takes framehandle f, real x, real y, real w, real h returns nothing
     call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, x, y)
     call BlzFrameSetSize(f, w, h)
@@ -500,11 +501,10 @@ function wc3cg_PinLayout takes integer n returns nothing
     loop
         exitwhen k >= wc3cg_PIN_MAX
         set y = -0.026 - k * p
-        call wc3cg_PinPut(wc3cg_pcBtn[k], 0.005, y, w - 0.059, p - 0.003)
+        call wc3cg_PinPut(wc3cg_pcBtn[k], 0.005, y, w - 0.030, p - 0.003)
         call wc3cg_PinPut(wc3cg_pcIcon[k], 0.008, y - 0.0025, 0.015, 0.015)
-        call wc3cg_PinPut(wc3cg_pcTitle[k], 0.026, y - 0.001, w - 0.082, 0.017)
-        call wc3cg_PinPut(wc3cg_pcBody[k], 0.008, y - 0.019, w - 0.064, p - 0.024)
-        call wc3cg_PinPut(wc3cg_pcFind[k], w - 0.051, y, 0.026, 0.018)
+        call wc3cg_PinPut(wc3cg_pcTitle[k], 0.026, y - 0.001, w - 0.053, 0.017)
+        call wc3cg_PinPut(wc3cg_pcBody[k], 0.008, y - 0.019, w - 0.035, p - 0.024)
         call wc3cg_PinPut(wc3cg_pcX[k], w - 0.022, y, 0.017, 0.018)
         set k = k + 1
     endloop
@@ -514,7 +514,8 @@ function wc3cg_PinLayout takes integer n returns nothing
     call wc3cg_PinPut(wc3cg_pinGrip, w - 0.022, y - p + 0.020, 0.017, 0.017)
 endfunction
 
-// v8.5: dat goc tren-trai khung (x, y), giu tron khung trong vung hien thi (x wc3cg_pinXL..XR, y 0..0.6) voi n the dang hien.
+// v8.5: dat goc tren-trai khung (x, y), giu tron khung trong vung hien thi (x wc3cg_pinXL..XR, y 0.002..0.598) voi n the dang hien.
+// v8.7: wc3cg_pinXL / XR = 2 mep that cua cua so (16:9 -0.131..0.931) khi khung dung cha Leaderboard (wc3cg_pinWide).
 function wc3cg_PinMoveTo takes real x, real y, integer n returns nothing
     local real h = 0.028 + n * wc3cg_pinP
     if x > wc3cg_pinXR - wc3cg_pinW then
@@ -523,11 +524,11 @@ function wc3cg_PinMoveTo takes real x, real y, integer n returns nothing
     if x < wc3cg_pinXL then
         set x = wc3cg_pinXL
     endif
-    if y > 0.600 then
-        set y = 0.600
+    if y > 0.598 then
+        set y = 0.598
     endif
-    if y < h then
-        set y = h
+    if y < h + 0.002 then
+        set y = h + 0.002
     endif
     set wc3cg_pinX = x
     set wc3cg_pinY = y
@@ -554,21 +555,81 @@ function wc3cg_PinCursor takes nothing returns boolean
     return true
 endfunction
 
-// v8.5: vung x hien thi = 0.4 -/+ 0.3 * rong / cao cua so (DLL 7791), cat trong 0..0.8: frame con cua GAME_UI o 1.31.1 khong ra ngoai 4:3.
+// v8.5/v8.7: vung x hien thi = 0.4 -/+ 0.3 * rong / cao cua so (DLL 7791), le 0.002 moi mep.
+// wc3cg_pinWide (cha Leaderboard rieng): dung 2 mep that cua cua so (16:9: -0.131..0.931, 21:9 64/27: -0.309..1.109).
+// Khong co cha rong (du phong GAME_UI) / khong co DLL: cat trong 4:3 (0.002..0.798) vi frame con cua GAME_UI khong ra ngoai 4:3.
 function wc3cg_PinView takes nothing returns nothing
     local integer v
     local real half
-    set wc3cg_pinXL = 0.0
-    set wc3cg_pinXR = 0.8
+    set wc3cg_pinXL = 0.002
+    set wc3cg_pinXR = 0.798
     call UnitDropItemSlot(null, null, 7791)
     set v = UnitInventorySize(null)
     if v > 1073741824 then
         set half = 0.3 * I2R(v - 1073741824) / 10000.0
-        if 0.4 - half > 0.0 then
-            set wc3cg_pinXL = 0.4 - half
+        if half >= 0.15 then
+            if wc3cg_pinWide or 0.4 - half > 0.0 then
+                set wc3cg_pinXL = 0.4 - half + 0.002
+            endif
+            if wc3cg_pinWide or 0.4 + half < 0.8 then
+                set wc3cg_pinXR = 0.4 + half - 0.002
+            endif
         endif
-        if 0.4 + half < 0.8 then
-            set wc3cg_pinXR = 0.4 + half
+    endif
+endfunction
+
+// v8.7: cha toan man hinh cho khung ghim tren WC3 1.31.1 (cach TasFullScreenFrame cua Tasyen cho 1.31.1):
+// "ConsoleUIBackdrop" chua co o 1.31.1, frame con cua GAME_UI bi cat trong 4:3; frame "Leaderboard" (tao bang API Leaderboard cu)
+// nam o lop tren SimpleFrame va KHONG bi cat 4:3 -> khung ghim + nut (GLUETEXTBUTTON) con cua no hien / bam duoc toi sat 2 mep cua so.
+// Tao 1 Leaderboard RIENG (khong nguoi choi, khong chu), thu ve 0 x 0, an nen + tieu de -> vo hinh. Khong bao gio gan vao
+// Multiboard / Leaderboard cua map (map an / xoa bang cua no -> khung ghim khong bi an / huy theo).
+// Hien 1 Leaderboard moi lam game an bang dang hien => ghi nho Multiboard / Leaderboard cua map dang hien va hien lai ngay.
+// Goi 1 lan trong wc3cg_BuildUI (timer 0.10s, moi may cung luc -> CreateLeaderboard dong bo). Loi -> tra ve GAME_UI (4:3 nhu v8.6).
+function wc3cg_PinRootMake takes framehandle g returns framehandle
+    local framehandle mb = BlzGetFrameByName("Multiboard", 0)
+    local framehandle ol = BlzGetFrameByName("Leaderboard", 0)
+    local boolean mbVis = false
+    local boolean olVis = false
+    local framehandle f
+    if GetHandleId(mb) != 0 then
+        set mbVis = BlzFrameIsVisible(mb)
+    endif
+    if GetHandleId(ol) != 0 then
+        set olVis = BlzFrameIsVisible(ol)
+    endif
+    set wc3cg_pinLb = CreateLeaderboard()
+    call LeaderboardSetLabel(wc3cg_pinLb, "")
+    call LeaderboardDisplay(wc3cg_pinLb, true)
+    set f = BlzGetFrameByName("Leaderboard", 0)
+    if GetHandleId(f) == 0 or GetHandleId(f) == GetHandleId(ol) then
+        call LeaderboardDisplay(wc3cg_pinLb, false)
+        set wc3cg_pinWide = false
+        set wc3cg_pinLbF = g
+    else
+        call BlzFrameSetSize(f, 0.0, 0.0)
+        call BlzFrameSetVisible(BlzGetFrameByName("LeaderboardBackdrop", 0), false)
+        call BlzFrameSetVisible(BlzGetFrameByName("LeaderboardTitle", 0), false)
+        set wc3cg_pinWide = true
+        set wc3cg_pinLbF = f
+    endif
+    if mbVis then
+        call BlzFrameSetVisible(mb, true)
+    endif
+    if olVis then
+        call BlzFrameSetVisible(ol, true)
+    endif
+    set mb = null
+    set ol = null
+    set f = null
+    return wc3cg_pinLbF
+endfunction
+
+// v8.7: map hien Multiboard / Leaderboard cua no -> game an Leaderboard rieng (cha khung ghim) -> hien lai bang frame API (chi may nay,
+// chi khi khung ghim dang hien, khong trong cinematic). Khong dong toi bang cua map. Goi tu wc3cg_PinDraw (trong khoi GetLocalPlayer).
+function wc3cg_PinRootHeal takes nothing returns nothing
+    if wc3cg_pinWide and not bj_cineModeAlreadyIn then
+        if not BlzFrameIsVisible(wc3cg_pinLbF) then
+            call BlzFrameSetVisible(wc3cg_pinLbF, true)
         endif
     endif
 endfunction
@@ -606,6 +667,7 @@ function wc3cg_PinDraw takes integer pid returns nothing
         set wc3cg_pinShown = true
         call BlzFrameSetVisible(wc3cg_pinPanel, true)
     endif
+    call wc3cg_PinRootHeal()
     // v8.5: so ky tu ten theo be rong (+1 ky tu / 0.006), so dong nguyen lieu theo chieu cao the (mac dinh 4 dong = v8.4)
     set cw = R2I((wc3cg_pinW - wc3cg_PIN_W) / 0.006 + 0.5)
     set lines = R2I((wc3cg_pinP - 0.024) / 0.0122 + 0.01)
@@ -677,11 +739,11 @@ function wc3cg_PinDraw takes integer pid returns nothing
                                 set body = body + "|n"
                             endif
                             if have >= q then
-                                set body = body + "|cff55ff55" + wc3cg_Short(wc3cg_IName(id), 15 + cw) + " " + I2S(have) + "/" + I2S(q) + "|r"
+                                set body = body + "|cff55ff55" + wc3cg_Short(wc3cg_IName(id), 19 + cw) + " " + I2S(have) + "/" + I2S(q) + "|r"
                             elseif have >= 0 then
-                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 15 + cw) + "|r |cffffcc00" + I2S(have) + "/" + I2S(q) + "|r"
+                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 19 + cw) + "|r |cffffcc00" + I2S(have) + "/" + I2S(q) + "|r"
                             else
-                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 15 + cw) + "|r |cffb8a27a?/" + I2S(q) + "|r"
+                                set body = body + "|cffffffff" + wc3cg_Short(wc3cg_IName(id), 19 + cw) + "|r |cffb8a27a?/" + I2S(q) + "|r"
                             endif
                             set shown = shown + 1
                         endif
@@ -693,9 +755,9 @@ function wc3cg_PinDraw takes integer pid returns nothing
                 endif
                 call BlzFrameSetTexture(wc3cg_pcIcon[k], wc3cg_Icon(wc3cg_rRaw[r]), 0, true)
                 if m > 0 and done >= m then
-                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cff55ff55[ĐỦ] " + wc3cg_Short(wc3cg_rName[r], 14 + cw) + "|r")
+                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cff55ff55[ĐỦ] " + wc3cg_Short(wc3cg_rName[r], 18 + cw) + "|r")
                 else
-                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cffffcc00" + wc3cg_Short(wc3cg_rName[r], 20 + cw) + "|r")
+                    call BlzFrameSetText(wc3cg_pcTitle[k], "|cffffcc00" + wc3cg_Short(wc3cg_rName[r], 24 + cw) + "|r")
                 endif
                 call BlzFrameSetText(wc3cg_pcBody[k], body)
             endif
@@ -704,14 +766,12 @@ function wc3cg_PinDraw takes integer pid returns nothing
             call BlzFrameSetVisible(wc3cg_pcTitle[k], true)
             call BlzFrameSetVisible(wc3cg_pcBody[k], true)
             call BlzFrameSetVisible(wc3cg_pcX[k], true)
-            call BlzFrameSetVisible(wc3cg_pcFind[k], true)
         else
             call BlzFrameSetVisible(wc3cg_pcBtn[k], false)
             call BlzFrameSetVisible(wc3cg_pcIcon[k], false)
             call BlzFrameSetVisible(wc3cg_pcTitle[k], false)
             call BlzFrameSetVisible(wc3cg_pcBody[k], false)
             call BlzFrameSetVisible(wc3cg_pcX[k], false)
-            call BlzFrameSetVisible(wc3cg_pcFind[k], false)
         endif
         set k = k + 1
     endloop
@@ -736,8 +796,11 @@ function wc3cg_PinReset takes integer pid returns nothing
         set wc3cg_pinY = wc3cg_PIN_Y
         set wc3cg_pinW = wc3cg_PIN_W
         set wc3cg_pinP = wc3cg_PIN_P
-        set wc3cg_pinXL = 0.0
-        set wc3cg_pinXR = 0.8
+        set wc3cg_pinXL = 0.002
+        set wc3cg_pinXR = 0.798
+        if wc3cg_pinDll != 0 then
+            call wc3cg_PinView()
+        endif
         set wc3cg_pinTk = 0
         call wc3cg_PinDraw(pid)
         call DisplayTimedTextToPlayer(GetLocalPlayer(), 0, 0, 5.0, "|cffe8c46a[Ghép đồ]|r Khung ghim đã về vị trí và kích thước mặc định.")
@@ -858,7 +921,7 @@ endfunction
 
 // ---------------------------------------------------------------------------
 // v8.2: Tim Shop / quai-Boss roi do (uids "S:xxxx,D:yyyy" cua item) -> lia camera + ping minimap.
-// Du lieu .pld chi co tren may nguoi choi => wc3cg_LocScan / wc3cg_FindAndPan / wc3cg_PinLocate CHI duoc goi trong khoi
+// Du lieu .pld chi co tren may nguoi choi => wc3cg_LocScan / wc3cg_FindAndPan CHI duoc goi trong khoi
 // 'if GetLocalPlayer() == Player(pid) then'. Khong tao handle (group + rect tao san luc Init), moi tham chieu unit tam deu tra ve null.
 function wc3cg_LocMsg takes integer pid, string s returns nothing
     call DisplayTimedTextToPlayer(Player(pid), 0, 0, 7.0, "|cffe8c46a[Tìm]|r " + s)
@@ -1006,94 +1069,6 @@ function wc3cg_FindAndPan takes integer pid, integer it returns nothing
     endloop
     set u = null
     set nm = null
-endfunction
-
-// The ghim: nguyen lieu con thieu dau tien co uids (truc tiep, roi NL goc cua cong thuc con); du het -> NL dau tien co uids.
-function wc3cg_PinLocItem takes integer pid, integer r returns integer
-    local unit u = wc3cg_PinUnit(pid)
-    local integer pass = 0
-    local integer first = -1
-    local integer m
-    local integer i
-    local integer q
-    local integer it
-    local integer raw
-    local integer have
-    local string s
-    local string id
-    loop
-        exitwhen pass >= 2
-        if pass == 0 then
-            call wc3cg_Split(wc3cg_rIng[r], ",", 40)
-        else
-            call wc3cg_Split(wc3cg_rBase[r], ",", 40)
-        endif
-        set m = wc3cg_fldN
-        set i = 0
-        loop
-            exitwhen i >= m
-            set s = wc3cg_fld[i]
-            if StringLength(s) > 0 then
-                set q = 0
-                loop
-                    exitwhen q >= StringLength(s) or SubString(s, q, q + 1) == ":"
-                    set q = q + 1
-                endloop
-                set id = SubString(s, 0, q)
-                set q = S2I(SubString(s, q + 1, StringLength(s)))
-                if q < 1 then
-                    set q = 1
-                endif
-                set it = wc3cg_Find(1, id)
-                if it >= 0 and StringLength(wc3cg_iUids[it]) > 0 then
-                    if first < 0 then
-                        set first = it
-                    endif
-                    set raw = wc3cg_Raw(id)
-                    set have = 0
-                    if raw != 0 then
-                        if u != null then
-                            set have = wc3cg_Count(u, raw)
-                        else
-                            set have = wc3bp_CountType(pid, raw)
-                        endif
-                    endif
-                    if have < q then
-                        set u = null
-                        set s = null
-                        set id = null
-                        return it
-                    endif
-                endif
-            endif
-            set i = i + 1
-        endloop
-        set pass = pass + 1
-    endloop
-    set u = null
-    set s = null
-    set id = null
-    return first
-endfunction
-
-// Nut 'Tim' tren the ghim k: KHONG mo F8, lia camera ngay. CHI goi trong khoi GetLocalPlayer().
-function wc3cg_PinLocate takes integer pid, integer k returns nothing
-    local integer r
-    local integer it
-    if k < 0 or k >= wc3cg_pinN[pid] then
-        return
-    endif
-    set r = wc3cg_PinFix(pid, k)
-    if r < 0 then
-        call wc3cg_LocMsg(pid, "Công thức đã ghim không còn trong dữ liệu đã nạp.")
-        return
-    endif
-    set it = wc3cg_PinLocItem(pid, r)
-    if it < 0 then
-        call wc3cg_LocMsg(pid, "|cffffcc00" + wc3cg_Short(wc3cg_rName[r], 32) + "|r: Chưa có dữ liệu vị trí Shop/Boss cho nguyên liệu nào (xuất lại .pld bằng tool v8.2).")
-        return
-    endif
-    call wc3cg_FindAndPan(pid, it)
 endfunction
 
 // ---------------------------------------------------------------------------
@@ -1624,7 +1599,7 @@ endfunction
 // Ma hanh dong: 1 dong | 10..12 loc | 13 xoa tim | 14 < | 15 > | 16 quay lai | 17 tao item | 18 nap lai
 //               100..124 luoi icon | 200..205 nguyen lieu | 300..302 dung de che
 //               v8.1: 19 Ghim/Bo ghim | 400..402 mo the ghim | 410..412 X bo ghim | 420 thu gon/mo rong
-//               v8.2: 210..215 Tim (nguyen lieu F8) | 430..432 Tim (the ghim)
+//               v8.2: 210..215 Tim (nguyen lieu F8) | (v8.7: bo 430..432 Tim tren the ghim)
 function wc3cg_OnClick takes nothing returns nothing
     local framehandle f = BlzGetTriggerFrame()
     local integer pid = GetPlayerId(GetTriggerPlayer())
@@ -1693,11 +1668,6 @@ function wc3cg_OnClick takes nothing returns nothing
         call wc3cg_Close(pid)
         if GetLocalPlayer() == Player(pid) then
             call wc3cg_FindAndPan(pid, wc3cg_Find(1, wc3cg_rowId[pid * 8 + act - 210]))
-        endif
-    elseif act >= 430 and act < 430 + wc3cg_PIN_MAX then
-        // v8.2: Tim tu the ghim - khong mo F8, giu man hinh danh quai
-        if GetLocalPlayer() == Player(pid) then
-            call wc3cg_PinLocate(pid, act - 430)
         endif
     endif
 endfunction
@@ -2033,11 +2003,13 @@ function wc3cg_BuildUI takes nothing returns nothing
     // layout-end
     call BlzFrameSetVisible(wc3cg_panel, false)
     // ---- v8.1 HUD ghim cong thuc: ben trai man hinh, duoi icon Hero, tren minimap ----
-    // layout-hud x 0.005..0.186 (v8.2: rong them cot 'Tim' + 'X'), y 0.460 xuong toi da 0.213 (3 the); an khi F6 / F7 / F8 mo
+    // layout-hud x 0.005..0.186 (v8.7: bo cot 'Tim', chi con 'X'), y 0.460 xuong toi da 0.213 (3 the); an khi F6 / F7 / F8 mo
+    // v8.7: cha = Leaderboard rieng vo hinh (ra ngoai 4:3, keo toi sat 2 mep man hinh rong); loi -> GAME_UI (4:3)
+    set wc3cg_pinLbF = wc3cg_PinRootMake(g)
     if wc3mm_custom then
-        set wc3cg_pinPanel = BlzCreateFrame("WC3MM_TooltipPanel", g, 0, 0)
+        set wc3cg_pinPanel = BlzCreateFrame("WC3MM_TooltipPanel", wc3cg_pinLbF, 0, 0)
     else
-        set wc3cg_pinPanel = BlzCreateFrameByType("BACKDROP", "wc3cgPinPanel", g, "", 0)
+        set wc3cg_pinPanel = BlzCreateFrameByType("BACKDROP", "wc3cgPinPanel", wc3cg_pinLbF, "", 0)
         call BlzFrameSetTexture(wc3cg_pinPanel, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
         call BlzFrameSetAlpha(wc3cg_pinPanel, 210)
     endif
@@ -2054,11 +2026,10 @@ function wc3cg_BuildUI takes nothing returns nothing
     loop
         exitwhen k >= wc3cg_PIN_MAX
         set y = -0.026 - k * 0.073
-        set wc3cg_pcBtn[k] = wc3cg_MkBtn("WC3MM_ActionButton", "", 0.005, y, 0.122, 0.070, 400 + k)
+        set wc3cg_pcBtn[k] = wc3cg_MkBtn("WC3MM_ActionButton", "", 0.005, y, 0.151, 0.070, 400 + k)
         set wc3cg_pcIcon[k] = wc3cg_MkIcon(0.008, y - 0.0025, 0.015)
-        set wc3cg_pcTitle[k] = wc3cg_MkText("WC3MM_TooltipTitle", "", 0.026, y - 0.001, 0.099, 0.017)
-        set wc3cg_pcBody[k] = wc3cg_MkText("WC3MM_TooltipBody", "", 0.008, y - 0.019, 0.117, 0.049)
-        set wc3cg_pcFind[k] = wc3cg_MkBtn("WC3MM_ActionButton", "Tìm", 0.130, y, 0.026, 0.018, 430 + k)
+        set wc3cg_pcTitle[k] = wc3cg_MkText("WC3MM_TooltipTitle", "", 0.026, y - 0.001, 0.128, 0.017)
+        set wc3cg_pcBody[k] = wc3cg_MkText("WC3MM_TooltipBody", "", 0.008, y - 0.019, 0.146, 0.049)
         set wc3cg_pcX[k] = wc3cg_MkBtn("WC3MM_ActionButton", "X", 0.159, y, 0.017, 0.018, 410 + k)
         set k = k + 1
     endloop

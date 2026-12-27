@@ -1,3 +1,25 @@
+THAY ĐỔI Ở BẢN v8.7 (trên nền v8.6: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
+1) KHUNG GHIM KÉO TỰ DO TRÊN TOÀN MÀN HÌNH (cả màn hình rộng 16:9, 16:10, 21:9...)
+- Giữ chuột trái trên thanh tiêu đề "Ghim công thức" rồi kéo: khung giờ đi được tới sát cả mép TRÁI và mép PHẢI
+  của cửa sổ game (trước đây chỉ đi được trong vùng 4:3 ở giữa), và sát mép trên / dưới. Khung luôn nằm trọn trong màn hình.
+  Ví dụ 16:9: góc trái khung từ x -0.131 tới mép phải 0.931 (toạ độ UI); 21:9 (2560x1080): -0.309 .. 1.109.
+- Cách làm: khung ghim được gắn vào 1 bảng Leaderboard RIÊNG, vô hình (0 x 0, không chữ, không nền) do tool tạo —
+  đây là cách duy nhất trên Warcraft III 1.31.1 để frame tuỳ chỉnh hiện và bấm được ra ngoài vùng 4:3
+  (giống hệ thống TasFullScreenFrame của Tasyen; "ConsoleUIBackdrop" chỉ có từ 1.32).
+  Tool KHÔNG dùng Multiboard / Leaderboard của map: bảng điểm của map vẫn hiện như cũ, map ẩn / xoá bảng của nó
+  cũng không làm mất khung ghim. Nếu map hiện bảng mới làm bảng riêng bị ẩn, khung ghim tự hiện lại sau tối đa 0,5 giây.
+- Nút "R" / -ghim reset / -pin reset: về vị trí và kích thước mặc định (x 0.005, y 0.460, rộng 0.181) như cũ.
+- Cần wc3_inv18.dll v8.5 đang chạy để kéo-thả (như v8.5/v8.6). Không có DLL: khung vẫn dùng bình thường ở vị trí mặc định.
+
+2) BỎ NÚT "TÌM" TRÊN THẺ GHIM
+- Mỗi thẻ ghim giờ chỉ còn nút "X" (bỏ ghim) ở góc phải. Tên món và các dòng nguyên liệu được kéo dài
+  tới sát nút X (rộng thêm ~0.029, hiện thêm khoảng 4 ký tự mỗi dòng).
+- Nút "Tìm" trong cửa sổ Ghép đồ F8 (cạnh mỗi dòng nguyên liệu) GIỮ NGUYÊN: bấm vẫn lia camera tới Shop / Boss.
+
+3) CÀI ĐẶT
+- Chép đè cả gói như các bản trước (chỉ Scripts\blizzard.j thay đổi; wc3_inv18.dll giống hệt v8.5 / v8.6).
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.6 (trên nền v8.5: kho phụ, F6 Balo, F7, F8 Ghép đồ + Ghim kéo-thả giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
 1) BỎ PHÍM V GỌI SHOP GOBLIN
 - Bấm phím V không còn gọi Shop Goblin nữa. Trong blizzard.j gốc chỉ bỏ đúng 1 dòng đăng ký phím V trong InitBlizzard,
