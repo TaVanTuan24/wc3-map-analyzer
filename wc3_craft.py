@@ -1681,16 +1681,87 @@ def _num(expr):
         return None
 
 
+_CHAR_LIT = re.compile(r"'([^'\\])'")
+_HEX_LIT = re.compile(r"\$([0-9A-Fa-f]{1,8})\b|\b0x([0-9A-Fa-f]{1,8})\b")
+
+
+def _num_ex(expr):
+    """v8.8: nhu _num nhung hieu them hang JASS do trinh toi uu sinh ra: ky tu 'd' (=100), $F / 0x0F (=15), ngoac (( ))."""
+    e = unparen(expr or "")
+    if not e:
+        return None
+    e = _CHAR_LIT.sub(lambda m: str(ord(m.group(1))), e)
+    e = _HEX_LIT.sub(lambda m: str(int(m.group(1) or m.group(2), 16)), e)
+    return _num(e)
+
+
+def _lit_arg(tok):
+    """v8.8: rawcode trong ngoac thua: ('I009') / (('I009')) / ($49303039) -> 'I009'."""
+    return lit_id(unparen(tok or ""))
+
+
+_GCONST_RE = re.compile(r"^\s*(?:constant\s+)?integer\s+(\w+)\s*=\s*(\S+)\s*$")
+
+
+def global_id_consts(sc):
+    """v8.8: hang/bien toan cuc gan rawcode trong globals: 'constant integer dL=$6E303359' -> {'dL': 'n03Y'}
+    (trinh toi uu/vJass doi 'n03Y' thanh ten hang -> FQL(dL,2,0,..) / if Ec==dL)."""
+    cache = getattr(sc, "_gid_consts", None)
+    if cache is not None:
+        return cache
+    out, inside = {}, False
+    for l in sc.lines:
+        t = l.strip()
+        if t == "globals":
+            inside = True
+            continue
+        if t == "endglobals":
+            inside = False
+            continue
+        if inside:
+            m = _GCONST_RE.match(t)
+            if m:
+                v = lit_id(unparen(m.group(2)))
+                if v:
+                    out[m.group(1)] = v
+    try:
+        sc._gid_consts = out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def registry_drops(sc, unit_names, item_ids, min_calls=10):
     """v4.8: bang roi dang ky kieu The World RPG:
          call BEGIN('n005',0,15)          <- unit id (bat dau bang roi cua quai)
          call ADDDROP(pg,'I009',100*1.)   <- (bang, item, % roi)
-    -> {item: [(unit, pct)]}. Nhan theo hinh dang: ham co arg dau la unit id, theo sau la cac lenh (x, item, so)."""
+    -> {item: [(unit, pct)]}. Nhan theo hinh dang: ham co arg dau la unit id, theo sau la cac lenh (x, item, so).
+    v8.8 (LOF World RPG / ban TWRPG qua trinh toi uu khac):
+      - doi so boc ngoac thua + hang ky tu/hex: lDx(vq,('I009'),(('d')*1.)) = ADDDROP(pg,'I009',100.)
+      - ham 'dung chung bang' (vd FQM('otau',0) ngay sau bang cua 'oshm'): ham bat dau KHONG BAO GIO co lenh roi
+        di kem o moi lan goi + luon dung ngay sau 1 bang co roi -> unit do dung chung bang roi cua unit truoc."""
     call = re.compile(r"^call (\w+)\((.*)\)\s*$")
+    gconst = global_id_consts(sc)
+
+    def _lit_arg(tok):
+        t = unparen(tok or "")
+        return lit_id(t) or gconst.get(t)
+
     cand = collections.Counter()
     seqs = []
+    starts = []                      # (fn_start, unit, table_owner_truoc, co_lenh_roi_sau)
+    starter_fns = collections.Counter()  # ham bat dau bang (arg dau la unit id) -> goi voi arg bien (FQL(dL,..)) = bang khac
+    for n in sc.order:
+        for raw in sc.F[n][3]:
+            m = call.match(raw.strip())
+            if m:
+                args, rest = split_args(m.group(2) + ")")
+                if args and len(args) <= 5 and _lit_arg(args[0]) in unit_names:
+                    starter_fns[m.group(1)] += 1
+    starter_fns = {f for f, c in starter_fns.items() if c >= 3}
     for n in sc.order:
         cur, seq = None, []
+        prev_owner, cur_has = None, False
         for raw in sc.F[n][3]:
             m = call.match(raw.strip())
             if not m:
@@ -1698,24 +1769,308 @@ def registry_drops(sc, unit_names, item_ids, min_calls=10):
             args, rest = split_args(m.group(2) + ")")
             if not args:
                 continue
-            a0 = lit_id(args[0])
+            a0 = _lit_arg(args[0])
             if a0 and a0 in unit_names and len(args) <= 5:
-                cur = a0
+                if cur is not None:
+                    starts[-1][3] = cur_has
+                    if cur_has:
+                        prev_owner = cur
+                starts.append([m.group(1), a0, prev_owner, False])
+                cur, cur_has = a0, False
+                continue
+            if m.group(1) in starter_fns and len(args) <= 5:       # bang cua unit khong doc duoc (bien) -> dong bang
+                if cur is not None:
+                    starts[-1][3] = cur_has
+                    if cur_has:
+                        prev_owner = cur
+                cur, cur_has = None, False
                 continue
             if cur and len(args) == 3:
-                iid = lit_id(args[1])
-                pct = _num(args[2])
+                iid = _lit_arg(args[1])
+                pct = _num_ex(args[2])
                 if iid in item_ids and pct is not None and 0 < pct <= 100:
                     seq.append((m.group(1), cur, iid, pct))
+                    cur_has = True
+        if cur is not None and starts:
+            starts[-1][3] = cur_has
         if seq:
             seqs += seq
             cand.update(f for f, *_ in seq)
     good = {f for f, c in cand.items() if c >= min_calls}
     out = collections.defaultdict(list)
+    table = collections.defaultdict(list)
     for f, u, i, p in seqs:
         if f in good:
             out[i].append((u, p))
+            table[u].append((i, p))
+    # ham 'dung chung bang': moi lan goi deu khong co lenh roi va (>=80%) dung ngay sau 1 bang co roi
+    by_fn = collections.defaultdict(list)
+    for f, u, owner, has in starts:
+        by_fn[f].append((u, owner, has))
+    for f, lst in by_fn.items():
+        if len(lst) < 2 or any(has for _, _, has in lst):
+            continue
+        linked = [(u, o) for u, o, _ in lst if o and o in table]
+        if len(linked) < 0.8 * len(lst):
+            continue
+        for u, o in linked:
+            if u == o:
+                continue
+            for i, p in table[o]:
+                if (u, p) not in out[i]:
+                    out[i].append((u, p))
     return out
+
+
+_DEATH_EV = re.compile(r"UNIT_DEATH\b")
+_GGU_RE = re.compile(r"\bgg_unit_([A-Za-z0-9]{4})_\d+\b")
+_ANY_ARR_SET = re.compile(r"^set\s+(\w+)\[\s*(\d+)\s*\]\s*=\s*(\S+)\s*$")
+_UVAR_SET = re.compile(r"^set\s+(\w+(?:\[\s*\d+\s*\])?)\s*=\s*(.+?)\s*$")
+_CREATE_U = re.compile(r"\bCreate(?:N?Units?\w*|UnitAtLoc\w*)\((.*)$")
+_RND_IDX = re.compile(r"^(\w+)\[\s*GetRandomInt\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*\]$")
+_FIX_IDX = re.compile(r"^(\w+)\[\s*(\d+)\s*\]$")
+_DEATH_ALIAS = re.compile(r"^\s*(?:local\s+unit\s+|set\s+)(\w+)\s*=\s*(?:GetTriggerUnit|GetDyingUnit)\(\)\s*$")
+_REG_LINE = re.compile(r"TriggerRegister\w*\((\w+(?:\[[^\]]*\])?)\s*,(.*)$")
+
+
+def global_item_arrays(sc, item_ids):
+    """v8.8: bang item toan cuc kieu GUI: set udg_ItemDrop_Type[316]='I0AB' (chi lay o gan dung 1 rawcode item)."""
+    cache = getattr(sc, "_g_item_arr", None)
+    if cache is not None:
+        return cache
+    vals, bad = {}, set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            m = _ANY_ARR_SET.match(l.strip())
+            if not m:
+                continue
+            k = (m.group(1), int(m.group(2)))
+            v = lit_id(unparen(m.group(3)))
+            if v is None:
+                if "GetItemTypeId(null)" not in m.group(3):
+                    bad.add(k)
+                continue
+            if v not in item_ids or (k in vals and vals[k] != v):
+                bad.add(k)
+            else:
+                vals[k] = v
+    out = {k: v for k, v in vals.items() if k not in bad}
+    try:
+        sc._g_item_arr = out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _unit_type_of(expr, unit_names, gconst=None):
+    """rawcode unit tu doi so CreateUnit/CreateNUnitsAtLoc: doi so dau tien la rawcode unit."""
+    args, _ = split_args(expr)
+    for a in args:
+        t = unparen(a)
+        v = lit_id(t) or (gconst or {}).get(t)
+        if v and v in unit_names:
+            return v
+    return None
+
+
+def unit_var_types(sc, unit_names):
+    """v8.8: bien unit -> rawcode: set udg_Boss=gg_unit_n00A_0012 / =CreateUnit(p,'n00A',..) /
+    CreateNUnitsAtLoc(1,'n00A',..) + set udg_Bosses[3]=GetLastCreatedUnit(). Chi giu bien luon nhan dung 1 loai."""
+    cache = getattr(sc, "_uvar_types", None)
+    if cache is not None:
+        return cache
+    gconst = global_id_consts(sc)
+    vals, bad = {}, set()
+    for n in sc.order:
+        last = None
+        for l in sc.F[n][3]:
+            t = l.strip()
+            mc = _CREATE_U.search(t)
+            if mc:
+                last = _unit_type_of(mc.group(1), unit_names, gconst)
+            m = _UVAR_SET.match(t)
+            if not m:
+                continue
+            k, v = re.sub(r"\s+", "", m.group(1)), m.group(2).strip()
+            g = _GGU_RE.fullmatch(v)
+            if g:
+                typ = g.group(1)
+            elif re.fullmatch(r"GetLastCreatedUnit\(\)|bj_lastCreatedUnit", v):
+                typ = last
+            elif re.match(r"CreateUnit\w*\(", v):
+                typ = _unit_type_of(v[v.index("(") + 1:], unit_names, gconst)
+            else:
+                continue
+            if typ is None or (k in vals and vals[k] != typ):
+                bad.add(k)
+            else:
+                vals[k] = typ
+    out = {k: v for k, v in vals.items() if k not in bad}
+    try:
+        sc._uvar_types = out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def playable_hero_types(sc, unit_names):
+    """v8.8: loai hero nguoi choi chon: rawcode nam trong mang ma phan tu mang duoc dung lam loai unit khi tao unit
+    cho nguoi choi (vd CreateNUnitsAtLoc(1,XK[i],GetTriggerPlayer(),..)). Hero chet (Trig_Revive_Hero) co the tao item
+    nhung khong phai Boss/quai roi do -> death_drops bo qua."""
+    cache = getattr(sc, "_playable_heroes", None)
+    if cache is not None:
+        return cache
+    gconst = global_id_consts(sc)
+    arr = collections.defaultdict(set)
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            m = _ANY_ARR_SET.match(l.strip())
+            if m:
+                t = unparen(m.group(3))
+                v = lit_id(t) or gconst.get(t)
+                if v and v in unit_names:
+                    arr[m.group(1)].add(v)
+    out = set()
+    if arr:
+        for n in sc.order:
+            for l in sc.F[n][3]:
+                m = _CREATE_U.search(l.strip())
+                if not m:
+                    continue
+                args, _ = split_args(m.group(1))
+                if len(args) < 2 or not any("GetTriggerPlayer()" in a for a in args):
+                    continue
+                for a in args:
+                    mm = re.match(r"^\s*(\w+)\s*\[", a)
+                    if mm and mm.group(1) in arr:
+                        out |= arr[mm.group(1)]
+    try:
+        sc._playable_heroes = out
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def death_drops(sc, unit_names, item_ids, max_range=80):
+    """v8.8: roi do qua trigger chet kieu GUI / JASS thuong (Ragnarok, Daemonic Sword, TWRPG doi cu ...):
+         E: TriggerRegisterAnyUnitEventBJ(t, EVENT_PLAYER_UNIT_DEATH) | TriggerRegisterUnitEvent(t, gg_unit_n00A_0012, EVENT_UNIT_DEATH)
+         C: GetUnitTypeId(GetTriggerUnit()|GetDyingUnit()|u)=='n00A'  /  GetTriggerUnit()==udg_Boss[3] (bien -> loai)
+         A: CreateItemLoc('I0BM', ..) | UnitAddItemByIdSwapped(udg_ItemDrop_Type[GetRandomInt(316,319)], ..)
+    -> {item: [unit]}: loai unit o khoi if gan nhat (hoac dieu kien trigger) = quai/Boss roi mon do."""
+    gconst = global_id_consts(sc)
+    uvars = unit_var_types(sc, unit_names)
+    garr = global_item_arrays(sc, item_ids)
+    idtok = r"('.{4}'|\$[0-9A-Fa-f]{8}|\w+)"
+
+    def dying_rx(alias):
+        return r"(?:GetTriggerUnit\(\)|GetDyingUnit\(\)" + "".join(r"|\b" + re.escape(a) + r"\b" for a in alias) + ")"
+
+    def ids_in(text, alias, depth=0, seen=None):
+        seen = seen if seen is not None else set()
+        d = dying_rx(alias)
+        out = set()
+        for rx in (r"GetUnitTypeId\(\s*" + d + r"\s*\)\s*==\s*" + idtok, idtok + r"\s*==\s*GetUnitTypeId\(\s*" + d + r"\s*\)"):
+            for m in re.finditer(rx, text):
+                v = lit_id(m.group(1)) or gconst.get(m.group(1))
+                if v and v in unit_names:
+                    out.add(v)
+        for m in re.finditer(d + r"\s*==\s*(\w+(?:\[\s*\d+\s*\])?)|(\w+(?:\[\s*\d+\s*\])?)\s*==\s*" + d, text):
+            k = re.sub(r"\s+", "", m.group(1) or m.group(2))
+            g = _GGU_RE.fullmatch(k)
+            if g and g.group(1) in unit_names:
+                out.add(g.group(1))
+            elif k in uvars:
+                out.add(uvars[k])
+        if depth < 3:
+            for f in re.findall(r"\b(\w+)\(\)", text):
+                if f in sc.F and f not in seen and not f.startswith(("Get", "Is")):
+                    seen.add(f)
+                    out |= ids_in("\n".join(sc.F[f][3]), _aliases(f), depth + 1, seen)
+        return out
+
+    def grant_ids(fn, args):
+        a = None
+        if fn in ("UnitAddItemByIdSwapped", "CreateItemLoc", "CreateItem", "UnitAddItemToSlotByIdSwapped"):
+            a = args[0] if args else None
+        elif fn in ("UnitAddItemById", "UnitAddItemToSlotById") and len(args) > 1:
+            a = args[1]
+        if a is None:
+            return []
+        a = re.sub(r"\s+", "", unparen(a))
+        v = lit_id(a) or gconst.get(a)
+        if v:
+            return [v] if v in item_ids else []
+        m = _RND_IDX.match(a)
+        if m:
+            lo, hi = int(m.group(2)), int(m.group(3))
+            if 0 <= hi - lo <= max_range:
+                return [garr[(m.group(1), i)] for i in range(lo, hi + 1) if (m.group(1), i) in garr]
+            return []
+        m = _FIX_IDX.match(a)
+        if m and (m.group(1), int(m.group(2))) in garr:
+            return [garr[(m.group(1), int(m.group(2)))]]
+        return []
+
+    acache = {}
+
+    def _aliases(f):
+        if f not in acache:
+            acache[f] = tuple(m.group(1) for l in sc.F[f][3] for m in [_DEATH_ALIAS.match(l)] if m)
+        return acache[f]
+
+    heroes = playable_hero_types(sc, unit_names)
+    out = collections.defaultdict(set)
+
+    def walk(nodes, ctx, alias, depth, seen):
+        for nd in nodes:
+            if nd["k"] == "if":
+                u = ids_in(nd["cond"], alias)
+                walk(nd["then"] or [], u or ctx, alias, depth, seen)
+                walk(nd["else"] or [], ctx, alias, depth, seen)
+            elif nd["k"] == "loop":
+                walk(nd["body"], ctx, alias, depth, seen)
+            else:
+                t = nd["text"]
+                m = GRANT_FN.search(t)
+                if m and ctx:
+                    args, _ = split_args(t[m.end():])
+                    for iid in grant_ids(m.group(1), args):
+                        out[iid] |= set(ctx)
+                if depth < 4:
+                    for f in re.findall(r"function\s+(\w+)|\bcall\s+(\w+)\(\)", t):
+                        f = f[0] or f[1]
+                        if f in sc.F and f not in seen:
+                            seen.add(f)
+                            walk(sc.body(f), ctx, alias + _aliases(f), depth + 1, seen)
+
+    dev = collections.defaultdict(list)          # trigger -> doi so dang ky su kien chet (ke ca Player(12) co ngoac)
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            if "TriggerRegister" in l and _DEATH_EV.search(l):
+                m = _REG_LINE.search(l.strip())
+                if m:
+                    dev[m.group(1)].append(m.group(2))
+    for tname, t in sc.trig.items():
+        evs = dev.get(tname)
+        if not evs:
+            continue
+        base = set()
+        for e in evs:
+            for g in _GGU_RE.finditer(e or ""):
+                if g.group(1) in unit_names:
+                    base.add(g.group(1))
+        for c in t["conds"]:
+            if c in sc.F:
+                base |= ids_in("\n".join(sc.F[c][3]), _aliases(c))
+        for a in t["actions"]:
+            if a in sc.F:
+                walk(sc.body(a), base, _aliases(a), 0, {a})
+    res = {}
+    for k, v in out.items():
+        v = sorted(set(v) - heroes)
+        if v:
+            res[k] = v
+    return res
 
 
 def _evidence(sc, line, before=3, after=1):
@@ -2453,6 +2808,27 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Bảng rơi đăng ký trong script: %d item" % len(drops))
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (bảng rơi): %s" % e)
+            try:                                # v8.8: trigger chet GUI/JASS (loai unit chet -> tao item)
+                dd = death_drops(sc, unit_names, set(names))
+                for i, us in dd.items():
+                    us = [u for u in us if is_raw_uid(u)]
+                    # v8.8: bo unit da co nguon roi (kem % / cung trigger) -> tranh ghi trung "Roi tu ..."
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             and x.get("ref") != "death-trigger" for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="death-trigger")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                if dd:
+                    log("[Ghép đồ] Trigger quái/Boss chết tạo item: %d item" % len(dd))
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (trigger chết): %s" % e)
             log("[Ghép đồ] JASS: %d công thức, %d lệnh tạo item khác" % (len(recs), len(plain)))
             db.mode = "jass"
         except Exception as e:  # noqa: BLE001
