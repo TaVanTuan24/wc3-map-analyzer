@@ -96,3 +96,53 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (18/18 map pjass
 ### Kiểm thử & Build
 - Thêm `tests/test_craft_v810.py` (6 test); `pytest` 7 file craft: **73/73 passed**.
 - Rebuild `/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe` (7.595.025 bytes, sha256 `c27330312272983cb54776cd6ecf276f5204056418825878d5c95708bfdb339c`).
+
+
+## Vòng 4 (2026-12-27 20:54:00 UTC+7) - v8.11
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (23/23 map pjass 0/0, 0 map tụt chỉ số).
+
+| Map | Trước (v8.10) | Sau v8.11 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 10 / 175 / 163 / 97 / 97 | 10 / 175 / 163 / 97 / 97 |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 0 | 406 / 547 / 209 / 0 / 0 |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 651 / 442 / 296 / 296 | 283 / 651 / 442 / 296 / 296 |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 174 / 147 / 14 / 14 | 17 / 174 / 147 / 14 / 14 |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 435 / 408 / 0 / 0 | **23 / 763 / 736 / 345 / 345** |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 501 / 1 / 0 / 0 | 27 / 501 / 1 / 0 / 0 |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 153 / 143 / 36 / 37 | 8 / 153 / 143 / 36 / 37 |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 330 / 231 / 63 / 63 | 46 / 330 / 231 / 63 / 63 |
+| 355750_WarChasers Edition Final.w3x | 0 / 17 / 17 / 0 / 0 | 0 / 17 / 17 / 0 / 0 |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 359 / 215 / 113 / 220 | 63 / 359 / 215 / 113 / 220 |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 599 / 320 / 2 / 2 | 225 / 599 / 320 / 2 / 2 |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 214 / 130 / 50 / 120 | 87 / 214 / 130 / 50 / 120 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 696 / 453 / 139 / 153 | 243 / 696 / 453 / 139 / 153 |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+
+5 map mới tải vòng 4 (EpicWar): Masin rpg 2 5.36 (344790), Final Fantasy Epic RPG 0.9.7.4 FIX (356460), Fantasy Life v3.2C (340027), Guilds of Hyppos RPG v1.35d FIXED (315645), World of Warcraft Reforged 4.5 (347622). Danh sách 23 map ghi trong BENCH_MAPS của /workspace/wc3_craft_bench/bench.py.
+
+### Thay đổi kỹ thuật (wc3_craft.py)
+- `layered_drops`: bảng rơi nhiều lớp kiểu TKoK, nhận theo cấu trúc:
+  - mảng chỉ số item `set ARR[k]=FN(.., rawcode thập phân)`; pool `set POOL[i]=ARR[k]`; nhóm 2 chiều `set TBL[(g)*W+i]=ARR[k]` (kèm sao chép nhóm và pool lấy từ nhóm).
+  - mảng đăng ký unit `set REG[s]=FN(unittype, loại, s)` + bí danh `set ALIAS[id]=s`.
+  - trigger chết Boss `set FIELD[REG[ALIAS[id]]]=trig`; action của trig gọi hàm chọn nhóm `SEL(k)` đọc `TBL[(k*M+c)*W+..]`.
+  - rơi theo loại quái: `if/elseif CAT[REG[..]]==N` (hoặc khoảng) rồi `POOL[GetRandomInt(..)]`.
+- TKoK 3.5.15: item có nguồn rơi 0 -> 345, item có Boss/Shop (nút Tìm) 408 -> 736.
+
+### Kiểm thử & Build
+- Thêm `tests/test_craft_v811.py` (3 test); pytest 8 file craft: **76/76 passed**. Toàn bộ tests/: 411 passed, 2 skipped, 3 failed ở test_modmenu_custom_ui (đã fail sẵn ở ff5a617).
+- Rebuild `/workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe` (10.328.187 bytes, sha256 `7f312222646100c450e8515f51e47eb025932927d46cbb9e3db7dc9c6e64cb5a`), spec giữ assets/wc3_builtin.zip. Smoke-test Wine trên TKoK, GoH, Masin 2: file .pld giống hệt từng byte với Linux Python.
+
+### Còn tồn (vòng sau)
+- Masin 2: bảng rơi nạp lúc chạy từ unit/item đặt sẵn trong rect (cần đọc .doo).
+- GoH: RandomDistAddItem khi widget chết, chưa gắn được Boss.
+- Defi4nc3, Nickba, WarChasers, Black Road, Fantasy Life, WoW Reforged, FF Epic RPG: khảo sát tiếp.

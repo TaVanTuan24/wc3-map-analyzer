@@ -2597,6 +2597,369 @@ QTY_RE = re.compile(r"^(?:(\d+)\s*[x×]\s*(.+)|(.+?)\s*[x×]\s*(\d+))$", re.I)
 GENERIC_RE = re.compile(r"^(.+?)\s+\[?\s*cấp\s*(\d+)\s*\]?$", re.I)
 
 
+
+# ================================================================ v8.11: bang roi nhieu lop (chi so item -> pool/nhom -> trigger chet Boss / loai quai -> bang unit)
+_L_SET_CALL = re.compile(r"^set\s+(\w+)\s*\[(.*)\]\s*=\s*(\w+)\s*\((.*)\)\s*$")
+_L_SET_REF = re.compile(r"^set\s+(\w+)\s*\[(.*)\]\s*=\s*(\w+)\s*\[(.*)\]\s*$")
+_L_SET_VAR = re.compile(r"^set\s+(\w+)\s*=\s*(.+?)\s*$")
+_L_GRP = re.compile(r"^\(\s*(.+?)\s*\)\s*\*\s*\(?\s*([^\s()]+)\s*\)?\s*\+\s*(.+)$")
+_L_ALIAS = re.compile(r"^set\s+(\w+)\s*\[\s*(\w+)\s*\]\s*=\s*(\w+)\s*$")
+_L_BIND = re.compile(r"^set\s+(\w+)\s*\[\s*(\w+)\s*\[\s*(.*?)\s*\]\s*\]\s*=\s*(\w+)\s*$")
+_L_ADD = re.compile(r"TriggerAdd(?:Action|Condition)\(\s*(\w+)\s*,\s*(?:Condition\()?function\s+(\w+)\)")
+_L_NEWTRIG = re.compile(r"^set\s+(\w+)\s*=\s*CreateTrigger\(\)")
+_L_IDX1 = re.compile(r"^(\w+)\s*\[\s*(\w+)\s*\]$")
+
+
+def _l_int(tok, env=None):
+    tok = (tok or "").strip()
+    v = _num_ex(tok)
+    if v is None and env is not None and tok in env:
+        return env[tok]
+    if v is None:
+        return None
+    return int(v) if float(v).is_integer() else None
+
+
+def _l_step_env(l, env):
+    m = _L_SET_VAR.match(l)
+    if not m:
+        return
+    var, v = m.group(1), m.group(2)
+    mm = re.fullmatch(r"(\w+)\s*\+\s*1", v)
+    if mm and mm.group(1) == var:
+        env[var] = env.get(var, 0) + 1
+        return
+    iv = _l_int(v)
+    if iv is not None:
+        env[var] = iv
+    else:
+        env.pop(var, None)
+
+
+def _layered_item_tables(sc, item_ids, min_regs=20):
+    """mang chi so item: set ARR[k]=FN(...) voi dung 1 doi so la rawcode item (>= min_regs lan)."""
+    regs = collections.Counter()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            m = _L_SET_CALL.match(l.strip())
+            if not m:
+                continue
+            args, _ = split_args(m.group(4) + ")")
+            if len(args) < 2:
+                continue
+            ids = [x for x in (id_of(a, item_ids) for a in args) if x]
+            if len(ids) == 1:
+                regs[(m.group(1), m.group(3))] += 1
+    out = collections.defaultdict(set)
+    for (arr, fn), c in regs.items():
+        if c >= min_regs:
+            out[arr].add(fn)
+    return out
+
+
+def _layered_members(sc, item_ids, arr, fns):
+    """-> pools {pool: set(item)}, groups {tbl: {g: set(item)}}.
+    Thanh vien duoc ghi ngay sau khi dang ky item: set POOL[i]=ARR[k] / set TBL[(g)*W+i]=ARR[k];
+    sao chep nhom: set TBL[(a)*W+i]=TBL[(b)*W+j]; pool lay tu nhom: set POOL[i]=TBL[(g)*W+j]."""
+    env, cur = {}, None
+    pools = collections.defaultdict(set)
+    groups = collections.defaultdict(lambda: collections.defaultdict(set))
+    for n in sc.order:
+        for raw in sc.F[n][3]:
+            l = raw.strip()
+            m = _L_SET_CALL.match(l)
+            if m and m.group(1) == arr and m.group(3) in fns:
+                args, _ = split_args(m.group(4) + ")")
+                ids = [x for x in (id_of(a, item_ids) for a in args) if x]
+                cur = ids[0] if len(ids) == 1 else None
+                continue
+            m = _L_SET_REF.match(l)
+            if m:
+                dst, di, src, si = [x.strip() for x in m.groups()]
+                if src == arr and cur and dst != arr:
+                    g = _L_GRP.match(di)
+                    if g:
+                        gi = _l_int(g.group(1), env)
+                        if gi is not None:
+                            groups[dst][gi].add(cur)
+                    else:
+                        pools[dst].add(cur)
+                    continue
+                gs, gd = _L_GRP.match(si), _L_GRP.match(di)
+                if src == dst and gs and gd and src in groups:
+                    a, b = _l_int(gd.group(1), env), _l_int(gs.group(1), env)
+                    if a is not None and b is not None and a != b:
+                        groups[dst][a] |= set(groups[src][b])
+                    continue
+                if gs and not gd and src in groups:
+                    b = _l_int(gs.group(1), env)
+                    if b is not None:
+                        pools[dst] |= set(groups[src][b])
+                    continue
+            _l_step_env(l, env)
+    return pools, groups
+
+
+def _layered_unit_tables(sc, unit_names, min_regs=20):
+    regs = collections.Counter()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            m = _L_SET_CALL.match(l.strip())
+            if not m:
+                continue
+            args, _ = split_args(m.group(4) + ")")
+            if len(args) >= 2 and id_of(args[0], unit_names):
+                regs[(m.group(1), m.group(3))] += 1
+    return {k: c for k, c in regs.items() if c >= min_regs}
+
+
+def _layered_units(sc, unit_names, reg, fn):
+    """-> serial {s: (unit, cat)}, binds [(serial, trigger_var, [actions luc gan])]."""
+    serial, alias, binds = {}, {}, []
+    trig_actions = collections.defaultdict(list)
+    for n in sc.order:
+        env = {}
+        for raw in sc.F[n][3]:
+            l = raw.strip()
+            m = _L_NEWTRIG.match(l)
+            if m:
+                trig_actions[m.group(1)] = []
+                continue
+            m = _L_ADD.search(l)
+            if m:
+                trig_actions[m.group(1)].append(m.group(2))
+                continue
+            m = _L_ALIAS.match(l)
+            if m and m.group(3) in env and m.group(2) in env:
+                alias[(m.group(1), env[m.group(2)])] = env[m.group(3)]
+                continue
+            m = _L_SET_CALL.match(l)
+            if m and m.group(1) == reg and m.group(3) == fn:
+                args, _ = split_args(m.group(4) + ")")
+                u = id_of(args[0], unit_names)
+                idx = m.group(2).strip()
+                s = env.get(idx) if idx in env else None
+                if s is None:
+                    mm = _L_IDX1.match(idx)
+                    if mm:
+                        s = alias.get((mm.group(1), env.get(mm.group(2))))
+                    else:
+                        s = _l_int(idx)
+                cat = _l_int(args[1], env) if len(args) > 1 else None
+                if s is not None and u:
+                    serial[s] = (u, cat)
+                continue
+            m = _L_BIND.match(l)
+            if m and m.group(2) == reg:
+                inner = m.group(3).strip()
+                s = env.get(inner) if inner in env else None
+                if s is None:
+                    mm = _L_IDX1.match(inner)
+                    if mm:
+                        s = alias.get((mm.group(1), _l_int(mm.group(2), env)))
+                    else:
+                        s = _l_int(inner)
+                tv = m.group(4)
+                if s is not None and trig_actions.get(tv):
+                    binds.append((s, tv, list(trig_actions[tv])))
+                continue
+            _l_step_env(l, env)
+    return serial, binds
+
+
+def _layered_selectors(sc, groups):
+    """ham chon nhom: local x = P*M ; doc TBL[(x)*W+..] va TBL[(x+c)*W+..] -> {fn: (tbl, param_idx, M, offsets)}"""
+    sel = {}
+    for n in sc.order:
+        params = [p.strip().split()[-1] for p in sc.F[n][1].split(",") if p.strip() and p.strip() != "nothing"]
+        if not params:
+            continue
+        lines = [l.strip() for l in sc.F[n][3]]
+        for t in groups:
+            mult = {}
+            for l in lines:
+                m = re.match(r"^(?:local\s+integer\s+|set\s+)(\w+)\s*=\s*(\w+)\s*\*\s*(\S+)\s*$", l)
+                if m and m.group(2) in params:
+                    mv = _l_int(m.group(3))
+                    if mv:
+                        mult[m.group(1)] = (params.index(m.group(2)), mv)
+            if not mult:
+                continue
+            offs = collections.defaultdict(set)
+            plus = {}
+            for _pass in range(3):          # SRM=SQM+1 ; SSM=SRM+1 -> SSM = SQM+2
+                for l in lines:
+                    m = re.match(r"^(?:local\s+integer\s+|set\s+)(\w+)\s*=\s*(\w+)\s*\+\s*(\S+)\s*$", l)
+                    if not m:
+                        continue
+                    c = _l_int(m.group(3))
+                    if c is None:
+                        continue
+                    if m.group(2) in mult:
+                        plus[m.group(1)] = (m.group(2), c)
+                    elif m.group(2) in plus:
+                        b, c0 = plus[m.group(2)]
+                        plus[m.group(1)] = (b, c0 + c)
+            for l in lines:
+                for m in re.finditer(re.escape(t) + r"\s*\[\s*\(\s*(\w+)\s*\)\s*\*", l):
+                    v = m.group(1)
+                    if v in mult:
+                        offs[v].add(0)
+                    elif v in plus:
+                        offs[plus[v][0]].add(plus[v][1])
+            for base, os_ in offs.items():
+                pidx, mv = mult[base]
+                sel[n] = (t, pidx, mv, sorted(os_))
+                break
+            if n in sel:
+                break
+    return sel
+
+
+def _layered_calls(sc):
+    calls = collections.defaultdict(set)
+    rx = re.compile(r"\b(\w+)\s*\(")
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            for m in rx.finditer(l):
+                if m.group(1) in sc.F:
+                    calls[n].add(m.group(1))
+    return calls
+
+
+def _layered_reach(calls, f, depth=3):
+    seen, fr = {f}, [f]
+    for _ in range(depth):
+        nx = []
+        for g in fr:
+            for h in calls.get(g, ()):
+                if h not in seen:
+                    seen.add(h)
+                    nx.append(h)
+        fr = nx
+    return seen
+
+
+def _layered_selector_args(sc, sel):
+    """{ham goi: set((selector, literal))} cho loi goi selector voi doi so hang."""
+    out = collections.defaultdict(set)
+    if not sel:
+        return out
+    rx = re.compile(r"\b(" + "|".join(map(re.escape, sel)) + r")\s*\((.*)\)\s*$")
+    for n in sc.order:
+        if n in sel:
+            continue
+        for l in sc.F[n][3]:
+            m = rx.search(l.strip())
+            if not m:
+                continue
+            args, _ = split_args(m.group(2) + ")")
+            pidx = sel[m.group(1)][1]
+            if len(args) > pidx:
+                k = _l_int(args[pidx])
+                if k is not None:
+                    out[n].add((m.group(1), k))
+    return out
+
+
+def _layered_category_pools(sc, reg, pools, unit_names):
+    """ham roi theo loai: nhanh if/elseif CAT[REG[..]] == N / >= A and <= B roi tao item tu POOL[random]
+    -> {cat: set(pool)}"""
+    out = collections.defaultdict(set)
+    pool_rx = re.compile(r"\b(" + "|".join(map(re.escape, sorted(pools, key=len, reverse=True))) + r")\s*\[\s*GetRandomInt") if pools else None
+    if not pool_rx:
+        return out
+    cat_rx = re.compile(r"(\w+)\s*\[\s*" + re.escape(reg) + r"\s*\[[^\]]*\]\s*\]\s*(==|>=|<=)\s*(\S+)")
+    for n in sc.order:
+        lines = [l.strip() for l in sc.F[n][3]]
+        body = "\n".join(lines)
+        if reg + "[" not in body or not pool_rx.search(body):
+            continue
+        cats = None
+        for l in lines:
+            if l.startswith(("if ", "elseif ")):
+                found = cat_rx.findall(l)
+                if found:
+                    eqs = [_l_int(v) for _, op, v in found if op == "=="]
+                    lo = [_l_int(v) for _, op, v in found if op == ">="]
+                    hi = [_l_int(v) for _, op, v in found if op == "<="]
+                    if eqs:
+                        cats = {e for e in eqs if e is not None}
+                    elif lo and hi and lo[0] is not None and hi[0] is not None and 0 <= hi[0] - lo[0] <= 8:
+                        cats = set(range(lo[0], hi[0] + 1))
+                    else:
+                        cats = None
+                elif l.startswith("elseif "):
+                    cats = None
+            elif l == "else":
+                cats = None
+            elif cats:
+                for m in pool_rx.finditer(l):
+                    for c in cats:
+                        out[c].add(m.group(1))
+    return out
+
+
+def layered_drops(sc, unit_names, item_ids):
+    """v8.11: bang roi nhieu lop kieu TKoK:
+      - dang ky item: set B8[k]=FN(.., rawcode thap phan) ; pool set H8[i]=B8[k] ; nhom set TBL[(g)*W+i]=B8[k]
+      - dang ky unit: set REG[s]=FN(unittype, loai, s) (+ bi danh set ALIAS[id]=s)
+      - trigger chet Boss: set FIELD[REG[ALIAS[id]]]=trig ; action cua trig goi ham chon nhom SEL(k) doc TBL[(k*M+c)*W+..]
+      - roi theo loai quai: if CAT[REG[..]]==N then ... POOL[GetRandomInt(..)]
+    -> {item: [unit]}"""
+    out = collections.defaultdict(list)
+    itabs = _layered_item_tables(sc, item_ids)
+    if not itabs:
+        return out
+    utabs = _layered_unit_tables(sc, unit_names)
+    if not utabs:
+        return out
+    heroes = playable_hero_types(sc, unit_names)
+    pools, groups = collections.defaultdict(set), collections.defaultdict(lambda: collections.defaultdict(set))
+    for arr, fns in itabs.items():
+        p, g = _layered_members(sc, item_ids, arr, fns)
+        for k, v in p.items():
+            pools[k] |= v
+        for t, gg in g.items():
+            for gi, v in gg.items():
+                groups[t][gi] |= v
+    pools = {k: v for k, v in pools.items() if v}
+    groups = {k: v for k, v in groups.items() if v}
+    if not pools and not groups:
+        return out
+    sel = _layered_selectors(sc, groups)
+    sel_calls = _layered_selector_args(sc, sel)
+    calls = _layered_calls(sc) if sel_calls else {}
+
+    def add(item, unit):
+        if unit and unit not in heroes and unit not in out[item]:
+            out[item].append(unit)
+
+    for (reg, fn) in utabs:
+        serial, binds = _layered_units(sc, unit_names, reg, fn)
+        if not serial:
+            continue
+        # Boss: trigger chet -> ham chon nhom
+        for s, tv, acts in binds:
+            u = serial.get(s, (None,))[0]
+            if not u:
+                continue
+            for a in acts:
+                for f in _layered_reach(calls, a) if calls else ():
+                    for sname, k in sel_calls.get(f, ()):
+                        t, _, mv, offs = sel[sname]
+                        for c in offs:
+                            for it in groups.get(t, {}).get(k * mv + c, ()):
+                                add(it, u)
+        # loai quai -> pool
+        catp = _layered_category_pools(sc, reg, pools, unit_names)
+        if catp:
+            for s, (u, cat) in serial.items():
+                for p in catp.get(cat, ()):
+                    for it in pools.get(p, ()):
+                        add(it, u)
+    return out
+
 def norm_name(n):
     n = strip_codes(n)
     n = re.sub(r"\s*\[?\s*[Cc]ấp\s*(\d+)\s*\]?", r" [cấp \1]", n)
@@ -3380,6 +3743,28 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Trigger quái/Boss chết tạo item: %d item" % len(dd))
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (trigger chết): %s" % e)
+            try:                                # v8.11: bang roi nhieu lop (chi so item -> pool/nhom -> trigger chet Boss / loai quai)
+                ld = layered_drops(sc, unit_names, set(names))
+                n_ld = 0
+                for i, us in ld.items():
+                    us = [u for u in us if is_raw_uid(u)]
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="layered-drop")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                    n_ld += 1
+                if n_ld:
+                    log("[Ghép đồ] Bảng rơi nhiều lớp (Boss/loại quái): %d item" % n_ld)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (bảng rơi nhiều lớp): %s" % e)
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0
