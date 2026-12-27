@@ -621,3 +621,74 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (47/47 map pjass
 - .pld của 47 map giống nhau giữa 2 lần chạy (deterministic).
 
 - Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10372511 bytes, sha256 bada2105261fdf4174bd109d12c37363c0a782120cf9a8320cb4720c8401b2fb), spec giữ assets/wc3_builtin.zip, bản trước lưu ở f8_export_build/WC3_Craft_F8_Export_v8.18_backup.exe. Smoke-test Wine (2 lần mỗi map): Golden Gods Orpg v2.6 (71622 bytes) và Legion of Heroes ORPG 2.6c (9164 bytes) khớp từng byte với Linux Python (cùng tên map không đuôi .w3x). So với .pld của bench chỉ khác dòng tiêu đề H| vì bench truyền tên file kèm .w3x.
+
+## Vòng 13 (cuối, 2026-12-28 01:47:00 UTC+7) - v8.20
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (50/50 map pjass [0, 0], 0 map tụt chỉ số).
+
+| Map | Trước (r13_before, v8.19) | Sau v8.20 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 56 / 220 / 163 / 97 / 97 | 56 / 220 / 163 / 97 / 97 |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 14 | 406 / 547 / 209 / 0 / 14 |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 653 / 444 / 298 / 316 | 283 / 653 / 444 / 298 / 316 |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 175 / 147 / 14 / 23 | 17 / 175 / 147 / 14 / 23 |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 763 / 736 / 345 / 345 | 23 / 763 / 736 / 345 / 345 |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 502 / 1 / 0 / 2 | 27 / 502 / 1 / 0 / 2 |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 156 / 143 / 36 / 51 | 8 / 156 / 143 / 36 / 51 |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 376 / 296 / 165 / 201 | 46 / 376 / 296 / 165 / 201 |
+| 355750_WarChasers Edition Final.w3x | 0 / 36 / 35 / 27 / 110 | 0 / 36 / 35 / 27 / 110 |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 392 / 231 / 133 / 336 | 63 / 392 / 231 / 133 / 336 |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 696 / 456 / 138 / 138 | 225 / 696 / 456 / 138 / 138 |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 233 / 163 / 83 / 238 | 87 / 233 / 163 / 83 / 238 |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 703 / 473 / 160 / 174 | 243 / 703 / 473 / 160 / 174 |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| 892_TheImagicaRPGv3.8.w3x | 0 / 183 / 183 / 41 / 153 | 0 / 183 / 183 / 41 / 153 |
+| 2265_LEGENDS Divinity.w3x | 36 / 116 / 61 / 20 / 107 | 36 / 116 / 61 / 20 / 107 |
+| 102619_Tr1NiTY's ORPG v1.3 -P-.w3x | 14 / 189 / 163 / 88 / 113 | 14 / 189 / 163 / 88 / 113 |
+| 183869_Dacia Orpg 1.29 PROS.w3x | 80 / 337 / 234 / 195 / 209 | 80 / 337 / 234 / 195 / 209 |
+| 321_Wars of Warcraft ORPG.w3x | 17 / 109 / 92 / 70 / 100 | 17 / 109 / 92 / 70 / 100 |
+| 213259_Golden Gods Orpg v2.6 Prot.w3x | 106 / 207 / 87 / 69 / 71 | 106 / 207 / 87 / 69 / 71 |
+| 9530_DeathRing's RPG 4.1b BETA.w3x | 7 / 124 / 98 / 74 / 222 | 7 / 124 / 98 / 74 / 222 |
+| 11904_opt- CoT RPG v5.4.w3x | 5 / 179 / 169 / 32 / 70 | 5 / 179 / 169 / 32 / 70 |
+| 14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x | 6 / 153 / 141 / 19 / 40 | 6 / 153 / 141 / 19 / 40 |
+| 661_FFOpenRPG4.1.w3x | 20 / 161 / 155 / 74 / 269 | 20 / 161 / 155 / 74 / 269 |
+| 511_WOA Remix.w3x | 23 / 118 / 104 / 83 / 184 | 23 / 118 / 104 / 83 / 184 |
+| 4597_Julian's_RPG_1.1.w3x | 10 / 171 / 156 / 149 / 405 | 10 / 171 / 156 / 149 / 405 |
+| 11921_COT RPG Plains of Medea v2.4x.w3x | 7 / 190 / 181 / 41 / 86 | 7 / 190 / 181 / 41 / 86 |
+| 33972_Ragos ORPG (7.50).w3x | 8 / 195 / 183 / 70 / 215 | 8 / 195 / 183 / 70 / 215 |
+| 359157_Fantasy_World_RPG_15.03_F4_Reforged.w3x | 129 / 797 / 663 / 347 / 348 | 129 / 797 / 663 / 347 / 348 |
+| 359139_Rise of the Horde RPG 1.21.w3x | 2 / 193 / 159 / 78 / 199 | 2 / 193 / 159 / 78 / 199 |
+| 91165_Final Fantasy ORPG 1.18.w3x | 20 / 166 / 160 / 79 / 122 | 20 / 166 / 160 / 79 / 122 |
+| 18828_Ragos ORPG The Frozen Throne (6.00).w3x | 8 / 147 / 133 / 13 / 26 | 8 / 147 / 133 / 13 / 26 |
+| 119359_Dragon Heart's ORPG 1.4b.w3x | 12 / 113 / 95 / 63 / 67 | 12 / 113 / 95 / 63 / 67 |
+| 67637_Forlorn ORPG v.3.1.1.w3x | 13 / 197 / 178 / 133 / 133 | 13 / 197 / 178 / 133 / 133 |
+| 213_WaugriffsCOTRPG3.1.w3x | 1 / 166 / 163 / 38 / 85 | 1 / 166 / 163 / 38 / 85 |
+| 230131_Legion of Heroes ORPG 2.6c.w3x | 0 / 38 / 38 / 30 / 101 | 0 / 38 / 38 / 30 / 101 |
+| 38936_Ragnarok ORPG v1.7 -Protected-.w3x | 19 / 74 / 61 / 24 / 29 | 19 / 74 / 61 / 24 / 29 |
+| 8429_Kill.Undead's ORPG V1.31.w3x | 0 / 65 / 65 / 55 / 112 | 0 / 65 / 65 / 55 / 112 |
+| 146297_Heroes Of Light Orpg v2.9f.w3x | 12 / 76 / 58 / 2 / 2 | **12 / 141 / 123 / 67 / 67** |
+| 9917_Naruto Rpg  4[.0].w3x | 0 / 151 / 151 / 17 / 24 | 0 / 151 / 151 / 17 / 24 |
+| 170043_PoKeMoN ORPG v0.2d.w3x | 52 / 86 / 64 / 0 / 18 | 52 / 86 / 64 / 0 / 18 |
+| **Tổng 50 map** | 4356 / 16088 / 11302 / 6442 / 13162 | **4356 / 16153 / 11367 / 6507 / 13227** |
+
+3 map mới cuối vòng 13 (EpicWar, đã tải ở các vòng trước nhưng chưa đưa vào benchmark): Heroes Of Light Orpg v2.9f (146297), Naruto Rpg 4[.0] (9917), PoKeMoN ORPG v0.2d (170043). Cả 3 đọc được script + object data, không có lời gọi DzAPI, đều có ghép đồ hoặc boss/quái rớt đồ. Danh sách 50 map ghi trong BENCH_MAPS của /workspace/wc3_craft_bench/bench.py. **Đã đạt mốc 50/50 map; đây là vòng cuối, chiến dịch tối ưu dừng tại đây theo yêu cầu của người dùng.**
+
+### Thay đổi kỹ thuật
+- deferred_boss_drops (wc3_craft.py, ref deferred-boss, gắn vào build sau indexed_array_drops): Boss chết bật (EnableTrigger) một trigger rơi đồ đang tắt sẵn (DisableTrigger lúc khởi tạo), hoặc đặt cờ boolean = true mà điều kiện của trigger đó kiểm tra (return udg_X). Trigger rơi đồ đăng ký sự kiện unit vào rect (không phải sự kiện chết) rồi tạo item tại vị trí unit vừa vào rect: CreateItemLoc('Ixxx', GetUnitLoc(GetTriggerUnit()/GetEnteringUnit())). Loại unit nguồn lấy từ điều kiện của trigger chết. Điều kiện lớp hero trong trigger rơi đồ là hero nhận thưởng nên không dùng làm nguồn. Chỉ nhận item tạo tại vị trí unit vào rect (bỏ item đặt tại tâm rect, thường là phần thưởng nhiệm vụ), trigger vào rect không tắt sẵn và không có cờ thì bỏ. Trigger chết không nêu loại unit bị bỏ. Bỏ hero người chơi, chỉ nhận item trong item_ids; kết quả sắp xếp sorted.
+- Kết quả: chỉ Heroes Of Light Orpg v2.9f đổi: items 76 -> 141, uid_items 58 -> 123, drop_items 2 -> 67, n_drop_src 2 -> 67, recipes giữ 12. 49 map còn lại giữ nguyên .pld từng byte.
+- Soi mẫu Heroes Of Light: I004 Helm Kobold's Shard Rơi từ Kobold Lord (n01B); I01B Spiked Heavy Armor Rơi từ Spider Queen (nnwq); I00X Helm of Battle Rơi từ Naga Siren Storm Queen (n00Q); I010 Shield of Honor Rơi từ Fallen One (Desert) (n00C); I01V Helm Skeleton King Heavy Rơi từ Skeleton King (n00T); I035 Nether Helm Rơi từ Tyrannosaur T-Rex (n01M). 65 item mới, 6 loại unit nguồn đều là Boss (Kobold Lord 17, Skeleton King 18, Tyrannosaur T-Rex 11, Naga Siren Storm Queen 8, Fallen One 8, Spider Queen 3), không trùng hero người chơi.
+
+### Kiểm thử
+- Thêm tests/test_craft_v820.py (11 test: EnableTrigger + chỉ nhận item tại vị trí unit vào rect, cờ boolean, cờ đặt false bị bỏ, trigger vào rect không tắt sẵn và không có cờ bị bỏ, chỉ tạo item tại tâm rect bị bỏ, trigger chết không nêu loại unit bị bỏ, trigger bật không phải sự kiện chết bị bỏ, trigger được bật có sự kiện chết bị bỏ, lọc unit không rõ và hero người chơi, điều kiện lớp hero không thành nguồn, deterministic sorted); pytest tests/test_craft*.py: 136 passed.
+- .pld của 50 map giống nhau giữa 2 lần chạy (deterministic).
+
+- Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10375606 bytes, sha256 6675f98786e52aaac8a9a78c6dc7974c3e26440a888f6ddf5ef560505f24241b), spec giữ assets/wc3_builtin.zip, bản trước lưu ở f8_export_build/WC3_Craft_F8_Export_v8.19_backup.exe. Smoke-test Wine (2 lần mỗi map): Heroes Of Light Orpg v2.9f (29043 bytes) và Naruto Rpg 4[.0] (21302 bytes) khớp từng byte với Linux Python (cùng tên map không đuôi .w3x). So với .pld của bench chỉ khác dòng tiêu đề H| vì bench truyền tên file kèm .w3x.

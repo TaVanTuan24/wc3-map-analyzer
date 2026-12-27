@@ -4427,6 +4427,106 @@ def indexed_array_drops(sc, unit_names, item_ids):
     return {it: sorted(out[it]) for it in sorted(out)}
 
 
+
+def deferred_boss_drops(sc, unit_names, item_ids):
+    """v8.20: Boss chet bat (EnableTrigger) mot trigger dang tat san, hoac dat co boolean = true ma trigger do
+    kiem tra, roi trigger do (dang ky su kien unit vao rect, khong phai su kien chet) moi tao item tai vi tri
+    unit vua vao rect (CreateItemLoc('Ixxx', GetUnitLoc(GetTriggerUnit()/GetEnteringUnit()))) -> item roi tu Boss.
+    Loai unit lay tu dieu kien cua trigger chet (GetUnitTypeId(GetDyingUnit()/GetTriggerUnit())=='u', ke ca qua
+    ham boolean con / mang loai unit). Dieu kien loai hero trong trigger roi la lop hero nhan thuong, khong phai
+    nguon, nen khong dung. Trigger chet khong neu loai unit bi bo. Bo hero nguoi choi, chi nhan item trong
+    item_ids; ket qua sap xep sorted. -> {item: [unit]}"""
+    heroes = playable_hero_types(sc, unit_names)
+    init = {}
+    for n in sc.order:
+        if n.startswith("InitTrig_"):
+            init[n[9:]] = [l.strip() for l in sc.F[n][3]]
+    deferred = {}
+    for t in sorted(init):
+        body = init[t]
+        txt = "\n".join(body)
+        if "UNIT_DEATH" in txt or "TriggerRegisterEnterRectSimple" not in txt:
+            continue
+        disabled = ("DisableTrigger(gg_trg_%s)" % t) in txt.replace(" ", "")
+        flags = set()
+        if not disabled:
+            for l in body:
+                m = re.search(r"TriggerAddCondition\(\s*gg_trg_\w+\s*,\s*Condition\(\s*function\s+(\w+)\s*\)\s*\)", l)
+                if not m:
+                    continue
+                ct = " ".join(_pd_lines(sc, m.group(1))).strip()
+                mf = re.fullmatch(r"return\s*\(?\s*(udg_\w+)\s*(?:==\s*true)?\s*\)?", ct)
+                if mf:
+                    flags.add(mf.group(1))
+            if not flags:
+                continue
+        deferred[t] = dict(disabled=disabled, flags=flags)
+    if not deferred:
+        return {}
+    flag_to_t = collections.defaultdict(set)
+    for t in sorted(deferred):
+        for fl in sorted(deferred[t]["flags"]):
+            flag_to_t[fl].add(t)
+
+    def items_of(t):
+        items = set()
+        seen = set()
+        stack = [(a, 0) for a in sc.trig.get("gg_trg_" + t, {}).get("actions", [])]
+        while stack:
+            f, d = stack.pop()
+            if f in seen or f not in sc.F or d > 2:
+                continue
+            seen.add(f)
+            for l in _pd_lines(sc, f):
+                for m in re.finditer(r"\b(?:CreateItemLoc|CreateItemLocBJ)\s*\(", l):
+                    args, _ = split_args(l[m.end():])
+                    if len(args) > 1 and re.fullmatch(
+                            r"GetUnitLoc\(\s*(?:GetTriggerUnit|GetEnteringUnit)\s*\(\s*\)\s*\)", args[1].strip()):
+                        v = lit_id(unparen(args[0].strip()))
+                        if v and v in item_ids:
+                            items.add(v)
+                for c in re.findall(r"\bfunction\s+(\w+)|\bcall\s+(\w+)\s*\(", l):
+                    c = c[0] or c[1]
+                    if c in sc.F and c not in seen:
+                        stack.append((c, d + 1))
+        return items
+
+    out = collections.defaultdict(set)
+    for tv in sorted(sc.trig):
+        t = sc.trig[tv]
+        if not any("DEATH" in e[0] or "DEATH" in e[1] for e in t["events"]):
+            continue
+        units = set()
+        for c in sorted(t["conds"]):
+            units |= _pd_cond_units(sc, " ".join(_pd_lines(sc, c)))
+        units = {u for u in units if u in unit_names and u not in heroes}
+        if not units:
+            continue
+        targets = set()
+        seen = set()
+        stack = [(a, 0) for a in t["actions"]]
+        while stack:
+            f, d = stack.pop()
+            if f in seen or f not in sc.F or d > 2:
+                continue
+            seen.add(f)
+            for l in _pd_lines(sc, f):
+                m = re.search(r"\bEnableTrigger\(\s*gg_trg_(\w+)\s*\)", l)
+                if m and m.group(1) in deferred and deferred[m.group(1)]["disabled"]:
+                    targets.add(m.group(1))
+                m = re.match(r"set\s+(udg_\w+)\s*=\s*true\s*$", l)
+                if m:
+                    targets |= flag_to_t.get(m.group(1), set())
+                for c in re.findall(r"\bfunction\s+(\w+)|\bcall\s+(\w+)\s*\(", l):
+                    c = c[0] or c[1]
+                    if c in sc.F and c not in seen and not c.startswith("InitTrig_"):
+                        stack.append((c, d + 1))
+        for tg in sorted(targets):
+            for it in sorted(items_of(tg)):
+                out[it] |= units
+    return {it: sorted(out[it]) for it in sorted(out)}
+
+
 def norm_name(n):
     n = strip_codes(n)
     n = re.sub(r"\s*\[?\s*[Cc]ấp\s*(\d+)\s*\]?", r" [cấp \1]", n)
@@ -5483,6 +5583,30 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Boss/quái chết rơi đồ từ mảng item theo chỉ số: %d item" % n_iad)
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (mảng item theo chỉ số): %s" % e)
+            try:                                # v8.20: Boss chet bat trigger roi do (vao rect) hoac dat co boolean cho trigger do
+                dbd = deferred_boss_drops(sc, unit_names, set(names))
+                n_dbd = 0
+                for i in sorted(dbd):
+                    if i not in names:
+                        continue
+                    us = sorted(u for u in dbd[i] if is_raw_uid(u))
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="deferred-boss")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                    n_dbd += 1
+                if n_dbd:
+                    log("[Ghép đồ] Boss chết bật trigger rơi đồ khi vào vùng: %d item" % n_dbd)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (Boss bật trigger rơi đồ): %s" % e)
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0
