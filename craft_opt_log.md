@@ -250,3 +250,51 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (29/29 map pjass
 - Masin 2: rawcode protector và lưới rect udg_locationMD.
 - Guilds of Hyppos: RandomDistAddItem khi widget chết, chưa có nguồn Boss.
 - Twilight's Eve Evo (2 drop_items), Nickba, Tr1NiTY, Black Road, Fantasy Life: boss-drop còn thiếu.
+
+## Vòng 7 (2026-12-27 21:38:56 UTC+7) - v8.14
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (32/32 map pjass 0/0, 0 map tụt chỉ số).
+
+| Map | Trước (v8.13) | Sau v8.14 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 56 / 220 / 163 / 97 / 97 | 56 / 220 / 163 / 97 / 97 |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 0 | 406 / 547 / 209 / 0 / 0 |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 651 / 442 / 296 / 296 | **283 / 653 / 444 / 298 / 312** |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 174 / 147 / 14 / 22 | 17 / 174 / 147 / 14 / 22 |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 763 / 736 / 345 / 345 | 23 / 763 / 736 / 345 / 345 |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 501 / 1 / 0 / 0 | 27 / 501 / 1 / 0 / 0 |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 153 / 143 / 36 / 48 | 8 / 153 / 143 / 36 / 48 |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 330 / 231 / 63 / 63 | 46 / 330 / 231 / 63 / 63 |
+| 355750_WarChasers Edition Final.w3x | 0 / 19 / 19 / 6 / 6 | 0 / 19 / 19 / 6 / 6 |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 373 / 231 / 133 / 256 | 63 / 373 / 231 / 133 / 256 |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 599 / 320 / 2 / 2 | **225 / 696 / 456 / 138 / 138** |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 233 / 163 / 83 / 203 | 87 / 233 / 163 / 83 / 203 |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 696 / 453 / 139 / 153 | **243 / 703 / 473 / 160 / 174** |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| 892_TheImagicaRPGv3.8.w3x | 0 / 177 / 177 / 35 / 35 | 0 / 177 / 177 / 35 / 35 |
+| 2265_LEGENDS Divinity.w3x | 36 / 70 / 61 / 19 / 19 | 36 / 70 / 61 / 19 / 19 |
+| 102619_Tr1NiTY's ORPG v1.3 -P-.w3x | 14 / 187 / 163 / 88 / 111 | 14 / 187 / 163 / 88 / 111 |
+| 183869_Dacia Orpg 1.29 PROS.w3x | 80 / 337 / 234 / 195 / 209 | 80 / 337 / 234 / 195 / 209 |
+| 321_Wars of Warcraft ORPG.w3x | 17 / 102 / 84 / 62 / 62 | 17 / 102 / 84 / 62 / 62 |
+| 213259_Golden Gods Orpg v2.6 Prot.w3x | 106 / 165 / 33 / 15 / 15 | 106 / 165 / 33 / 15 / 15 |
+| 9530_DeathRing's RPG 4.1b BETA.w3x | 7 / 108 / 98 / 74 / 195 | 7 / 108 / 98 / 74 / 195 |
+| 11904_opt- CoT RPG v5.4.w3x | 5 / 172 / 167 / 30 / 42 | 5 / 172 / 167 / 30 / 42 |
+| 14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x | 6 / 153 / 141 / 19 / 40 | 6 / 153 / 141 / 19 / 40 |
+
+3 map mới tải vòng 7 (EpicWar): DeathRing's RPG 4.1b BETA (9530), CoT RPG v5.4 (11904), Ragos ORPG Illidan's Last Bastion v4.20 (14158). Cả 3 đọc được script + object data, không có dấu hiệu DZ. Danh sách 32 map ghi trong BENCH_MAPS của /workspace/wc3_craft_bench/bench.py.
+
+### Thay đổi kỹ thuật
+- pool_death_drops (wc3_craft.py): Boss chết nạp pool item vào mảng (`set P[k]='Ixxx'`) rồi tạo `CreateItem(P[ngẫu nhiên])`, trực tiếp hoặc trong callback ForForce/ForGroup. Nếu trigger chết bắt nhiều loại unit nhưng pool nằm trong nhánh `if` kiểm tra đúng loại Boss thì chỉ gán cho loại đó (Twilight's Eve: bỏ các dạng Dire Frost Wolf, giữ Crypt Lord). Twilight's Eve Evo: drop_items 2 → 138, item 599 → 696, Boss/Shop 320 → 456. The Sacrifice: drop_items 139 → 160.
+- range_pool_drops (wc3_craft.py): mảng item toàn cục kiểu GUI (`set arr[k]='Ixxx'`) + `CreateItemLoc(arr[GetRandomInt(lo, hi)], ...)` trong trigger chết có điều kiện loại unit. Bỏ trigger chết chung không nêu loại unit, bỏ hero người chơi, chỉ nhận item trong item_ids. DarkyDaemonic Sword: drop_items 296 → 298, n_drop_src 296 → 312, item 651 → 653. Tr1NiTY's ORPG: mẫu này đã được nhận từ trước (35 item pool đã có đủ nguồn), không đổi.
+
+### Kiểm thử
+- Thêm tests/test_craft_v814.py (4 test); pytest tests/test_craft*.py: 90 passed.

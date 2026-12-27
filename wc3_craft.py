@@ -3255,6 +3255,192 @@ def layered_drops(sc, unit_names, item_ids):
     return out
 
 
+# ================================================================ v8.14: boss chet nap pool item vao mang roi tao CreateItem(mang[ngau nhien])
+_PD_SET = re.compile(r"^set\s+(\w+)\s*\[([^\]]+)\]\s*=\s*(.+)$")
+_PD_CREATE = re.compile(r"\b(?:CreateItem\w*|UnitAddItemById\w*|CreateItemLoc)\s*\(\s*(\w+)\s*\[")
+_PD_UT = re.compile(r"GetUnitTypeId\s*\(\s*(GetTriggerUnit\s*\(\s*\)|GetDyingUnit\s*\(\s*\))\s*\)\s*==\s*('[^']{4}'|\$[0-9A-Fa-f]+)")
+_PD_UT2 = re.compile(r"('[^']{4}'|\$[0-9A-Fa-f]+)\s*==\s*GetUnitTypeId\s*\(\s*(GetTriggerUnit\s*\(\s*\)|GetDyingUnit\s*\(\s*\))\s*\)")
+_PD_CALL = re.compile(r"\b(\w+)\s*\(")
+_PD_FNREF = re.compile(r"\bfunction\s+(\w+)")
+
+
+def _pd_lines(sc, fn):
+    return [l.strip() for l in sc.F[fn][3]] if fn in sc.F else []
+
+
+def _pd_cond_units(sc, expr, depth=0, seen=None):
+    """Loai unit chet ma bieu thuc dieu kien (hoac ham boolean duoc goi) kiem tra bang ==."""
+    seen = seen if seen is not None else set()
+    out = set()
+    for m in _PD_UT.finditer(expr):
+        v = lit_id(m.group(2))
+        if v:
+            out.add(v)
+    for m in _PD_UT2.finditer(expr):
+        v = lit_id(m.group(1))
+        if v:
+            out.add(v)
+    if depth < 3:
+        for m in _PD_CALL.finditer(expr):
+            f = m.group(1)
+            if f in sc.F and f not in seen and sc.F[f][2].strip() == "boolean":
+                seen.add(f)
+                for l in _pd_lines(sc, f):
+                    if "GetUnitTypeId" in l or "()" in l:
+                        out |= _pd_cond_units(sc, l, depth + 1, seen)
+    return out
+
+
+def _pd_scan(sc, fn, guard, item_ids, depth, state):
+    """Duyet ham voi ngan xep nhanh if; ghi (mang, item, guard) va (ham goi, guard)."""
+    if depth > 4 or (fn, tuple(sorted(guard))) in state["seen"]:
+        return
+    state["seen"].add((fn, tuple(sorted(guard))))
+    stack = []
+    for l in _pd_lines(sc, fn):
+        if l.startswith("if"):
+            g = _pd_cond_units(sc, l)
+            stack.append(g if g and not re.match(r"^if\s*\(?\s*not\b", l) else None)
+            continue
+        if l.startswith("elseif"):
+            if stack:
+                g = _pd_cond_units(sc, l)
+                stack[-1] = g if g and " not" not in l else None
+            continue
+        if l.startswith("else"):
+            if stack:
+                stack[-1] = None
+            continue
+        if l.startswith("endif"):
+            if stack:
+                stack.pop()
+            continue
+        cur = guard
+        for g in reversed(stack):
+            if g:
+                cur = g
+                break
+        m = _PD_SET.match(l)
+        if m:
+            v = lit_id(unparen(m.group(3)))
+            if v and v in item_ids:
+                state["sets"].append((m.group(1), v, frozenset(cur)))
+            continue
+        for m in _PD_CREATE.finditer(l):
+            state["reads"].add(m.group(1))
+        refs = set(_PD_FNREF.findall(l))
+        mc = re.match(r"call\s+(\w+)\s*\(", l)
+        if mc:
+            refs.add(mc.group(1))
+        for f in refs:
+            if f in sc.F and f != fn:
+                _pd_scan(sc, f, cur, item_ids, depth + 1, state)
+
+
+def pool_death_drops(sc, unit_names, item_ids):
+    """v8.14: Boss chet -> nap danh sach item vao mang (set P[k]='Ixxx' ... set N=k) -> tao
+    CreateItem(P[GetRandomInt(1,N)]) (truc tiep hoac trong ham callback ForForce/ForGroup).
+    Trigger chet co the bat nhieu loai unit (vd cac dang bien hinh), nhung pool chi nam trong nhanh
+    if kiem tra dung loai Boss -> gan pool cho loai unit cua nhanh do; khong co nhanh thi dung dieu kien trigger.
+    -> {item: [unit]}"""
+    out = collections.defaultdict(list)
+    heroes = playable_hero_types(sc, unit_names)
+    death_actions = []
+    death_trigs = set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            if "TriggerRegister" in l and _DEATH_EV.search(l):
+                m = _REG_LINE.search(l.strip())
+                if m:
+                    death_trigs.add(m.group(1))
+    for tv, t in sc.trig.items():
+        if tv not in death_trigs:
+            continue
+        units = set()
+        for c in t["conds"]:
+            units |= _pd_cond_units(sc, " ".join(_pd_lines(sc, c)))
+        units = {u for u in units if u in unit_names and u not in heroes}
+        if not units:
+            continue
+        for a in t["actions"]:
+            death_actions.append((a, units))
+    for act, units in death_actions:
+        state = dict(seen=set(), sets=[], reads=set())
+        _pd_scan(sc, act, frozenset(), item_ids, 0, state)
+        if not state["reads"]:
+            continue
+        for arr, it, g in state["sets"]:
+            if arr not in state["reads"]:
+                continue
+            us = [u for u in g if u in units] if g else []
+            if not us:
+                us = sorted(units)
+            for u in us:
+                if u not in out[it]:
+                    out[it].append(u)
+    return out
+
+
+# ================================================================ v8.14: mang toan cuc item + CreateItem(arr[GetRandomInt(lo, hi)]) trong trigger chet
+_RP_READ = re.compile(r"\b(?:CreateItem\w*|UnitAddItemById\w*|BlzCreateItemWithSkin)\s*\(\s*(\w+)\s*\[\s*GetRandomInt\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*\]")
+_RP_SET = re.compile(r"^set\s+(\w+)\s*\[\s*(\d+)\s*\]\s*=\s*(.+)$")
+
+
+def range_pool_drops(sc, unit_names, item_ids):
+    """v8.14: mang item toan cuc kieu GUI (ham khoi tao: set arr[k]='Ixxx'), trigger chet cua Boss/quai
+    (dieu kien co GetUnitTypeId(GetTriggerUnit()/GetDyingUnit())=='u') tao
+    CreateItemLoc(arr[GetRandomInt(lo, hi)], ...) -> item arr[lo..hi] roi tu unit do.
+    Trigger chet chung khong neu loai unit (vd roi theo level) bi bo qua vi khong co uid nguon.
+    -> {item: [unit]}"""
+    out = collections.defaultdict(list)
+    table = collections.defaultdict(dict)
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            m = _RP_SET.match(l.strip())
+            if m:
+                v = lit_id(unparen(m.group(3)))
+                if v and v in item_ids:
+                    table[m.group(1)].setdefault(int(m.group(2)), v)
+    if not table:
+        return out
+    heroes = playable_hero_types(sc, unit_names)
+    death_trigs = set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            if "TriggerRegister" in l and _DEATH_EV.search(l):
+                m = _REG_LINE.search(l.strip())
+                if m:
+                    death_trigs.add(m.group(1))
+    for tv, t in sc.trig.items():
+        if tv not in death_trigs:
+            continue
+        units = set()
+        for c in t["conds"]:
+            units |= _pd_cond_units(sc, " ".join(_pd_lines(sc, c)))
+        units = {u for u in units if u in unit_names and u not in heroes}
+        if not units:
+            continue
+        for a in t["actions"]:
+            state = dict(seen=set(), sets=[], reads=set())
+            _pd_scan(sc, a, frozenset(), item_ids, 0, state)
+            reach = {f for f, _g in state["seen"]}
+            reach.add(a)
+            for f in reach:
+                for l in _pd_lines(sc, f):
+                    for m in _RP_READ.finditer(l):
+                        arr, lo, hi = m.group(1), int(m.group(2)), int(m.group(3))
+                        if arr not in table or hi < lo or hi - lo > 400:
+                            continue
+                        for k in range(lo, hi + 1):
+                            it = table[arr].get(k)
+                            if not it:
+                                continue
+                            for u in sorted(units):
+                                if u not in out[it]:
+                                    out[it].append(u)
+    return out
+
+
 # ================================================================ v8.13: cong thuc qua chi so mang item + nang cap theo o hanh trang
 def _v813_int(tok):
     tok = (tok or "").strip()
@@ -4275,6 +4461,54 @@ def build(res, output_dir=None, log=None):
                         log("[Ghép đồ] %s: %d item" % (_lbl, n_wd))
                 except Exception as e:  # noqa: BLE001
                     log("[!] Ghép đồ (%s): %s" % (_lbl, e))
+            try:                                # v8.14: Boss chet nap pool item vao mang -> CreateItem(mang[ngau nhien])
+                pdd = pool_death_drops(sc, unit_names, set(names))
+                n_pdd = 0
+                for i, us in pdd.items():
+                    if i not in names:
+                        continue
+                    us = [u for u in us if is_raw_uid(u)]
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="pool-death")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                    n_pdd += 1
+                if n_pdd:
+                    log("[Ghép đồ] Boss chết rơi đồ từ pool mảng: %d item" % n_pdd)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (pool mảng khi Boss chết): %s" % e)
+            try:                                # v8.14: mang item toan cuc + CreateItem(arr[GetRandomInt(lo, hi)]) trong trigger chet
+                pdd = range_pool_drops(sc, unit_names, set(names))
+                n_pdd = 0
+                for i, us in pdd.items():
+                    if i not in names:
+                        continue
+                    us = [u for u in us if is_raw_uid(u)]
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="range-pool")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                    n_pdd += 1
+                if n_pdd:
+                    log("[Ghép đồ] Boss/quái chết rơi đồ từ mảng toàn cục theo khoảng GetRandomInt: %d item" % n_pdd)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (mảng toàn cục theo khoảng): %s" % e)
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0
