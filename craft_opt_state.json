@@ -1,9 +1,9 @@
 {
-  "round": 7,
-  "updated_at": "2026-12-27 21:45:32 UTC+7",
+  "round": 8,
+  "updated_at": "2026-12-27 22:12:34 UTC+7",
   "repo": "/workspace/wc3_tool_mod_menu",
   "branch": "feat/inv18",
-  "version": "v8.14",
+  "version": "v8.15",
   "metrics_note": "uid_items = số item có rawcode Boss/Shop cho nút Tìm; drop_items = số item có nguồn rơi; n_drop_src = số bản ghi nguồn rơi",
   "maps_tested": [
     {
@@ -744,9 +744,10 @@
     "note": "spec giu assets/wc3_builtin.zip; smoke-test Wine: TKoK, GoH, Masin 2 -> .pld giong het byte voi Linux Python"
   },
   "next_priorities": [
-    "Masin 2: giải mã rawcode protector (cộng 32-bit big-endian chỉ khớp 68/8190 biểu thức; cộng từng byte mod 256 khớp ~1359) và lưới rect udg_locationMD",
-    "Guilds of Hyppos: RandomDistAddItem khi destructable/widget chết",
-    "Twilight's Eve Evo: chỉ 2 drop_items; Nickba, Tr1NiTY, Black Road, Fantasy Life: boss-drop còn thiếu"
+    "Masin 2: rawcode protector va luoi rect",
+    "Guilds of Hyppos: chua co nguon Boss",
+    "Ragos ORPG v4.20, Nickba, Black Road: boss-drop con thieu",
+    "Nguon roi chung khong co uid nen khong tinh vao drop_items/uid_items; xem co the gan nhom quai khong phai hero neu script co thong tin"
   ],
   "changes_round2": [
     "A) sig_recipes/recipe_sig_fns: RecipeSYS theo chữ ký hàm (integer x6 nguyên liệu ghi vào ô mảng liên tiếp + integer kết quả ghi vào mảng khác), không phụ thuộc tên (s__recipe_create Thiên Kiếm, 'fw' Kiếm Thế)",
@@ -4116,5 +4117,801 @@
   "commits_round7": [
     "e5a683d",
     "a696497"
-  ]
+  ],
+  "new_maps_round8": [
+    {
+      "file": "661_FFOpenRPG4.1.w3x",
+      "epicwar_id": 661,
+      "name": "Final Fantasy Open RPG 4.1"
+    },
+    {
+      "file": "511_WOA Remix.w3x",
+      "epicwar_id": 511,
+      "name": "Wars of Azeroth ORPG Remix"
+    },
+    {
+      "file": "4597_Julian's_RPG_1.1.w3x",
+      "epicwar_id": 4597,
+      "name": "Julian's RPG 1.1"
+    }
+  ],
+  "r8_before": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "n_drop_src": 32,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "n_drop_src": 61,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 56,
+      "items": 220,
+      "uid_items": 163,
+      "drop_items": 97,
+      "n_drop_src": 97,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 653,
+      "uid_items": 444,
+      "drop_items": 298,
+      "n_drop_src": 312,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "n_drop_src": 251,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 174,
+      "uid_items": 147,
+      "drop_items": 14,
+      "n_drop_src": 22,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "n_drop_src": 345,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 153,
+      "uid_items": 143,
+      "drop_items": 36,
+      "n_drop_src": 48,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "n_drop_src": 1157,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "n_drop_src": 33,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "n_drop_src": 63,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 19,
+      "uid_items": 19,
+      "drop_items": 6,
+      "n_drop_src": 6,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 373,
+      "uid_items": 231,
+      "drop_items": 133,
+      "n_drop_src": 256,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 696,
+      "uid_items": 456,
+      "drop_items": 138,
+      "n_drop_src": 138,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "n_drop_src": 175,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 233,
+      "uid_items": 163,
+      "drop_items": 83,
+      "n_drop_src": 203,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "n_drop_src": 891,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 703,
+      "uid_items": 473,
+      "drop_items": 160,
+      "n_drop_src": 174,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "n_drop_src": 3425,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 177,
+      "uid_items": 177,
+      "drop_items": 35,
+      "n_drop_src": 35,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 70,
+      "uid_items": 61,
+      "drop_items": 19,
+      "n_drop_src": 19,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 187,
+      "uid_items": 163,
+      "drop_items": 88,
+      "n_drop_src": 111,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "183869_Dacia Orpg 1.29 PROS.w3x": {
+      "recipes": 80,
+      "items": 337,
+      "uid_items": 234,
+      "drop_items": 195,
+      "n_drop_src": 209,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "321_Wars of Warcraft ORPG.w3x": {
+      "recipes": 17,
+      "items": 102,
+      "uid_items": 84,
+      "drop_items": 62,
+      "n_drop_src": 62,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "213259_Golden Gods Orpg v2.6 Prot.w3x": {
+      "recipes": 106,
+      "items": 165,
+      "uid_items": 33,
+      "drop_items": 15,
+      "n_drop_src": 15,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "9530_DeathRing's RPG 4.1b BETA.w3x": {
+      "recipes": 7,
+      "items": 108,
+      "uid_items": 98,
+      "drop_items": 74,
+      "n_drop_src": 195,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "11904_opt- CoT RPG v5.4.w3x": {
+      "recipes": 5,
+      "items": 172,
+      "uid_items": 167,
+      "drop_items": 30,
+      "n_drop_src": 42,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x": {
+      "recipes": 6,
+      "items": 153,
+      "uid_items": 141,
+      "drop_items": 19,
+      "n_drop_src": 40,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "661_FFOpenRPG4.1.w3x": {
+      "recipes": 20,
+      "items": 128,
+      "uid_items": 120,
+      "drop_items": 29,
+      "n_drop_src": 29,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "511_WOA Remix.w3x": {
+      "recipes": 23,
+      "items": 103,
+      "uid_items": 87,
+      "drop_items": 66,
+      "n_drop_src": 66,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "4597_Julian's_RPG_1.1.w3x": {
+      "recipes": 10,
+      "items": 171,
+      "uid_items": 156,
+      "drop_items": 149,
+      "n_drop_src": 149,
+      "pjass": [
+        0,
+        0
+      ]
+    }
+  },
+  "r8_after": {
+    "156258_Kiem The v5.3.w3x": {
+      "recipes": 50,
+      "items": 181,
+      "uid_items": 131,
+      "drop_items": 32,
+      "n_drop_src": 32,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "192923_Thien Kiem v6.5.w3x": {
+      "recipes": 37,
+      "items": 212,
+      "uid_items": 162,
+      "drop_items": 61,
+      "n_drop_src": 61,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "256667_Defi4nc3's ORPG! V0.18F!.w3x": {
+      "recipes": 56,
+      "items": 220,
+      "uid_items": 163,
+      "drop_items": 97,
+      "n_drop_src": 97,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "315645_GoH_RPG_v1.35d_fixed_prot.w3x": {
+      "recipes": 406,
+      "items": 547,
+      "uid_items": 209,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "324635_DarkyDaemonic Sword ORPG 6.79.w3x": {
+      "recipes": 283,
+      "items": 653,
+      "uid_items": 444,
+      "drop_items": 298,
+      "n_drop_src": 312,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "333965_U9_Ragnarok2.2_translated.w3x": {
+      "recipes": 13,
+      "items": 341,
+      "uid_items": 331,
+      "drop_items": 251,
+      "n_drop_src": 251,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "340027_Fantasy Life v3.2C .w3x": {
+      "recipes": 17,
+      "items": 175,
+      "uid_items": 147,
+      "drop_items": 14,
+      "n_drop_src": 23,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "341005_TKoK_Eastern-3515-8d.w3x": {
+      "recipes": 23,
+      "items": 763,
+      "uid_items": 736,
+      "drop_items": 345,
+      "n_drop_src": 345,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "344790_Reforged_Masin2Rpg5.36_translated.w3x": {
+      "recipes": 27,
+      "items": 501,
+      "uid_items": 1,
+      "drop_items": 0,
+      "n_drop_src": 0,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "345730_twrpgv0.72d2_eng.w3x": {
+      "recipes": 515,
+      "items": 913,
+      "uid_items": 433,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "347622_wowr4.5.w3x": {
+      "recipes": 8,
+      "items": 156,
+      "uid_items": 143,
+      "drop_items": 36,
+      "n_drop_src": 51,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "348177_GaiasORPG_v1_3A(6).w3x": {
+      "recipes": 100,
+      "items": 544,
+      "uid_items": 388,
+      "drop_items": 387,
+      "n_drop_src": 1157,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "350931_Nickbas ORPG v5.04b.w3x": {
+      "recipes": 12,
+      "items": 106,
+      "uid_items": 92,
+      "drop_items": 33,
+      "n_drop_src": 33,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "354022_TheBlackRoadRPGv139b35_2.w3x": {
+      "recipes": 46,
+      "items": 330,
+      "uid_items": 231,
+      "drop_items": 63,
+      "n_drop_src": 63,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "355750_WarChasers Edition Final.w3x": {
+      "recipes": 0,
+      "items": 36,
+      "uid_items": 35,
+      "drop_items": 27,
+      "n_drop_src": 110,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "356460_FFERPG_0.9.7.4_FIX.w3x": {
+      "recipes": 63,
+      "items": 392,
+      "uid_items": 231,
+      "drop_items": 133,
+      "n_drop_src": 276,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "359135_Twilight's Eve Evo RPG v7.44b.w3x": {
+      "recipes": 225,
+      "items": 696,
+      "uid_items": 456,
+      "drop_items": 138,
+      "n_drop_src": 138,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "71041_Master Crafters ORPG 2.7.w3x": {
+      "recipes": 160,
+      "items": 345,
+      "uid_items": 185,
+      "drop_items": 175,
+      "n_drop_src": 175,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "87069_Legend Of The Dragon v1000.w3x": {
+      "recipes": 87,
+      "items": 233,
+      "uid_items": 163,
+      "drop_items": 83,
+      "n_drop_src": 203,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "twrpgv0.77d_eng.w3x": {
+      "recipes": 533,
+      "items": 928,
+      "uid_items": 429,
+      "drop_items": 351,
+      "n_drop_src": 791,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "LOF WORLD RPGv0.74c2_eng.w3x": {
+      "recipes": 522,
+      "items": 944,
+      "uid_items": 458,
+      "drop_items": 379,
+      "n_drop_src": 891,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "The Sacrifice RPG v1.19.29.2.w3x": {
+      "recipes": 243,
+      "items": 703,
+      "uid_items": 473,
+      "drop_items": 160,
+      "n_drop_src": 174,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "MocKiem_v1.7.2.w3x": {
+      "recipes": 323,
+      "items": 1421,
+      "uid_items": 1201,
+      "drop_items": 1022,
+      "n_drop_src": 3425,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "892_TheImagicaRPGv3.8.w3x": {
+      "recipes": 0,
+      "items": 183,
+      "uid_items": 183,
+      "drop_items": 41,
+      "n_drop_src": 153,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "2265_LEGENDS Divinity.w3x": {
+      "recipes": 36,
+      "items": 116,
+      "uid_items": 61,
+      "drop_items": 20,
+      "n_drop_src": 107,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "102619_Tr1NiTY's ORPG v1.3 -P-.w3x": {
+      "recipes": 14,
+      "items": 189,
+      "uid_items": 163,
+      "drop_items": 88,
+      "n_drop_src": 113,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "183869_Dacia Orpg 1.29 PROS.w3x": {
+      "recipes": 80,
+      "items": 337,
+      "uid_items": 234,
+      "drop_items": 195,
+      "n_drop_src": 209,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "321_Wars of Warcraft ORPG.w3x": {
+      "recipes": 17,
+      "items": 109,
+      "uid_items": 92,
+      "drop_items": 70,
+      "n_drop_src": 100,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "213259_Golden Gods Orpg v2.6 Prot.w3x": {
+      "recipes": 106,
+      "items": 165,
+      "uid_items": 33,
+      "drop_items": 15,
+      "n_drop_src": 17,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "9530_DeathRing's RPG 4.1b BETA.w3x": {
+      "recipes": 7,
+      "items": 124,
+      "uid_items": 98,
+      "drop_items": 74,
+      "n_drop_src": 220,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "11904_opt- CoT RPG v5.4.w3x": {
+      "recipes": 5,
+      "items": 175,
+      "uid_items": 167,
+      "drop_items": 30,
+      "n_drop_src": 45,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x": {
+      "recipes": 6,
+      "items": 153,
+      "uid_items": 141,
+      "drop_items": 19,
+      "n_drop_src": 40,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "661_FFOpenRPG4.1.w3x": {
+      "recipes": 20,
+      "items": 161,
+      "uid_items": 155,
+      "drop_items": 74,
+      "n_drop_src": 269,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "511_WOA Remix.w3x": {
+      "recipes": 23,
+      "items": 118,
+      "uid_items": 104,
+      "drop_items": 83,
+      "n_drop_src": 184,
+      "pjass": [
+        0,
+        0
+      ]
+    },
+    "4597_Julian's_RPG_1.1.w3x": {
+      "recipes": 10,
+      "items": 171,
+      "uid_items": 156,
+      "drop_items": 149,
+      "n_drop_src": 405,
+      "pjass": [
+        0,
+        0
+      ]
+    }
+  },
+  "changes_round8": [
+    "compact_gui_ws: bo khoang trang GUI World Editor sau '(', truoc ')' va truoc ',' khi tao Script; nhan trigger chet cua map xuat GUI (FF Open RPG, WOA Remix, Julian, WarChasers, Imagica, LEGENDS Divinity, Wars of Warcraft).",
+    "dying_loc_drops: diem chet GetUnitLoc(GetDyingUnit()) -> CreateItemLoc('Ixxx', diem); nhanh if co loai unit thi gan loai do, trigger chet chung thi ghi nguon roi chung khi quai chet (DeathRing, CoT, Fantasy Life, WoW, FF Epic, Tr1NiTY, Golden Gods)."
+  ],
+  "tests_round8": "tests/test_craft*.py: 96 passed (gom tests/test_craft_v815.py, 6 test); bench 35 map pjass 0/0, 0 regression"
 }

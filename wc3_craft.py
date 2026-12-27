@@ -39,6 +39,56 @@ def norm_newlines(text):
     return (text or "").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def compact_gui_ws(text):
+    """v8.15: bo khoang trang/tab GUI World Editor ngay sau '(' va ngay truoc ')',
+    ngoai chuoi, rawcode va chu thich //. Giu nguyen so dong."""
+    if not text:
+        return text
+    out = []
+    i, n = 0, len(text)
+    prev = ""
+    while i < n:
+        c = text[i]
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            if j < 0:
+                out.append(text[i:])
+                break
+            out.append(text[i:j])
+            i = j
+            prev = "/"
+            continue
+        if c == '"' or c == "'":
+            j = i + 1
+            while j < n and text[j] != "\n":
+                if text[j] == "\\" and c == '"':
+                    j += 2
+                    continue
+                if text[j] == c:
+                    j += 1
+                    break
+                j += 1
+            out.append(text[i:j])
+            prev = c
+            i = j
+            continue
+        if c == " " or c == "\t":
+            j = i
+            while j < n and text[j] in " \t":
+                j += 1
+            nxt = text[j] if j < n else ""
+            if prev == "(" or nxt in "),":   # sau "(" / truoc ")" / truoc ","; giu khoang trang sau ","
+                i = j
+                continue
+            out.append(text[i:j])
+            i = j
+            continue
+        out.append(c)
+        prev = c
+        i += 1
+    return "".join(out)
+
+
 def strip_codes(s):
     s = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", str(s or ""))
     return s.replace("|n", "\n").replace("|N", "\n").strip()
@@ -234,7 +284,7 @@ class Script:
     """JASS da tach ham + AST lazy + bang trigger (event / action / condition)."""
 
     def __init__(self, text):
-        self.text = norm_newlines(text)
+        self.text = compact_gui_ws(norm_newlines(text))   # v8.15: khoang trang GUI World Editor
         self.lines = self.text.split("\n")
         self.F, self.order = split_funcs(self.text)
         self.aliases = item_bj_aliases(self.F)
@@ -3441,6 +3491,129 @@ def range_pool_drops(sc, unit_names, item_ids):
     return out
 
 
+# ================================================================ v8.15: diem chet = GetUnitLoc(GetDyingUnit()) roi CreateItemLoc('Ixxx', diem)
+_DL_SETPT = re.compile(r"^set\s+(\w+)\s*=\s*(.+)$")
+_DL_DYINGLOC = re.compile(r"^GetUnitLoc\(\s*(GetDyingUnit\(\)|GetTriggerUnit\(\)|(\w+))\s*\)$")
+_DL_ALIAS = re.compile(r"^(?:local\s+unit\s+|set\s+)(\w+)\s*=\s*(GetDyingUnit\(\)|GetTriggerUnit\(\))$")
+_DL_XY = re.compile(r"^GetUnit[XY]\(\s*(GetDyingUnit\(\)|GetTriggerUnit\(\)|(\w+))\s*\)$")
+
+
+def dying_loc_drops(sc, unit_names, item_ids):
+    """v8.15: trigger chet luu vi tri quai chet vao bien diem (set P=GetUnitLoc(GetDyingUnit()))
+    roi tao item tai diem do (CreateItemLoc('Ixxx',P)), hoac tao truc tiep tai GetUnitLoc(GetDyingUnit())
+    / CreateItem('Ixxx',GetUnitX(GetDyingUnit()),GetUnitY(GetDyingUnit())).
+    Nhanh if kiem tra loai unit -> gan loai do. Trigger chet chung khong neu loai unit -> nguon roi chung
+    (unit = None). Bo hero nguoi choi. -> {item: [unit hoac None]}"""
+    heroes = playable_hero_types(sc, unit_names)
+    death_trigs = set()
+    for n in sc.order:
+        for l in sc.F[n][3]:
+            if "TriggerRegister" in l and _DEATH_EV.search(l):
+                m = _REG_LINE.search(l.strip())
+                if m:
+                    death_trigs.add(m.group(1))
+    jobs = []
+    for tv, t in sc.trig.items():
+        if tv not in death_trigs:
+            continue
+        units = set()
+        for c in t["conds"]:
+            units |= _pd_cond_units(sc, " ".join(_pd_lines(sc, c)))
+        units = {u for u in units if u in unit_names}
+        jobs.append((t["actions"], units))
+    out = collections.defaultdict(list)
+
+    def add(item, units):
+        if item not in item_ids:
+            return
+        us = sorted(u for u in units if u in unit_names and u not in heroes)
+        if units and not us:
+            return                      # chi hero nguoi choi -> bo
+        vals = us if us else [None]
+        for u in vals:
+            if u not in out[item]:
+                out[item].append(u)
+
+    def is_dying_ref(tok, aliases):
+        tok = tok.strip()
+        return tok in ("GetDyingUnit()", "GetTriggerUnit()") or tok in aliases
+
+    def scan(fn, base_units, depth, seen):
+        if fn not in sc.F or depth > 4:
+            return
+        aliases = set()
+        points = set()
+        for l in _pd_lines(sc, fn):
+            m = _DL_ALIAS.match(l)
+            if m:
+                aliases.add(m.group(1))
+
+        def point_is_dying(expr):
+            e = unparen(expr.strip())
+            m = _DL_DYINGLOC.match(e)
+            if m:
+                return is_dying_ref(m.group(1), aliases)
+            return e in points
+
+        def created(text):
+            res = []
+            for fname in ("CreateItemLoc", "CreateItem"):
+                for m in re.finditer(r"\b" + fname + r"\s*\(", text):
+                    args, _ = split_args(text[m.end():])
+                    if not args:
+                        continue
+                    iid = id_of(unparen(args[0].strip()), item_ids)
+                    if not iid or iid not in item_ids:
+                        continue
+                    if fname == "CreateItemLoc" and len(args) >= 2 and point_is_dying(args[1]):
+                        res.append(iid)
+                    elif fname == "CreateItem" and len(args) >= 3:
+                        mx = _DL_XY.match(unparen(args[1].strip()))
+                        my = _DL_XY.match(unparen(args[2].strip()))
+                        if mx and my and is_dying_ref(mx.group(1), aliases) and is_dying_ref(my.group(1), aliases):
+                            res.append(iid)
+            return res
+
+        def walk(nodes, ctx):
+            for nd in nodes:
+                if nd["k"] == "if":
+                    u = _pd_cond_units(sc, nd["cond"])
+                    u = {x for x in u if x in unit_names}
+                    walk(nd["then"] or [], u or ctx)
+                    walk(nd["else"] or [], ctx)
+                elif nd["k"] == "loop":
+                    walk(nd["body"], ctx)
+                else:
+                    t = nd["text"]
+                    ms = _DL_SETPT.match(t)
+                    if ms:
+                        var, rhs = ms.group(1), ms.group(2).strip()
+                        md = _DL_DYINGLOC.match(unparen(rhs))
+                        if md and is_dying_ref(md.group(1), aliases):
+                            points.add(var)
+                        elif var in points and not rhs.startswith("GetUnitLoc"):
+                            points.discard(var)
+                        elif var in points:
+                            points.discard(var)
+                        continue
+                    for iid in created(t):
+                        add(iid, ctx)
+                    if depth < 4:
+                        for f in re.findall(r"\bfunction\s+(\w+)|\bcall\s+(\w+)\(\)", t):
+                            f = f[0] or f[1]
+                            if f in sc.F and f not in seen and f != fn:
+                                seen.add(f)
+                                scan(f, ctx, depth + 1, seen)
+        walk(sc.body(fn), set(base_units))
+
+    for actions, units in jobs:
+        for a in actions:
+            scan(a, units, 0, {a})
+    for k in list(out):
+        out[k] = sorted(out[k], key=lambda u: (u is None, u or ""))
+    return dict(out)
+
+
 # ================================================================ v8.13: cong thuc qua chi so mang item + nang cap theo o hanh trang
 def _v813_int(tok):
     tok = (tok or "").strip()
@@ -4509,6 +4682,35 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Boss/quái chết rơi đồ từ mảng toàn cục theo khoảng GetRandomInt: %d item" % n_pdd)
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (mảng toàn cục theo khoảng): %s" % e)
+            try:                                # v8.15: diem chet GetUnitLoc(GetDyingUnit()) -> CreateItemLoc('Ixxx', diem)
+                dld = dying_loc_drops(sc, unit_names, set(names))
+                n_dld = 0
+                for i in sorted(dld):
+                    if i not in names:
+                        continue
+                    vals = dld[i]
+                    us = sorted(u for u in vals if u and is_raw_uid(u))
+                    generic = any(u is None for u in vals)
+                    if us:
+                        known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                                 for u in (x.get("uids") or [])}
+                        us = [u for u in us if u not in known]
+                        if us:
+                            wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                            t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                            old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                            if old_e is None:
+                                old_e = dict(kind="drop", text=t, ref="dying-loc")
+                                db.sources[i].append(old_e)
+                            _merge_uids(old_e, us)
+                            n_dld += 1
+                    if generic and not any(isinstance(x, dict) and x.get("kind") == "drop" for x in db.sources[i]):
+                        db.sources[i].append(dict(kind="drop", text="Rơi khi quái chết (bảng rơi chung)", ref="dying-loc"))
+                        n_dld += 1
+                if n_dld:
+                    log("[Ghép đồ] Rơi đồ tại vị trí quái/Boss chết (biến điểm): %d item" % n_dld)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (điểm quái chết): %s" % e)
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0

@@ -307,3 +307,58 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (32/32 map pjass
 - Masin 2: rawcode protector và lưới rect.
 - Guilds of Hyppos: chưa có nguồn Boss.
 - Nickba, Fantasy Life, Black Road, DeathRing (77 CreateItemLoc tại udg_A_Point), CoT RPG, Ragos: boss-drop/công thức còn thiếu.
+
+## Vòng 8 (2026-12-27 22:12:34 UTC+7) - v8.15
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (35/35 map pjass 0/0, 0 map tụt chỉ số).
+
+| Map | Trước (v8.14) | Sau v8.15 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 56 / 220 / 163 / 97 / 97 | 56 / 220 / 163 / 97 / 97 |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 0 | 406 / 547 / 209 / 0 / 0 |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 653 / 444 / 298 / 312 | 283 / 653 / 444 / 298 / 312 |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 174 / 147 / 14 / 22 | **17 / 175 / 147 / 14 / 23** |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 763 / 736 / 345 / 345 | 23 / 763 / 736 / 345 / 345 |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 501 / 1 / 0 / 0 | 27 / 501 / 1 / 0 / 0 |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 153 / 143 / 36 / 48 | **8 / 156 / 143 / 36 / 51** |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 330 / 231 / 63 / 63 | 46 / 330 / 231 / 63 / 63 |
+| 355750_WarChasers Edition Final.w3x | 0 / 19 / 19 / 6 / 6 | **0 / 36 / 35 / 27 / 110** |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 373 / 231 / 133 / 256 | **63 / 392 / 231 / 133 / 276** |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 696 / 456 / 138 / 138 | 225 / 696 / 456 / 138 / 138 |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 233 / 163 / 83 / 203 | 87 / 233 / 163 / 83 / 203 |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 703 / 473 / 160 / 174 | 243 / 703 / 473 / 160 / 174 |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| 892_TheImagicaRPGv3.8.w3x | 0 / 177 / 177 / 35 / 35 | **0 / 183 / 183 / 41 / 153** |
+| 2265_LEGENDS Divinity.w3x | 36 / 70 / 61 / 19 / 19 | **36 / 116 / 61 / 20 / 107** |
+| 102619_Tr1NiTY's ORPG v1.3 -P-.w3x | 14 / 187 / 163 / 88 / 111 | **14 / 189 / 163 / 88 / 113** |
+| 183869_Dacia Orpg 1.29 PROS.w3x | 80 / 337 / 234 / 195 / 209 | 80 / 337 / 234 / 195 / 209 |
+| 321_Wars of Warcraft ORPG.w3x | 17 / 102 / 84 / 62 / 62 | **17 / 109 / 92 / 70 / 100** |
+| 213259_Golden Gods Orpg v2.6 Prot.w3x | 106 / 165 / 33 / 15 / 15 | **106 / 165 / 33 / 15 / 17** |
+| 9530_DeathRing's RPG 4.1b BETA.w3x | 7 / 108 / 98 / 74 / 195 | **7 / 124 / 98 / 74 / 220** |
+| 11904_opt- CoT RPG v5.4.w3x | 5 / 172 / 167 / 30 / 42 | **5 / 175 / 167 / 30 / 45** |
+| 14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x | 6 / 153 / 141 / 19 / 40 | 6 / 153 / 141 / 19 / 40 |
+| 661_FFOpenRPG4.1.w3x | 20 / 128 / 120 / 29 / 29 | **20 / 161 / 155 / 74 / 269** |
+| 511_WOA Remix.w3x | 23 / 103 / 87 / 66 / 66 | **23 / 118 / 104 / 83 / 184** |
+| 4597_Julian's_RPG_1.1.w3x | 10 / 171 / 156 / 149 / 149 | **10 / 171 / 156 / 149 / 405** |
+
+3 map mới tải vòng 8 (EpicWar): Final Fantasy Open RPG 4.1 (661), Wars of Azeroth ORPG Remix (511), Julian's RPG 1.1 (4597). Cả 3 đọc được script + object data, không có dấu hiệu DZ. Danh sách 35 map ghi trong BENCH_MAPS của /workspace/wc3_craft_bench/bench.py.
+
+Lưu ý chỉ số: drop_items trong bench.py chỉ đếm item có nguồn rơi kèm rawcode unit (uids). Nguồn rơi chung "Rơi khi quái chết (bảng rơi chung)" không có uid nên làm tăng items và n_drop_src, không tăng drop_items.
+
+### Thay đổi kỹ thuật
+- compact_gui_ws (wc3_craft.py, áp dụng khi tạo Script): bỏ khoảng trắng/tab kiểu GUI World Editor ngay sau "(", ngay trước ")" và ngay trước ",", giữ khoảng trắng sau "," (để bằng chứng AI vẫn khớp nguyên văn), không đụng chuỗi, rawcode và chú thích. Nhờ đó TriggerRegisterAnyUnitEventBJ( t, EVENT_PLAYER_UNIT_DEATH ), TriggerAddAction( t, function F ), TriggerAddCondition( t, Condition( function C ) ) và các lời gọi có khoảng trắng trong ngoặc được nhận như script xuất thường. FF Open RPG 4.1: drop_items 29 -> 74, Boss/Shop 120 -> 155, item 128 -> 161. WOA Remix: drop_items 66 -> 83, Boss/Shop 87 -> 104. Julian's RPG: n_drop_src 149 -> 405. WarChasers: drop_items 6 -> 27, Boss/Shop 19 -> 35. Imagica: drop_items 35 -> 41. LEGENDS Divinity: item 70 -> 116. Wars of Warcraft: drop_items 62 -> 70.
+- dying_loc_drops (wc3_craft.py): trigger chết lưu vị trí quái chết (set P = GetUnitLoc(GetDyingUnit()/GetTriggerUnit())) rồi CreateItemLoc('Ixxx', P), hoặc tạo trực tiếp tại GetUnitLoc(GetDyingUnit()) / CreateItem('Ixxx', GetUnitX(GetDyingUnit()), GetUnitY(GetDyingUnit())). Nhánh if kiểm tra loại unit thì gắn loại đó (bỏ hero người chơi); trigger chết chung không nêu loại unit thì ghi nguồn rơi chung khi quái chết, chỉ khi item chưa có nguồn rơi nào. Chỉ nhận item trong item_ids, duyệt sorted. DeathRing 4.1b: item 108 -> 124, n_drop_src 195 -> 220. CoT RPG 5.4: item 172 -> 175, n_drop_src 42 -> 45. Thêm nguồn cho Fantasy Life, WoW Reforged 4.5, FF Epic RPG, Tr1NiTY, Golden Gods.
+- Ragos ORPG v4.20: không đổi; các lệnh CreateItemLoc rawcode của trigger Boss chết đã được nhận từ trước, phần item còn thiếu không nằm trong các lệnh tạo item bằng rawcode.
+
+### Kiểm thử
+- Thêm tests/test_craft_v815.py (6 test); pytest tests/test_craft*.py: 96 passed.
+- .pld của 35 map giống nhau giữa 2 lần chạy (deterministic).
