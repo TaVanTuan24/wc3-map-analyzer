@@ -424,3 +424,67 @@ Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (38/38 map pjass
 - .pld của 38 map giống nhau giữa 2 lần chạy (deterministic).
 
 - Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10358967 bytes, sha256 d9201d4fa1a06fd4bdfe4a62185c17f12a74809c550731ba3c402e86a781dd73), spec giữ assets/wc3_builtin.zip. Smoke-test Wine (2 lần mỗi map): The Black Road 1.39b3.5, Fantasy World RPG 15.03 và DarkyDaemonic Sword 6.79 khớp từng byte với Linux Python (cùng tên map không đuôi .w3x như exe đặt).
+
+## Vòng 10 (2026-12-27 23:49:17 UTC+7) - v8.17
+
+Mỗi ô: recipes / items / uid_items / drop_items / n_drop_src (41/41 map pjass [0, 0], 0 map tụt chỉ số).
+
+| Map | Trước (r10_before, v8.16) | Sau v8.17 |
+|---|---|---|
+| 156258_Kiem The v5.3.w3x | 50 / 181 / 131 / 32 / 32 | 50 / 181 / 131 / 32 / 32 |
+| 192923_Thien Kiem v6.5.w3x | 37 / 212 / 162 / 61 / 61 | 37 / 212 / 162 / 61 / 61 |
+| 256667_Defi4nc3's ORPG! V0.18F!.w3x | 56 / 220 / 163 / 97 / 97 | 56 / 220 / 163 / 97 / 97 |
+| 315645_GoH_RPG_v1.35d_fixed_prot.w3x | 406 / 547 / 209 / 0 / 0 | 406 / 547 / 209 / 0 / 0 |
+| 324635_DarkyDaemonic Sword ORPG 6.79.w3x | 283 / 653 / 444 / 298 / 316 | 283 / 653 / 444 / 298 / 316 |
+| 333965_U9_Ragnarok2.2_translated.w3x | 13 / 341 / 331 / 251 / 251 | 13 / 341 / 331 / 251 / 251 |
+| 340027_Fantasy Life v3.2C .w3x | 17 / 175 / 147 / 14 / 23 | 17 / 175 / 147 / 14 / 23 |
+| 341005_TKoK_Eastern-3515-8d.w3x | 23 / 763 / 736 / 345 / 345 | 23 / 763 / 736 / 345 / 345 |
+| 344790_Reforged_Masin2Rpg5.36_translated.w3x | 27 / 501 / 1 / 0 / 0 | 27 / 501 / 1 / 0 / 0 |
+| 345730_twrpgv0.72d2_eng.w3x | 515 / 913 / 433 / 351 / 791 | 515 / 913 / 433 / 351 / 791 |
+| 347622_wowr4.5.w3x | 8 / 156 / 143 / 36 / 51 | 8 / 156 / 143 / 36 / 51 |
+| 348177_GaiasORPG_v1_3A(6).w3x | 100 / 544 / 388 / 387 / 1157 | 100 / 544 / 388 / 387 / 1157 |
+| 350931_Nickbas ORPG v5.04b.w3x | 12 / 106 / 92 / 33 / 33 | 12 / 106 / 92 / 33 / 33 |
+| 354022_TheBlackRoadRPGv139b35_2.w3x | 46 / 376 / 296 / 165 / 201 | 46 / 376 / 296 / 165 / 201 |
+| 355750_WarChasers Edition Final.w3x | 0 / 36 / 35 / 27 / 110 | 0 / 36 / 35 / 27 / 110 |
+| 356460_FFERPG_0.9.7.4_FIX.w3x | 63 / 392 / 231 / 133 / 276 | 63 / 392 / 231 / 133 / 276 |
+| 359135_Twilight's Eve Evo RPG v7.44b.w3x | 225 / 696 / 456 / 138 / 138 | 225 / 696 / 456 / 138 / 138 |
+| 71041_Master Crafters ORPG 2.7.w3x | 160 / 345 / 185 / 175 / 175 | 160 / 345 / 185 / 175 / 175 |
+| 87069_Legend Of The Dragon v1000.w3x | 87 / 233 / 163 / 83 / 203 | 87 / 233 / 163 / 83 / 203 |
+| twrpgv0.77d_eng.w3x | 533 / 928 / 429 / 351 / 791 | 533 / 928 / 429 / 351 / 791 |
+| LOF WORLD RPGv0.74c2_eng.w3x | 522 / 944 / 458 / 379 / 891 | 522 / 944 / 458 / 379 / 891 |
+| The Sacrifice RPG v1.19.29.2.w3x | 243 / 703 / 473 / 160 / 174 | 243 / 703 / 473 / 160 / 174 |
+| MocKiem_v1.7.2.w3x | 323 / 1421 / 1201 / 1022 / 3425 | 323 / 1421 / 1201 / 1022 / 3425 |
+| 892_TheImagicaRPGv3.8.w3x | 0 / 183 / 183 / 41 / 153 | 0 / 183 / 183 / 41 / 153 |
+| 2265_LEGENDS Divinity.w3x | 36 / 116 / 61 / 20 / 107 | 36 / 116 / 61 / 20 / 107 |
+| 102619_Tr1NiTY's ORPG v1.3 -P-.w3x | 14 / 189 / 163 / 88 / 113 | 14 / 189 / 163 / 88 / 113 |
+| 183869_Dacia Orpg 1.29 PROS.w3x | 80 / 337 / 234 / 195 / 209 | 80 / 337 / 234 / 195 / 209 |
+| 321_Wars of Warcraft ORPG.w3x | 17 / 109 / 92 / 70 / 100 | 17 / 109 / 92 / 70 / 100 |
+| 213259_Golden Gods Orpg v2.6 Prot.w3x | 106 / 165 / 33 / 15 / 17 | 106 / 165 / 33 / 15 / 17 |
+| 9530_DeathRing's RPG 4.1b BETA.w3x | 7 / 124 / 98 / 74 / 220 | 7 / 124 / 98 / 74 / 220 |
+| 11904_opt- CoT RPG v5.4.w3x | 5 / 175 / 167 / 30 / 45 | 5 / 175 / 167 / 30 / 45 |
+| 14158_Ragos ORPG Illidan's Last Bastion (v4.20).w3x | 6 / 153 / 141 / 19 / 40 | 6 / 153 / 141 / 19 / 40 |
+| 661_FFOpenRPG4.1.w3x | 20 / 161 / 155 / 74 / 269 | 20 / 161 / 155 / 74 / 269 |
+| 511_WOA Remix.w3x | 23 / 118 / 104 / 83 / 184 | 23 / 118 / 104 / 83 / 184 |
+| 4597_Julian's_RPG_1.1.w3x | 10 / 171 / 156 / 149 / 405 | 10 / 171 / 156 / 149 / 405 |
+| 11921_COT RPG Plains of Medea v2.4x.w3x | 7 / 187 / 178 / 37 / 40 | 7 / 187 / 178 / 37 / 40 |
+| 33972_Ragos ORPG (7.50).w3x | 8 / 195 / 183 / 70 / 207 | 8 / 195 / 183 / 70 / 207 |
+| 359157_Fantasy_World_RPG_15.03_F4_Reforged.w3x | 129 / 564 / 345 / 13 / 13 | **129 / 797 / 663 / 347 / 348** |
+| 359139_Rise of the Horde RPG 1.21.w3x | 2 / 193 / 155 / 74 / 197 | 2 / 193 / 155 / 74 / 197 |
+| 91165_Final Fantasy ORPG 1.18.w3x | 20 / 166 / 160 / 79 / 122 | 20 / 166 / 160 / 79 / 122 |
+| 18828_Ragos ORPG The Frozen Throne (6.00).w3x | 8 / 147 / 133 / 13 / 26 | 8 / 147 / 133 / 13 / 26 |
+| **Tổng 41 map** | 4247 / 14839 / 10048 / 5682 / 12008 | **4247 / 15072 / 10366 / 6016 / 12343** |
+
+3 map mới tải vòng 10 (EpicWar): Rise of the Horde RPG 1.21 (359139), Final Fantasy ORPG 1.18 (91165), Ragos ORPG The Frozen Throne 6.00 (18828).
+
+### Thay đổi kỹ thuật
+- ht_registry_drops (wc3_craft.py, gắn vào build sau typed_alias_drops, ref ht-registry): nhận bảng rơi được đăng ký vào hashtable theo loại unit. Hàm thêm mục tăng LoadInteger(HT, khóa, 0)+1 rồi SaveInteger(HT, khóa, chỉ số, item). Chỉ nhận hashtable được đọc lại trong trigger chết (EVENT_PLAYER_UNIT_DEATH / EVENT_UNIT_DEATH) theo GetUnitTypeId(GetTriggerUnit()/GetDyingUnit()), và giá trị đọc ra được đưa vào hàm tạo item. Ô chứa item là chỉ số mà hàm đọc khi chết đưa vào hàm tạo item, nên ô loại unit (chỉ số * 3) không bị lấy nhầm làm item. Hàm đăng ký gọi hàm thêm mục thì suy ra vị trí tham số item và loại unit, kể cả khi thứ tự tham số khác nhau giữa các hàm đăng ký.
+- Lọc item_ids và unit_names, bỏ playable_hero_types; danh sách item và uid luôn sorted để kết quả deterministic. Không ghi lại uid đã có ở nguồn rơi khác.
+- Không sửa jass_sources trong đợt này để giữ nguyên n_drop_src trên Ragos. Cải tiến #2 (gắn unit cho ItemTable*_DropItems của Ragos) không làm theo yêu cầu chốt gọn: các hàm đó không được gọi trong script và map không có war3mapUnits.doo.
+- Kết quả: chỉ Fantasy World RPG 15.03 đổi: items 564 -> 797, uid_items 345 -> 663, drop_items 13 -> 347, n_drop_src 13 -> 348, recipes giữ 129. ht_registry_drops trả 335 item / 537 cặp / 165 loại unit trên map này.
+- Soi mẫu Fantasy World: I008 Old Orc Sword[Normal] Rơi từ Orc D:o003; I0ER Hell Orc Eyeball Rơi từ Hell Orc D:u02E; I0IJ Sword of Darkness[Divine] Rơi từ Knight of Darkness D:u03O; I004 Crude Armor[Normal] Rơi từ Orc D:o003. 165 loại unit nguồn đều là quái/boss theo tên. playable_hero_types trả về rỗng. u049, u0A9, u0AC có lệnh tạo cho Player(12) hoặc PLAYER_NEUTRAL_AGGRESSIVE nên là quái/boss (Watcher of the Boundary...), không phải hero người chơi.
+
+### Kiểm thử
+- Thêm tests/test_craft_v817.py (6 test: thứ tự tham số khác nhau, ô loại không bị lấy làm item, không có hàm đọc khi chết, hàm đọc khi chết không tạo item, lọc item/unit/hero người chơi, deterministic sorted); pytest tests/test_craft*.py: 108 passed.
+- .pld của 41 map giống nhau giữa 2 lần chạy (deterministic).
+
+- Rebuild /workspace/wc3_inv_dll/v7/WC3_Craft_F8_Export.exe (10365670 bytes, sha256 a147384c1ef8c8d3ee3ebc4a9a291afb7670eed45532108e6d6e4c68834e02ea), spec giữ assets/wc3_builtin.zip. Smoke-test Wine (2 lần mỗi map): Fantasy World RPG 15.03 (177705 bytes), Rise of the Horde RPG 1.21 (35995 bytes) và The Black Road 1.39b3.5 (76929 bytes) khớp từng byte với Linux Python (cùng tên map không đuôi .w3x). So với .pld của bench chỉ khác dòng tiêu đề H| vì bench truyền tên file kèm .w3x.

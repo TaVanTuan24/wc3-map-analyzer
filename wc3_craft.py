@@ -4025,6 +4025,237 @@ def typed_alias_drops(sc, unit_names, item_ids, max_group=40, max_ctx=48):
     return res
 
 
+
+# ================================================================ v8.17: bang roi dang ky vao hashtable theo loai unit
+_HR_CREATE = re.compile(r"\b(CreateItem|CreateItemLoc|UnitAddItemById\w*|UnitDropItem\w*|PlaceRandomItem)\s*\(")
+
+def _hr_params(sc, fn):
+    p = sc.F[fn][1].strip()
+    if p == "nothing" or not p:
+        return []
+    out = []
+    for part in p.split(","):
+        w = part.split()
+        if len(w) >= 2:
+            out.append(w[-1])
+    return out
+
+def _hr_calls(line):
+    """-> list of (fn, [args]) for calls in a line"""
+    res = []
+    for m in re.finditer(r"\b(\w+)\s*\(", line):
+        fn = m.group(1)
+        if fn in ("if", "elseif", "return", "set", "loop", "exitwhen", "and", "or", "not"):
+            continue
+        args, rest = split_args(line[m.end():])
+        res.append((fn, [a.strip() for a in args]))
+    return res
+
+def ht_registry_drops(sc, unit_names, item_ids):
+    """v8.17: bang roi dang ky vao hashtable theo loai unit (Fantasy World RPG).
+    Ham them muc: tang bo dem LoadInteger(HT, khoa, 0)+1 roi SaveInteger(HT, khoa, chi so, item).
+    Chi nhan hashtable duoc doc lai trong trigger chet (EVENT_PLAYER_UNIT_DEATH / EVENT_UNIT_DEATH) theo
+    GetUnitTypeId(GetTriggerUnit()/GetDyingUnit()) va gia tri doc ra duoc dua vao ham tao item.
+    O chua item = chi so ma ham doc khi chet nap roi dua vao ham tao item (tranh nham o luu loai/ti le).
+    Ham dang ky goi ham them muc -> suy ra vi tri tham so item / loai unit tu than ham.
+    Loi goi dang ky call REG(ti le, 'Ixxx', 'uxxx') (thu tu tham so bat ky) -> {item: [unit]}.
+    Loc item_ids, unit_names, bo hero nguoi choi, uid sap xep sorted."""
+    out = collections.defaultdict(list)
+    F = sc.F
+    # 1) append helpers: LoadInteger(HT,K,0)+1 ; SaveInteger(HT,K,idx,ITEM)
+    appends = {}   # helper -> (ht, key_param, item_param)
+    for fn in sc.order:
+        body = [l.strip() for l in F[fn][3]]
+        ps = _hr_params(sc, fn)
+        txt = "\n".join(body)
+        for m in re.finditer(r"LoadInteger\(\s*(\w+)\s*,\s*(\w+)\s*,\s*0\s*\)\s*\+\s*1", txt):
+            ht, key = m.group(1), m.group(2)
+            if key not in ps:
+                continue
+            cnt = None
+            mm = re.search(r"(?:local\s+integer\s+|set\s+)(\w+)\s*=\s*LoadInteger\(\s*" + ht + r"\s*,\s*" + key + r"\s*,\s*0\s*\)\s*\+\s*1", txt)
+            if mm:
+                cnt = mm.group(1)
+            else:
+                mm = re.search(r"SaveInteger\(\s*" + ht + r"\s*,\s*" + key + r"\s*,\s*0\s*,\s*LoadInteger\(\s*" + ht + r"\s*,\s*" + key + r"\s*,\s*0\s*\)\s*\+\s*1\s*\)", txt)
+                cnt = "@slot0"
+            if not cnt:
+                continue
+            for l in body:
+                for cf, args in _hr_calls(l):
+                    if cf == "SaveInteger" and len(args) == 4 and args[0] == ht and args[1] == key and args[3] in ps and args[3] != key:
+                        idx = args[2]
+                        if cnt == "@slot0":
+                            ok = "LoadInteger" in idx
+                        else:
+                            ok = re.search(r"\b" + cnt + r"\b", idx) is not None
+                        if ok and idx != "0":
+                            appends.setdefault(fn, (ht, key, []))[2].append((idx, args[3], cnt))
+    if not appends:
+        return out
+    # 2) hashtables read on death by unit type of dying unit, item created from loaded value
+    death_fns = set()
+    for tv, t in sc.trig.items():
+        if any("Death" in e[0] or "DEATH" in e[1] for e in t["events"]):
+            death_fns.update(t["actions"])
+            death_fns.update(t["conds"])
+    # include callees depth 2
+    reach = set(death_fns)
+    frontier = set(death_fns)
+    for _ in range(2):
+        nxt = set()
+        for f in sorted(frontier):
+            if f not in F:
+                continue
+            for l in F[f][3]:
+                for cf, args in _hr_calls(l):
+                    if cf in F and cf not in reach:
+                        nxt.add(cf)
+        reach |= nxt
+        frontier = nxt
+    creators = set()
+    for fn in sc.order:
+        if _HR_CREATE.search("\n".join(F[fn][3])):
+            creators.add(fn)
+    read_hts = set()
+    for fn in sorted(reach):
+        if fn not in F:
+            continue
+        body = [l.strip() for l in F[fn][3]]
+        txt = "\n".join(body)
+        aliases = set()
+        for l in body:
+            m = re.match(r"(?:local\s+unit\s+|set\s+)(\w+)\s*=\s*(GetTriggerUnit|GetDyingUnit)\(\)\s*$", l)
+            if m:
+                aliases.add(m.group(1))
+        unitexpr = r"(?:GetTriggerUnit|GetDyingUnit)\(\)" + ("|" + "|".join(r"\b" + a + r"\b" for a in sorted(aliases)) if aliases else "")
+        types = set()
+        for l in body:
+            m = re.match(r"(?:local\s+integer\s+|set\s+)(\w+)\s*=\s*GetUnitTypeId\(\s*(.+?)\s*\)\s*$", l)
+            if m and re.search(unitexpr, m.group(2)):
+                types.add(m.group(1))
+        typeexpr = r"GetUnitTypeId\(\s*(?:" + unitexpr + r")\s*\)" + ("|" + "|".join(r"\b" + t + r"\b" for t in sorted(types)) if types else "")
+        for l in body:
+            for m in re.finditer(r"(?:LoadInteger|LoadReal|HaveSavedInteger|LoadStr)\(\s*(\w+)\s*,\s*([^,]+?)\s*,", l):
+                if re.fullmatch(r"\s*(?:" + typeexpr + r")\s*", m.group(2)):
+                    # must create items in this fn or callees
+                    creates = fn in creators
+                    if not creates:
+                        for l2 in body:
+                            for cf, args in _hr_calls(l2):
+                                if cf in creators:
+                                    creates = True
+                    if creates:
+                        read_hts.add(m.group(1))
+    good_appends = {h: v for h, v in appends.items() if v[0] in read_hts}
+    if not good_appends:
+        return out
+    # 2b) o (child key) cua hashtable duoc nap roi dua vao ham tao item trong ham doc khi chet
+    item_slots = collections.defaultdict(list)   # ht -> [idx expr]
+    for fn in sorted(reach):
+        if fn not in F:
+            continue
+        body = [l.strip() for l in F[fn][3]]
+        loaded = {}   # bien -> (ht, idx)
+        for l in body:
+            for cf, args in _hr_calls(l):
+                if cf in creators and args:
+                    a0 = args[0]
+                    cands = []
+                    if a0 in loaded:
+                        cands.append(loaded[a0])
+                    for m in re.finditer(r"LoadInteger\(\s*(\w+)\s*,\s*[^,]+?\s*,\s*(.+?)\s*\)$", a0):
+                        cands.append((m.group(1), m.group(2)))
+                    for ht, idx in cands:
+                        item_slots[ht].append(idx)
+            m = re.match(r"(?:local\s+integer\s+|set\s+)(\w+)\s*=\s*LoadInteger\(\s*(\w+)\s*,\s*[^,]+?\s*,\s*(.+?)\s*\)\s*$", l)
+            if m:
+                loaded[m.group(1)] = (m.group(2), m.group(3))
+    def _shape(idx, cnt):
+        x = idx.replace(" ", "")
+        if cnt and cnt != "@slot0":
+            x = re.sub(r"\b" + cnt + r"\b", "#", x)
+        x = re.sub(r"LoadInteger\([^()]*\)", "#", x)
+        return x
+    resolved = {}
+    for h, (ht, key, cands) in good_appends.items():
+        slots = item_slots.get(ht) or []
+        pick = None
+        for idx, p, cnt in cands:
+            shp = _shape(idx, cnt)
+            for sidx in slots:
+                ss = sidx.replace(" ", "")
+                ss = re.sub(r"\b\w+\b(?=\*3)", "#", ss) if "*3" in ss else ss
+                if "#" in shp and (ss == shp or ss.endswith(shp) ):
+                    pick = p
+        if pick is None and len(cands) == 1:
+            pick = cands[0][1]
+        if pick:
+            resolved[h] = (ht, key, pick)
+    good_appends = resolved
+    if not good_appends:
+        return out
+    # 3) registration functions calling append helper
+    regs = {}
+    for h in good_appends:
+        regs[h] = None
+    for fn in sc.order:
+        if fn in good_appends:
+            continue
+        ps = _hr_params(sc, fn)
+        for l in F[fn][3]:
+            for cf, args in _hr_calls(l.strip()):
+                if cf in good_appends:
+                    ht, key, itemp = good_appends[cf]
+                    hp = _hr_params(sc, cf)
+                    try:
+                        ka = args[hp.index(key)]
+                        ia = args[hp.index(itemp)]
+                    except (ValueError, IndexError):
+                        continue
+                    if ka in ps and ia in ps and ka != ia:
+                        regs[fn] = (ps.index(ia), ps.index(ka), cf)
+    heroes = set()
+    try:
+        heroes = set(playable_hero_types(sc, unit_names) or ())
+    except Exception:
+        heroes = set()
+    gconst = global_id_consts(sc)
+    def lit(tok):
+        t = unparen(tok or "")
+        return lit_id(t) or gconst.get(t)
+    for n in sc.order:
+        for l in F[n][3]:
+            s = l.strip()
+            if not s.startswith("call "):
+                continue
+            m = re.match(r"call\s+(\w+)\s*\((.*)\)\s*$", s)
+            if not m or m.group(1) not in regs:
+                continue
+            fn = m.group(1)
+            args, _ = split_args(m.group(2) + ")")
+            args = [a.strip() for a in args]
+            if regs[fn] is None:
+                hp = _hr_params(sc, fn)
+                ht, key, itemp = good_appends[fn]
+                ip, up = hp.index(itemp), hp.index(key)
+            else:
+                ip, up, _ = regs[fn]
+            if max(ip, up) >= len(args):
+                continue
+            iid, uid = lit(args[ip]), lit(args[up])
+            if not iid or not uid or iid not in item_ids or (unit_names is not None and uid not in unit_names) or uid in heroes:
+                continue
+            if uid not in out[iid]:
+                out[iid].append(uid)
+    res = {}
+    for i in sorted(out):
+        v = sorted(u for u in out[i] if is_raw_uid(u))
+        if v:
+            res[i] = v
+    return res
+
+
 def norm_name(n):
     n = strip_codes(n)
     n = re.sub(r"\s*\[?\s*[Cc]ấp\s*(\d+)\s*\]?", r" [cấp \1]", n)
@@ -4974,6 +5205,30 @@ def build(res, output_dir=None, log=None):
                     log("[Ghép đồ] Trigger chết theo biến loại unit / nhóm hashtable: %d item" % n_tad)
             except Exception as e:  # noqa: BLE001
                 log("[!] Ghép đồ (biến loại unit chết): %s" % e)
+            try:                                # v8.17: bang roi dang ky vao hashtable theo loai unit (doc lai khi chet)
+                hrd = ht_registry_drops(sc, unit_names, set(names))
+                n_hrd = 0
+                for i in sorted(hrd):
+                    if i not in names:
+                        continue
+                    us = sorted(u for u in hrd[i] if is_raw_uid(u))
+                    known = {u for x in db.sources[i] if isinstance(x, dict) and x.get("kind") == "drop"
+                             for u in (x.get("uids") or [])}
+                    us = [u for u in us if u not in known]
+                    if not us:
+                        continue
+                    wl = list(dict.fromkeys(strip_codes(unit_names.get(u, u)) for u in us))
+                    t = "Rơi từ %s" % (", ".join(wl[:3]) + (" +%d" % (len(wl) - 3) if len(wl) > 3 else ""))
+                    old_e = next((x for x in db.sources[i] if x.get("kind") == "drop" and x["text"] == t), None)
+                    if old_e is None:
+                        old_e = dict(kind="drop", text=t, ref="ht-registry")
+                        db.sources[i].append(old_e)
+                    _merge_uids(old_e, us)
+                    n_hrd += 1
+                if n_hrd:
+                    log("[Ghép đồ] Bảng rơi đăng ký vào hashtable theo loại unit: %d item" % n_hrd)
+            except Exception as e:  # noqa: BLE001
+                log("[!] Ghép đồ (bảng rơi hashtable theo loại unit): %s" % e)
             try:                                # v8.9: death-trigger theo bien unit -> gan uid cho nguon roi ref=ham action
                 fa = unit_death_actions(sc)
                 nfix = 0
