@@ -1,5 +1,18 @@
 //===========================================================================
-// wc3ac Auto-Cast moi skill - v8.9 (v8.10: chuot phai doc qua wc3_inv18.dll 7793)
+// wc3ac Auto-Cast moi skill - v8.9 (v8.10: chuot phai doc qua wc3_inv18.dll 7793; v8.11: sua tu cast + vien vang)
+//  v8.11 (sua loi test v8.10: bao BAT nhung khong tu cast, khong co vien vang):
+//   1) lenh "smart" (851971) = chuot phai vao dich / unit tu nham dich -> truoc day bi coi la "dang chay" nen KHONG BAO GIO cast.
+//      Nay: smart cho phep cast tru khi lenh gan nhat la di chuyen (smart xuong dat / vao dong minh, move, patrol); co U_MOVING xoa khi unit dung yen.
+//   2) co "dang niem chu" (U_CHAN) bat o SPELL_CHANNEL (su kien nay ban cho MOI skill, ke ca skill tuc thi) va chi xoa khi lenh = 0/attack/hold
+//      -> ket vinh vien khi unit dang danh bang smart. Nay: luu lenh luc niem (U_CHANORD) + thoi diem; chi coi la dang niem khi lenh hien tai van la lenh do (< 20s).
+//   3) duyet nhom bang FirstOfGroup dung som khi gap unit da bi xoa (ghost) -> cac unit sau khong bao gio duoc xu ly. Nay: ForGroup + mang,
+//      moi unit xu ly trong 1 luong rieng (ExecuteFunc) -> 1 unit loi / qua tai lenh khong chan unit khac.
+//   4) mana: BlzGetUnitAbilityManaCost co the lech cap (0/1-based) -> kiem tra hop le, khong chan cast vi gia tri rac.
+//   5) tam cast < 150 truoc day bi doi thanh 600 (chon muc tieu xa) -> nay chi doi khi <= 0; tam ngan toi thieu 200.
+//   6) lenh du phong: unit-target that bai -> thu point (va nguoc lai) -> immediate.
+//   7) vien vang: BACKDROP con cua GAME_UI dat tuyet doi theo luoi 4x3 o ky nang (cung toa do DLL 7793) thay vi SetAllPoints vao SIMPLEBUTTON.
+//   8) "...on"/"...off" chi coi la bat/tat auto-cast goc khi la lenh khong muc tieu (tranh nham skill nhu possession / darkconversion).
+//   Chat "-acinfo": in trang thai Auto-Cast cua unit dang chon (de kiem tra trong tran).
 //  - Tu hoc lenh skill: bat lenh nguoi choi vua ra (issued order / point / target) cho tung unit,
 //    khi skill duoc cast (SPELL_CAST / SPELL_EFFECT) thi luu theo abilId: orderId, kieu cast
 //    (1 = kich hoat ngay, 2 = chon diem, 3 = chon unit), phe muc tieu (0 = dich, 1 = dong minh), o tren khung ky nang.
@@ -27,6 +40,13 @@ function wc3ac_Name takes integer abilId returns string
         set s = AbilityId2String(abilId)
     endif
     return s
+endfunction
+
+function wc3ac_B takes boolean b returns string
+    if b then
+        return "có"
+    endif
+    return "không"
 endfunction
 
 // lenh co ban khong phai skill
@@ -111,6 +131,9 @@ function wc3ac_OnIssued takes nothing returns nothing
     local integer ord = GetIssuedOrderId()
     local integer hid
     local integer ev = GetHandleId(GetTriggerEventId())
+    local boolean isPt = ev == GetHandleId(EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER)
+    local boolean isTg = ev == GetHandleId(EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER)
+    local unit tg
     local string s
     local string base
     if u == null or not udh_IsActiveHumanPlayer(GetOwningPlayer(u)) then
@@ -118,9 +141,23 @@ function wc3ac_OnIssued takes nothing returns nothing
         return
     endif
     set hid = GetHandleId(u)
+    // v8.11: theo doi "dang di chuyen" de cho phep cast khi lenh hien tai la smart (danh dich) nhung khong khi smart = chay
+    if ord == 851986 or ord == 851990 then
+        call SaveBoolean(wc3ac_uht, hid, wc3ac_U_MOVING, true)
+    elseif ord == 851971 then
+        if isTg then
+            set tg = GetOrderTargetUnit()
+            call SaveBoolean(wc3ac_uht, hid, wc3ac_U_MOVING, not (tg != null and IsUnitEnemy(tg, GetOwningPlayer(u))))
+            set tg = null
+        else
+            call SaveBoolean(wc3ac_uht, hid, wc3ac_U_MOVING, true)
+        endif
+    else
+        call SaveBoolean(wc3ac_uht, hid, wc3ac_U_MOVING, false)
+    endif
     set s = OrderId2String(ord)
-    if s != null and (wc3ac_EndsOn(s) or wc3ac_EndsOff(s)) then
-        // bat / tat auto-cast goc cua WC3
+    // v8.11: bat / tat auto-cast goc cua WC3 luon la lenh KHONG muc tieu ("slowon", "healoff"...)
+    if (not isPt) and (not isTg) and s != null and (wc3ac_EndsOn(s) or wc3ac_EndsOff(s)) then
         if wc3ac_EndsOff(s) then
             set base = SubString(s, 0, StringLength(s) - 3)
         else
@@ -138,9 +175,9 @@ function wc3ac_OnIssued takes nothing returns nothing
         return
     endif
     call SaveInteger(wc3ac_uht, hid, wc3ac_U_LASTORD, ord)
-    if ev == GetHandleId(EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER) then
+    if isPt then
         call SaveInteger(wc3ac_uht, hid, wc3ac_U_LASTTYPE, 2)
-    elseif ev == GetHandleId(EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER) then
+    elseif isTg then
         call SaveInteger(wc3ac_uht, hid, wc3ac_U_LASTTYPE, 3)
     else
         call SaveInteger(wc3ac_uht, hid, wc3ac_U_LASTTYPE, 1)
@@ -190,7 +227,7 @@ function wc3ac_OnSpell takes nothing returns nothing
     set ab = null
     set hid = GetHandleId(u)
     set ord = LoadInteger(wc3ac_uht, hid, wc3ac_U_LASTORD)
-    if ord == 0 or wc3ac_clock - LoadReal(wc3ac_uht, hid, wc3ac_U_LASTTIME) > 12.0 then
+    if ord == 0 or wc3ac_clock - LoadReal(wc3ac_uht, hid, wc3ac_U_LASTTIME) > 30.0 then
         set u = null
         set t = null
         return
@@ -214,7 +251,8 @@ function wc3ac_OnSpell takes nothing returns nothing
         call SaveInteger(wc3ac_ht, abilId, wc3ac_KEY_SLOT, -1)
     endif
     set s = OrderId2String(ord)
-    if s != null and (wc3ac_EndsOn(s) or wc3ac_EndsOff(s) or wc3ac_IsNativeOrd(s)) then
+    // v8.11: chi danh dau auto-cast goc khi lenh trung lenh goc da thay bat/tat (khong doan theo duoi "on"/"off")
+    if s != null and wc3ac_IsNativeOrd(s) then
         call SaveBoolean(wc3ac_ht, abilId, wc3ac_KEY_NATIVE, true)
     endif
     call wc3ac_RegisterLearned(abilId)
@@ -226,8 +264,13 @@ endfunction
 
 function wc3ac_OnChannel takes nothing returns nothing
     local unit u = GetTriggerUnit()
+    local integer hid
     if u != null then
-        call SaveBoolean(wc3ac_uht, GetHandleId(u), wc3ac_U_CHAN, true)
+        // v8.11: SPELL_CHANNEL ban cho MOI skill -> luu lenh luc niem + thoi diem; ProcessUnit chi coi la dang niem khi lenh hien tai van la lenh nay
+        set hid = GetHandleId(u)
+        call SaveBoolean(wc3ac_uht, hid, wc3ac_U_CHAN, true)
+        call SaveInteger(wc3ac_uht, hid, wc3ac_U_CHANORD, GetUnitCurrentOrder(u))
+        call SaveReal(wc3ac_uht, hid, wc3ac_U_CHANTIME, wc3ac_clock)
     endif
     set u = null
 endfunction
@@ -236,6 +279,7 @@ function wc3ac_OnEndCast takes nothing returns nothing
     local unit u = GetTriggerUnit()
     if u != null then
         call SaveBoolean(wc3ac_uht, GetHandleId(u), wc3ac_U_CHAN, false)
+        call RemoveSavedInteger(wc3ac_uht, GetHandleId(u), wc3ac_U_CHANORD)
     endif
     set u = null
 endfunction
@@ -284,13 +328,15 @@ function wc3ac_CountOn takes unit u returns integer
 endfunction
 
 // ve vien vang cho 12 o ky nang cua nguoi choi pid (chi may cua pid)
+// ve vien vang cho 12 o ky nang cua nguoi choi pid (chi may cua pid)
+// v8.11: an het khi khong co unit hop le; bo qua o chua tao vien (khong goi native frame voi null)
 function wc3ac_UpdateGlow takes integer pid returns nothing
     local unit u = wc3ac_SelUnit[pid]
     local integer i = 0
     local integer a
     local boolean on
-    local boolean ok = wc3ac_Alive(u) and GetOwningPlayer(u) == Player(pid)
-    if wc3ac_glow[0] == null then
+    local boolean ok = wc3ac_Alive(u) and GetOwningPlayer(u) == Player(pid) and not IsUnitHidden(u)
+    if not wc3ac_glowBuilt then
         set u = null
         return
     endif
@@ -303,7 +349,7 @@ function wc3ac_UpdateGlow takes integer pid returns nothing
                 set on = wc3ac_IsOn(u, a)
             endif
         endif
-        if GetLocalPlayer() == Player(pid) then
+        if wc3ac_glow[i] != null and GetLocalPlayer() == Player(pid) then
             call BlzFrameSetVisible(wc3ac_glow[i], on)
         endif
         set i = i + 1
@@ -416,7 +462,7 @@ function wc3ac_OnHover takes nothing returns nothing
     local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
     loop
         exitwhen i >= 12
-        if wc3ac_glow[i] != null and f == BlzGetOriginFrame(ORIGIN_FRAME_COMMAND_BUTTON, i) then
+        if f == BlzGetOriginFrame(ORIGIN_FRAME_COMMAND_BUTTON, i) then
             if enter then
                 set wc3ac_HoverSlot[pid] = i
             elseif wc3ac_HoverSlot[pid] == i then
@@ -517,23 +563,58 @@ function wc3ac_PickTarget takes unit u, real rng, integer side returns unit
     return pick
 endfunction
 
+// v8.11: kiem tra mana an toan (gia tri am / rac / lech cap 0-based / 1-based khong chan cast)
+function wc3ac_ManaOk takes unit u, integer abilId, integer lvl returns boolean
+    local integer c = BlzGetUnitAbilityManaCost(u, abilId, lvl - 1)
+    local real mp = GetUnitState(u, UNIT_STATE_MANA)
+    local real mx = GetUnitState(u, UNIT_STATE_MAX_MANA)
+    if c < 0 or c > 100000 or I2R(c) > mx + 0.5 then
+        set c = BlzGetAbilityManaCost(abilId, lvl - 1)
+    endif
+    if c <= 0 or c > 100000 or I2R(c) > mx + 0.5 then
+        // khong doc duoc gia tri hop le -> de WC3 tu tu choi lenh neu thieu mana
+        return true
+    endif
+    return mp + 0.01 >= I2R(c)
+endfunction
+
+// v8.11: ra lenh co du phong: target -> point -> immediate (ct 3), point -> target -> immediate (ct 2)
+function wc3ac_IssueAt takes unit u, integer ord, integer ct, unit t returns boolean
+    if ct == 3 then
+        if IssueTargetOrderById(u, ord, t) then
+            return true
+        endif
+        if IssuePointOrderById(u, ord, GetUnitX(t), GetUnitY(t)) then
+            return true
+        endif
+    else
+        if IssuePointOrderById(u, ord, GetUnitX(t), GetUnitY(t)) then
+            return true
+        endif
+        if IssueTargetOrderById(u, ord, t) then
+            return true
+        endif
+    endif
+    return IssueImmediateOrderById(u, ord)
+endfunction
+
 function wc3ac_TryCast takes unit u, integer abilId returns boolean
     local integer lvl = GetUnitAbilityLevel(u, abilId)
     local integer ct
     local integer ord
-    local integer cost
     local ability ab
     local real rng
+    local real cd
     local unit t
     local boolean done = false
     if lvl <= 0 or LoadBoolean(wc3ac_ht, abilId, wc3ac_KEY_NATIVE) then
         return false
     endif
-    if BlzGetUnitAbilityCooldownRemaining(u, abilId) > 0.05 then
+    set cd = BlzGetUnitAbilityCooldownRemaining(u, abilId)
+    if cd > 0.05 then
         return false
     endif
-    set cost = BlzGetUnitAbilityManaCost(u, abilId, lvl - 1)
-    if cost > 0 and GetUnitState(u, UNIT_STATE_MANA) < I2R(cost) then
+    if not wc3ac_ManaOk(u, abilId, lvl) then
         return false
     endif
     set ct = LoadInteger(wc3ac_ht, abilId, wc3ac_KEY_TYPE)
@@ -541,29 +622,40 @@ function wc3ac_TryCast takes unit u, integer abilId returns boolean
     if ord == 0 then
         return false
     endif
-    if ct == 1 then
-        set done = IssueImmediateOrderById(u, ord)
-    else
-        set ab = BlzGetUnitAbility(u, abilId)
-        set rng = 0.0
-        if ab != null then
-            set rng = BlzGetAbilityRealLevelField(ab, ABILITY_RLF_CAST_RANGE, lvl - 1)
-        endif
-        set ab = null
-        if rng < 150.0 then
-            set rng = 600.0
-        endif
-        set t = wc3ac_PickTarget(u, rng, LoadInteger(wc3ac_ht, abilId, wc3ac_KEY_SIDE))
-        if t != null then
-            if ct == 3 then
-                set done = IssueTargetOrderById(u, ord, t)
-            else
-                set done = IssuePointOrderById(u, ord, GetUnitX(t), GetUnitY(t))
-            endif
-        endif
-        set t = null
+    if ct < 1 or ct > 3 then
+        set ct = 1
     endif
+    if ct == 1 then
+        return IssueImmediateOrderById(u, ord)
+    endif
+    set ab = BlzGetUnitAbility(u, abilId)
+    set rng = 0.0
+    if ab != null then
+        set rng = BlzGetAbilityRealLevelField(ab, ABILITY_RLF_CAST_RANGE, lvl - 1)
+    endif
+    set ab = null
+    if rng <= 0.0 or rng > 5000.0 then
+        set rng = 600.0
+    elseif rng < 200.0 then
+        set rng = 200.0
+    endif
+    set t = wc3ac_PickTarget(u, rng, LoadInteger(wc3ac_ht, abilId, wc3ac_KEY_SIDE))
+    if t != null then
+        set done = wc3ac_IssueAt(u, ord, ct, t)
+    endif
+    set t = null
     return done
+endfunction
+
+// v8.11: lenh hien tai cho phep tu cast? dung yen (0) / danh (attack) / giu vi tri / stop / smart vao dich (khong phai smart = chay)
+function wc3ac_OrderAllows takes integer hid, integer ord returns boolean
+    if ord == 0 or ord == 851983 or ord == 851993 or ord == 851972 then
+        return true
+    endif
+    if ord == 851971 then
+        return not LoadBoolean(wc3ac_uht, hid, wc3ac_U_MOVING)
+    endif
+    return false
 endfunction
 
 function wc3ac_ProcessUnit takes unit u returns boolean
@@ -581,16 +673,17 @@ function wc3ac_ProcessUnit takes unit u returns boolean
         return true
     endif
     set ord = GetUnitCurrentOrder(u)
+    if ord == 0 then
+        // dung yen = chac chan khong chay, khong niem
+        call SaveBoolean(wc3ac_uht, hid, wc3ac_U_MOVING, false)
+    endif
     if LoadBoolean(wc3ac_uht, hid, wc3ac_U_CHAN) then
-        // niem chu da ket thuc ma khong co su kien ENDCAST: unit da ranh / dang danh
-        if ord == 0 or ord == 851983 or ord == 851993 then
-            call SaveBoolean(wc3ac_uht, hid, wc3ac_U_CHAN, false)
-        else
+        if ord != 0 and ord == LoadInteger(wc3ac_uht, hid, wc3ac_U_CHANORD) and wc3ac_clock - LoadReal(wc3ac_uht, hid, wc3ac_U_CHANTIME) < 20.0 then
             return true
         endif
+        call SaveBoolean(wc3ac_uht, hid, wc3ac_U_CHAN, false)
     endif
-    // chi khi dung yen (0) / dang danh (attack) / giu vi tri (holdposition)
-    if ord != 0 and ord != 851983 and ord != 851993 then
+    if not wc3ac_OrderAllows(hid, ord) then
         return true
     endif
     loop
@@ -606,21 +699,44 @@ function wc3ac_ProcessUnit takes unit u returns boolean
     return true
 endfunction
 
+// v8.11: moi unit xu ly trong 1 luong rieng (ExecuteFunc) -> khong bi gioi han lenh / loi cua unit khac lam dung ca vong
+function wc3ac_ProcessCur takes nothing returns nothing
+    set wc3ac_curKeep = wc3ac_ProcessUnit(wc3ac_curU)
+endfunction
+
+function wc3ac_TickCollect takes nothing returns nothing
+    local unit u = GetEnumUnit()
+    if u != null and wc3ac_TickN < 1000 then
+        set wc3ac_TickU[wc3ac_TickN] = u
+        set wc3ac_TickN = wc3ac_TickN + 1
+    endif
+    set u = null
+endfunction
+
 function wc3ac_Tick takes nothing returns nothing
-    local group g = CreateGroup()
-    local unit u
     local integer i = 0
+    local integer n
+    local unit u
     set wc3ac_clock = wc3ac_clock + 0.25
-    call BlzGroupAddGroupFast(g, wc3ac_ActiveGroup)
+    // v8.11: ForGroup + mang (vong cu dung som khi gap unit da bi xoa khoi game)
+    set wc3ac_TickN = 0
+    call ForGroup(wc3ac_ActiveGroup, function wc3ac_TickCollect)
+    set n = wc3ac_TickN
     loop
-        set u = FirstOfGroup(g)
-        exitwhen u == null
-        call GroupRemoveUnit(g, u)
-        if not wc3ac_ProcessUnit(u) then
+        exitwhen i >= n
+        set u = wc3ac_TickU[i]
+        set wc3ac_TickU[i] = null
+        set wc3ac_curU = u
+        // mac dinh giu unit trong nhom: neu luong xu ly bi dung giua chung, unit van duoc quet o lan sau
+        set wc3ac_curKeep = true
+        call ExecuteFunc("wc3ac_ProcessCur")
+        if not wc3ac_curKeep then
             call GroupRemoveUnit(wc3ac_ActiveGroup, u)
         endif
+        set i = i + 1
     endloop
-    call DestroyGroup(g)
+    set wc3ac_curU = null
+    set i = 0
     loop
         exitwhen i >= bj_MAX_PLAYERS
         if udh_IsActiveHumanPlayer(Player(i)) then
@@ -628,16 +744,56 @@ function wc3ac_Tick takes nothing returns nothing
         endif
         set i = i + 1
     endloop
-    set g = null
     set u = null
 endfunction
 
+// v8.11: chat "-acinfo" - in trang thai Auto-Cast cua unit dang chon (kiem tra trong tran)
+function wc3ac_OnInfo takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    local unit u = wc3ac_SelUnit[pid]
+    local integer hid
+    local integer i = 0
+    local integer a
+    local integer lvl
+    local integer ord
+    local string st
+    if not wc3ac_Alive(u) then
+        call wc3ac_Msg(pid, "Chưa chọn unit (hãy chọn 1 unit phe mình rồi gõ -acinfo).")
+        set u = null
+        return
+    endif
+    set hid = GetHandleId(u)
+    set ord = GetUnitCurrentOrder(u)
+    set st = "ON"
+    if not IsUnitInGroup(u, wc3ac_ActiveGroup) then
+        set st = "OFF"
+    endif
+    call DisplayTimedTextToPlayer(Player(pid), 0, 0, 20.0, "|cffe8c46a[Auto-Cast]|r " + GetUnitName(u) + " | nhóm quét: " + st + " | lệnh hiện tại: " + I2S(ord) + " " + OrderId2String(ord) + " | chạy: " + wc3ac_B(LoadBoolean(wc3ac_uht, hid, wc3ac_U_MOVING)) + " | niệm: " + wc3ac_B(LoadBoolean(wc3ac_uht, hid, wc3ac_U_CHAN)) + " | cho phép cast: " + wc3ac_B(wc3ac_OrderAllows(hid, ord)) + " | DLL: " + wc3ac_B(wc3ac_dllOn))
+    loop
+        exitwhen i >= wc3ac_LearnedN
+        set a = wc3ac_LearnedAbils[i]
+        set lvl = GetUnitAbilityLevel(u, a)
+        if lvl > 0 then
+            call DisplayTimedTextToPlayer(Player(pid), 0, 0, 20.0, "  " + wc3ac_Name(a) + " [" + AbilityId2String(a) + "] bật: " + wc3ac_B(wc3ac_IsOn(u, a)) + " | ô " + I2S(LoadInteger(wc3ac_ht, a, wc3ac_KEY_SLOT)) + " | lệnh " + I2S(LoadInteger(wc3ac_ht, a, wc3ac_KEY_ORDER)) + " " + OrderId2String(LoadInteger(wc3ac_ht, a, wc3ac_KEY_ORDER)) + " | kiểu " + I2S(LoadInteger(wc3ac_ht, a, wc3ac_KEY_TYPE)) + " | phe " + I2S(LoadInteger(wc3ac_ht, a, wc3ac_KEY_SIDE)) + " | hồi " + R2SW(BlzGetUnitAbilityCooldownRemaining(u, a), 1, 1) + "s | mana " + I2S(BlzGetUnitAbilityManaCost(u, a, lvl - 1)) + " | gốc: " + wc3ac_B(LoadBoolean(wc3ac_ht, a, wc3ac_KEY_NATIVE)))
+        endif
+        set i = i + 1
+    endloop
+    set u = null
+endfunction
+
+// v8.11: vien vang = 12 BACKDROP con cua GAME_UI (cung cha voi nut "Kho X/90" / thanh 8 o phu), dat TUYET DOI theo luoi 4x3 o ky nang
+// do tu anh 1920x1080 (cung luoi DLL 7793): o (cot c, hang r; r 0 = tren) = x 0.6167 + c * 0.04352 .. + 0.0398, y dinh 0.1333 - r * 0.0436, cao 0.0389.
+// Vien rong hon o 0.0015 moi canh. Khong SetAllPoints vao ORIGIN_FRAME_COMMAND_BUTTON (SIMPLEBUTTON: BACKDROP khong neo / khong hien).
 function wc3ac_BuildUI takes nothing returns nothing
     local integer i = 0
+    local integer c
+    local integer r
+    local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
     local framehandle btn
     local framehandle gl
     call DestroyTimer(GetExpiredTimer())
-    if wc3ac_glow[0] != null then
+    if wc3ac_glowBuilt then
+        set g = null
         return
     endif
     if wc3ac_hoverTrig == null then
@@ -646,19 +802,33 @@ function wc3ac_BuildUI takes nothing returns nothing
     endif
     loop
         exitwhen i >= 12
+        set c = ModuloInteger(i, 4)
+        set r = i / 4
+        set gl = BlzCreateFrameByType("BACKDROP", "wc3acGlow" + I2S(i), g, "", 0)
+        call BlzFrameSetAbsPoint(gl, FRAMEPOINT_BOTTOMLEFT, wc3ac_GRID_X0 + I2R(c) * wc3ac_GRID_DX - wc3ac_GLOW_PAD, wc3ac_GRID_YT - I2R(r) * wc3ac_GRID_DY - wc3ac_GRID_BH - wc3ac_GLOW_PAD)
+        call BlzFrameSetSize(gl, wc3ac_GRID_BW + 2.0 * wc3ac_GLOW_PAD, wc3ac_GRID_BH + 2.0 * wc3ac_GLOW_PAD)
+        call BlzFrameSetTexture(gl, "UI\\wc3mm\\slot_hover.tga", 0, true)
+        call BlzFrameSetEnable(gl, false)
+        call BlzFrameSetVisible(gl, false)
+        set wc3ac_glow[i] = gl
+        // re chuot (du phong cho lenh -ac; tren 1.31.1 SIMPLEBUTTON co the khong bao su kien)
         set btn = BlzGetOriginFrame(ORIGIN_FRAME_COMMAND_BUTTON, i)
         if btn != null then
-            set gl = BlzCreateFrameByType("BACKDROP", "wc3acGlow" + I2S(i), btn, "", 0)
-            call BlzFrameSetAllPoints(gl, btn)
-            call BlzFrameSetTexture(gl, "UI\\wc3mm\\slot_hover.tga", 0, true)
-            call BlzFrameSetEnable(gl, false)
-            call BlzFrameSetVisible(gl, false)
-            set wc3ac_glow[i] = gl
             call BlzTriggerRegisterFrameEvent(wc3ac_hoverTrig, btn, FRAMEEVENT_MOUSE_ENTER)
             call BlzTriggerRegisterFrameEvent(wc3ac_hoverTrig, btn, FRAMEEVENT_MOUSE_LEAVE)
         endif
         set i = i + 1
     endloop
+    set wc3ac_glowBuilt = true
+    set i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if udh_IsActiveHumanPlayer(Player(i)) then
+            call wc3ac_UpdateGlow(i)
+        endif
+        set i = i + 1
+    endloop
+    set g = null
     set btn = null
     set gl = null
 endfunction
@@ -673,6 +843,7 @@ function wc3ac_Init takes nothing returns nothing
     local trigger md = CreateTrigger()
     local trigger c = CreateTrigger()
     local trigger sy = CreateTrigger()
+    local trigger inf = CreateTrigger()
     local integer i = 0
     if wc3ac_ht == null then
         set wc3ac_ht = InitHashtable()
@@ -700,6 +871,7 @@ function wc3ac_Init takes nothing returns nothing
         call TriggerRegisterPlayerUnitEvent(s, Player(i), EVENT_PLAYER_UNIT_DESELECTED, null)
         call TriggerRegisterPlayerEvent(md, Player(i), EVENT_PLAYER_MOUSE_DOWN)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-ac", true)
+        call TriggerRegisterPlayerChatEvent(inf, Player(i), "-acinfo", true)
         call BlzTriggerRegisterPlayerSyncEvent(sy, Player(i), wc3ac_SYNC, false)
         set wc3ac_syncOk[i] = false
         set wc3ac_HoverSlot[i] = -1
@@ -715,6 +887,7 @@ function wc3ac_Init takes nothing returns nothing
     call TriggerAddAction(md, function wc3ac_OnMouseDown)
     call TriggerAddAction(c, function wc3ac_OnChat)
     call TriggerAddAction(sy, function wc3ac_OnSync)
+    call TriggerAddAction(inf, function wc3ac_OnInfo)
     call TimerStart(CreateTimer(), 0.25, true, function wc3ac_Tick)
     // v8.10: chuot phai tren khung ky nang qua DLL 7793 (0.03s, giong bo doc chuot 7771 cua kho phu)
     call TimerStart(CreateTimer(), 0.03, true, function wc3ac_DllPoll)
@@ -730,4 +903,5 @@ function wc3ac_Init takes nothing returns nothing
     set md = null
     set c = null
     set sy = null
+    set inf = null
 endfunction

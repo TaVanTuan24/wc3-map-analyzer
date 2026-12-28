@@ -32,7 +32,6 @@
     framehandle array wc3uv_sLvl
     trigger wc3uv_clickTrig = null
     trigger wc3uv_hoverTrig = null
-    // wc3uv v8.10: nut Kho sat mep phai man hinh rong. Kich thuoc cua so lan dat nut gan nhat (phat hien doi kich thuoc / DLL gan giua tran).
-    integer wc3uv_cliW = -1
-    integer wc3uv_cliH = -1
+    // wc3uv v8.11: trang thai nut "Kho X/90" luu o wc3mm_uvBtnOff[pid] (false = BAT, mac dinh) de F7 (wc3mm, nam truoc) doc / ghi duoc
+    //   ca khi goi wc3mm khong co module wc3uv; wc3mm_uvReady = true khi wc3uv_Init da chay (moi goi ExecuteFunc("wc3uv_BtnToggleReq")).
     // ===== end wc3uv =====

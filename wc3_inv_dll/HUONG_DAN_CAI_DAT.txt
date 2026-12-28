@@ -1,3 +1,28 @@
+THAY ĐỔI Ở BẢN v8.11 (trên nền v8.10: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
+1) AUTO-CAST: ĐÃ SỬA LỖI "BÁO BẬT NHƯNG KHÔNG TỰ DÙNG SKILL"
+- Nguyên nhân chính: khi bạn chuột phải vào quái để đánh, Warcraft giao lệnh "smart" chứ không phải "attack"; bản cũ coi
+  lệnh này là "đang chạy" nên không bao giờ tự cast. Ngoài ra cờ "đang niệm chú" có thể bị kẹt sau khi dùng skill.
+- Nay: tự cast khi unit đứng yên, đang đánh (kể cả chuột phải vào quái / tự nhắm quái), giữ vị trí; vẫn KHÔNG cast khi
+  đang chạy (move / patrol / chuột phải xuống đất) và không cắt skill đang niệm.
+- Kiểm tra mana / tầm cast an toàn hơn; skill chọn mục tiêu tự thử kiểu lệnh khác nếu kiểu đã học bị từ chối.
+- Mỗi unit được xử lý riêng, một unit lỗi không làm dừng các unit khác.
+- Lệnh chat mới -acinfo: chọn 1 unit rồi gõ -acinfo để xem trạng thái Auto-Cast (skill đã học, bật/tắt, hồi chiêu, mana,
+  lệnh hiện tại...). Nếu skill vẫn không tự dùng, chụp màn hình kết quả -acinfo gửi lại để kiểm tra.
+
+2) VIỀN VÀNG TRÊN Ô KỸ NĂNG ĐANG BẬT AUTO-CAST
+- Viền vàng nay được vẽ riêng đúng vị trí 12 ô kỹ năng (cùng lưới với chuột phải của wc3_inv18.dll), không chặn chuột.
+
+3) NÚT "Kho X/90" VÀ KHUNG GHIM CÔNG THỨC QUAY VỀ VỊ TRÍ BẢN v8.9
+- Warcraft III 1.31.1 không cho khung tự tạo ra ngoài vùng 4:3 giữa màn hình, nên bản v8.10 làm mất nút Kho.
+- Nút Kho trở lại ngay trên góc phải khung kỹ năng; khung ghim kéo được trong vùng 4:3 như v8.9.
+
+4) MENU F7 > TIỆN ÍCH: NÚT "Nút Kho Unit: BẬT / TẮT"
+- Nằm ở hàng "Bán đồ", bấm để ẩn / hiện nút nhỏ "Kho X/90" (mặc định BẬT, chỉ áp dụng cho người bấm).
+
+5) CÀI ĐẶT
+- Chép đè cả gói như các bản trước. wc3_inv18.dll giữ nguyên bản v8.10 (chuột phải Auto-Cast vẫn dùng DLL này).
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.10 (trên nền v8.9: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
 1) CHUỘT PHẢI LÊN Ô KỸ NĂNG ĐỂ BẬT / TẮT AUTO-CAST - ĐÃ SỬA
 - Ở bản v8.9, chuột phải lên ô kỹ năng không có tác dụng vì Warcraft III 1.31.1 không báo sự kiện chuột phải

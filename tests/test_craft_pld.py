@@ -770,9 +770,10 @@ def test_v89_autocast_sources():
     md = fn(ac, "wc3ac_OnMouseDown")
     assert "MOUSE_BUTTON_TYPE_RIGHT" in md and "wc3ac_HoverSlot[pid] >= 0" in md
     pu = fn(ac, "wc3ac_ProcessUnit")
-    assert "ord != 0 and ord != 851983 and ord != 851993" in pu and "IsUnitHidden(u)" in pu and "IsUnitPaused(u)" in pu
+    # v8.11: dieu kien lenh tach ra wc3ac_OrderAllows (them smart vao dich), mana tach ra wc3ac_ManaOk
+    assert "if not wc3ac_OrderAllows(hid, ord) then" in pu and "IsUnitHidden(u)" in pu and "IsUnitPaused(u)" in pu
     tc = fn(ac, "wc3ac_TryCast")
-    assert "BlzGetUnitAbilityManaCost(u, abilId, lvl - 1)" in tc and "IssueImmediateOrderById(u, ord)" in tc
+    assert "BlzGetUnitAbilityManaCost(u, abilId, lvl - 1)" in fn(ac, "wc3ac_ManaOk") and "IssueImmediateOrderById(u, ord)" in tc
     assert "GetRandomInt(1, n) == 1" in fn(ac, "wc3ac_PickTarget")
     bu = fn(ac, "wc3ac_BuildUI")
     assert "ORIGIN_FRAME_COMMAND_BUTTON" in bu and "BlzFrameSetEnable(gl, false)" in bu
@@ -887,12 +888,10 @@ def test_v89_records_include_drop_shop_items_outside_recipes():
     assert len(ids) == len(set(ids))
 
 
-def test_v810_rightclick_bridge_and_widescreen_edges():
-    """v8.10: chuot phai tren khung ky nang qua DLL 7793; nut Kho + khung ghim ra sat mep man hinh rong."""
+def test_v810_rightclick_bridge_dll_kept():
+    """v8.10: chuot phai tren khung ky nang qua DLL 7793 (da chay dung trong game, giu nguyen o v8.11)."""
     jd = os.path.join(CUI, "jass")
     ac = open(os.path.join(jd, "wc3ac_autocast.j"), encoding="utf-8").read()
-    uv = open(os.path.join(jd, "wc3uv_unit_vault.j"), encoding="utf-8").read()
-    cg = open(os.path.join(jd, "wc3cg_craft_ui.j"), encoding="utf-8").read()
     csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
     fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
     assert "s <= 7793" in csrc and "static u32 rcard_poll(void)" in csrc and "g_prev_rcard" in csrc
@@ -903,9 +902,51 @@ def test_v810_rightclick_bridge_and_widescreen_edges():
     dp = fn(ac, "wc3ac_DllPoll")
     assert "call UnitDropItemSlot(null, null, 7793)" in dp and "BlzSendSyncData(wc3ac_SYNC" in dp
     assert "call TimerStart(CreateTimer(), 0.03, true, function wc3ac_DllPoll)" in fn(ac, "wc3ac_Init")
-    pt = fn(uv, "wc3uv_PlaceToggle")
-    assert "BlzFrameSetPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMRIGHT, g, FRAMEPOINT_BOTTOMRIGHT, off, 0.1665)" in pt
-    assert "wc3cg_pinWide" in pt and "0.4 + 0.3 * I2R(w) / I2R(h)" in fn(uv, "wc3uv_RightEdge")
-    pp = fn(cg, "wc3cg_PinPlace")
-    assert "BlzFrameSetPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, g, FRAMEPOINT_TOPLEFT, x, y - 0.6)" in pp
-    assert "BlzFrameSetAbsPoint(wc3cg_pinPanel" not in cg
+
+
+def test_v811_autocast_fix_glow_revert_and_f7_kho_toggle():
+    """v8.11: tu cast that su (smart / niem chu / vong quet), vien vang theo luoi o ky nang, nut Kho + khung ghim ve v8.9, nut F7 bat/tat Kho."""
+    import subprocess
+    jd = os.path.join(CUI, "jass")
+    rd = lambda n: open(os.path.join(jd, n), encoding="utf-8").read()
+    ac, acg, uv, ug, mm, mg = rd("wc3ac_autocast.j"), rd("wc3ac_globals.j"), rd("wc3uv_unit_vault.j"), rd("wc3uv_globals.j"), rd("wc3mm_custom_ui.j"), rd("wc3mm_globals.j")
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    # Auto-Cast
+    oa = fn(ac, "wc3ac_OrderAllows")
+    assert "ord == 0 or ord == 851983 or ord == 851993 or ord == 851972" in oa and "ord == 851971" in oa and "wc3ac_U_MOVING" in oa
+    oi = fn(ac, "wc3ac_OnIssued")
+    assert "GetOrderTargetUnit()" in oi and "IsUnitEnemy(tg, GetOwningPlayer(u))" in oi
+    pu = fn(ac, "wc3ac_ProcessUnit")
+    assert "wc3ac_U_CHANORD" in pu and "< 20.0" in pu
+    assert "wc3ac_U_CHANORD, GetUnitCurrentOrder(u)" in fn(ac, "wc3ac_OnChannel")
+    tk = fn(ac, "wc3ac_Tick")
+    assert "FirstOfGroup" not in tk and "ForGroup(wc3ac_ActiveGroup, function wc3ac_TickCollect)" in tk and 'ExecuteFunc("wc3ac_ProcessCur")' in tk
+    ia = fn(ac, "wc3ac_IssueAt")
+    assert ia.count("IssueTargetOrderById") == 2 and ia.count("IssuePointOrderById") == 2 and "return IssueImmediateOrderById(u, ord)" in ia
+    assert "c < 0 or c > 100000" in fn(ac, "wc3ac_ManaOk")
+    assert '"-acinfo"' in fn(ac, "wc3ac_Init")
+    # vien vang
+    bu = fn(ac, "wc3ac_BuildUI")
+    assert "BlzFrameSetAllPoints" not in bu and "ORIGIN_FRAME_GAME_UI" in bu and "BlzFrameSetAbsPoint(gl, FRAMEPOINT_BOTTOMLEFT" in bu
+    G = {k: float(v) for k, v in re.findall(r"constant real (wc3ac_\w+) = ([0-9.]+)", acg)}
+    px = lambda p: 0.4 + (p - 960.0) / 1080.0 * 0.6
+    py = lambda p: 0.6 * (1.0 - p / 1080.0)
+    for c, (xa, xb) in enumerate([(1350, 1422), (1429, 1500), (1507, 1578), (1585, 1657)]):
+        for r, (ya, yb) in enumerate([(840, 908), (919, 990), (997, 1068)]):
+            x0 = G["wc3ac_GRID_X0"] + c * G["wc3ac_GRID_DX"]; yt = G["wc3ac_GRID_YT"] - r * G["wc3ac_GRID_DY"]
+            assert abs(x0 - px(xa)) < 0.0015 and abs(x0 + G["wc3ac_GRID_BW"] - px(xb)) < 0.0015
+            assert abs(yt - py(ya)) < 0.0015 and abs(yt - G["wc3ac_GRID_BH"] - py(yb)) < 0.0015
+    # nut Kho + khung ghim = v8.9
+    v89 = lambda f: subprocess.run(["git", "-C", ROOT, "show", "d0921f3:modmenu_custom_ui/jass/%s" % f], capture_output=True, text=True, encoding="utf-8").stdout
+    if v89("wc3cg_craft_ui.j"):
+        assert rd("wc3cg_craft_ui.j") == v89("wc3cg_craft_ui.j") and rd("wc3cg_globals.j") == v89("wc3cg_globals.j")
+        assert fn(uv, "wc3uv_MkToggle") == fn(v89("wc3uv_unit_vault.j"), "wc3uv_MkToggle")
+    assert "PlaceToggle" not in uv and "wc3uv_cliW" not in ug and "BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMRIGHT, 0.793, 0.1665)" in uv
+    # F7 bat / tat nut Kho
+    assert "boolean array wc3mm_uvBtnOff" in mg and "framehandle wc3mm_utilKhoBtn = null" in mg
+    assert not re.search(r"wc3uv_w+", mm.replace('"wc3uv_BtnToggleReq"', ""))   # F7 khong phu thuoc module wc3uv
+    assert '"Nút Kho Unit: BẬT", 0.196, -0.212, 0.136, 0.028, 665)' in fn(mm, "wc3mm_UtilBuildUI")
+    assert 'ExecuteFunc("wc3uv_BtnToggleReq")' in fn(mm, "wc3mm_UtilClick")
+    assert "set wc3mm_uvBtnOff[i] = false" in fn(uv, "wc3uv_Init") and "set wc3mm_uvReady = true" in fn(uv, "wc3uv_Init")
+    assert "BlzFrameSetVisible(wc3uv_toggle, not wc3mm_uvBtnOff[lp])" in fn(uv, "wc3uv_ApplyBtnLocal")
+    assert "call BlzFrameSetLevel" not in ac + uv + mm

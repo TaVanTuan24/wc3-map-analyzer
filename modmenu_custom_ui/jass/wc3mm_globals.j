@@ -197,4 +197,8 @@
     boolean array wc3mm_noFog
     fogmodifier array wc3mm_fogMod
     framehandle wc3mm_utilFogBtn = null
+    framehandle wc3mm_utilKhoBtn = null
+    boolean array wc3mm_uvBtnOff
+    integer wc3mm_uvReqPid = -1
+    boolean wc3mm_uvReady = false
     // ===== end wc3mm =====

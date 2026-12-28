@@ -514,17 +514,6 @@ function wc3cg_PinLayout takes integer n returns nothing
     call wc3cg_PinPut(wc3cg_pinGrip, w - 0.022, y - p + 0.020, 0.017, 0.017)
 endfunction
 
-
-// v8.10: dat khung ghim bang BlzFrameSetPoint tuong doi voi GAME_UI TOPLEFT (0.0, 0.6) thay vi BlzFrameSetAbsPoint.
-// BlzFrameSetAbsPoint kep x trong 0..0.8 tren 1.31.1 -> khung ghim dung o mep trai vung 4:3 (x 0.0) du cha la Leaderboard
-// (khong bi cat 4:3). Diem tuong doi cho phep x am / x > 0.8 (16:9: -0.133..0.933).
-function wc3cg_PinPlace takes real x, real y returns nothing
-    local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
-    call BlzFrameClearAllPoints(wc3cg_pinPanel)
-    call BlzFrameSetPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, g, FRAMEPOINT_TOPLEFT, x, y - 0.6)
-    set g = null
-endfunction
-
 // v8.5: dat goc tren-trai khung (x, y), giu tron khung trong vung hien thi (x wc3cg_pinXL..XR, y 0.002..0.598) voi n the dang hien.
 // v8.7: wc3cg_pinXL / XR = 2 mep that cua cua so (16:9 -0.131..0.931) khi khung dung cha Leaderboard (wc3cg_pinWide).
 function wc3cg_PinMoveTo takes real x, real y, integer n returns nothing
@@ -543,7 +532,7 @@ function wc3cg_PinMoveTo takes real x, real y, integer n returns nothing
     endif
     set wc3cg_pinX = x
     set wc3cg_pinY = y
-    call wc3cg_PinPlace(x, y)
+    call BlzFrameSetAbsPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, x, y)
 endfunction
 
 // v8.5: doc chuot tu wc3_inv18.dll v8.5 (CUC BO). false = khong co DLL / cua so game khong o tren cung.
@@ -2024,7 +2013,7 @@ function wc3cg_BuildUI takes nothing returns nothing
         call BlzFrameSetTexture(wc3cg_pinPanel, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
         call BlzFrameSetAlpha(wc3cg_pinPanel, 210)
     endif
-    call wc3cg_PinPlace(wc3cg_PIN_X, wc3cg_PIN_Y)
+    call BlzFrameSetAbsPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, wc3cg_PIN_X, wc3cg_PIN_Y)
     call BlzFrameSetSize(wc3cg_pinPanel, wc3cg_PIN_W, 0.247)
     set wc3cg_par = wc3cg_pinPanel
     // v8.5: thanh tieu de = vung keo (#440, vo hinh); 'R' ve mac dinh (#421); '-' thu gon (#420); '::' co gian (#441, sau vong the)
