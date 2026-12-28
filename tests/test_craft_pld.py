@@ -1055,3 +1055,54 @@ def test_v813_qol_sources():
     for s in ("[General]", "[Skills]", "[Inventory]", "[QuickCast]", "Slot8=Q", "Slot11=R", "Item0=ALT+Q", "Item5=ALT+X", "Enabled=1", "QuickCast=1"):
         assert s in t, s
     assert ini.startswith(b"\xef\xbb\xbf")
+
+
+def test_v814_native_sources():
+    """v8.14: native 1.31.1.12164 (AOB + RTTI, luong chinh qua JASS 7801): so mau HIEN TAI tren thanh mau goc,
+    cooldown 12 o doc CAbility, click native CSimpleButton::Click; JASS fallback chi hien mau hien tai."""
+    jd = os.path.join(CUI, "jass")
+    rd = lambda n: open(os.path.join(jd, n), encoding="utf-8").read()
+    q, qg, mm = rd("wc3qol_qol.j"), rd("wc3qol_globals.j"), rd("wc3mm_custom_ui.j")
+    csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    ini = open(os.path.join(ROOT, "wc3_inv_dll", "wc3_hotkeys.ini"), "rb").read().decode("utf-8-sig")
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    # 1) 17 mau AOB khop dung 1 lan tren 12164 (va 12173 neu co dump)
+    assert len(re.findall(r'^\s*AOBDEF\(\s*"[^"]+"\s*,\s*"[^"]+"\s*\)\s*,?\s*$', csrc, re.M)) == 17
+    vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v814.py")
+    p = subprocess.run([sys.executable, vp], capture_output=True, text=True)
+    assert p.returncode == 0 and "verify_offsets_v814: PASS" in p.stdout, p.stdout + p.stderr
+    assert p.stdout.count("  [OK] ") >= 17 and "[FAIL]" not in p.stdout
+    assert "1.31.1.12164" in p.stdout and "TimeDateStamp=5CF8737A" in p.stdout
+    # 2) JASS: mask native tu 7801 (1000 + mask), gui cong tac 78020/78030, xoa 78040
+    assert "integer wc3qol_nativeMask = 0" in qg
+    nt = fn(q, "wc3qol_NativeTick")
+    assert "if not wc3qol_dll then" in nt and "r >= 1000 and r <= 1007" in nt
+    assert "set m = r - 1000" in nt and "set wc3qol_nativeMask = m" in nt and "wc3qol_DllCall(7801)" in nt
+    assert "wc3qol_DllCall(78040)" in nt and nt.index("78040") < nt.index("wc3qol_DllCall(7801)")
+    assert "TimerStart(CreateTimer(), 0.03, true, function wc3qol_NativeTick)" in fn(q, "wc3qol_Init")
+    ds = fn(q, "wc3qol_DllSendState")
+    assert "wc3qol_DllCall(78020 + wc3qol_Bit(not wc3mm_hpNumOff[lp]))" in ds
+    assert "wc3qol_DllCall(78030 + wc3qol_Bit(not wc3mm_cdNumOff[lp]))" in ds
+    na = fn(q, "wc3qol_NativeApply")
+    assert "ModuloInteger(wc3qol_nativeMask, 2) == 1" in na and "ModuloInteger(wc3qol_nativeMask / 2, 2) == 1" in na
+    assert "if wc3qol_natHpOn then" in fn(q, "wc3qol_HpDraw") and "if wc3qol_natCdOn then" in fn(q, "wc3qol_CdDraw")
+    # 3) DLL: ma JASS native, ClickMode, khong ghi .text trong phan native v8.14
+    for c in ("7801", "78020", "78021", "78030", "78031", "78040"):
+        assert ("case %s:" % c) in csrc, c
+    assert "ClickMode" in csrc and 'else if (!_strnicmp(line, "[Native]", 8)) sec = 5;' in csrc
+    ns = csrc.index("v8.14: NATIVE engine features")
+    ne = csrc.index("v8.13: wc3_hotkeys.ini", ns)
+    nat = re.sub(r"/\*.*?\*/", "", csrc[ns:ne], flags=re.S)
+    nat = "\n".join(l.split("//")[0] for l in nat.splitlines())
+    assert "nat_tick_entry" in nat and "nat_resolve" in nat
+    for bad in ("WriteProcessMemory", "VirtualProtect", "safe_write_u32", "FlushInstructionCache"):
+        assert bad not in nat, bad
+    # 4) INI: ClickMode=native + muc [Native]
+    assert re.search(r"^ClickMode=native\r?$", ini, re.M) and "[Native]" in ini
+    for k in ("HpText=1", "CooldownText=1", "HpPosition=center"):
+        assert k in ini, k
+    # 5) JASS fallback: chi hien mau HIEN TAI, khong hien mau toi da
+    dr = fn(q, "wc3qol_HpDraw")
+    assert "set wc3qol_TagS[i] = wc3qol_Fmt(hp)" in dr
+    assert '"/" + wc3qol_Fmt' not in q and "wc3qol_Fmt(mx)" not in q and "GetUnitState(u, UNIT_STATE_MAX_LIFE)" not in dr
+    assert "|nNative: " in fn(mm, "wc3mm_UtilRender")

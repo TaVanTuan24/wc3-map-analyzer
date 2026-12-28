@@ -1,9 +1,10 @@
-// wc3_inv18 v6 - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.14 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
 // We swap record->func to our __cdecl hooks (all JASS natives are __cdecl, verified: plain 'ret').
 // Zero writes to .text. No hardcoded build RVAs: everything is found at runtime.
+// v8.14: native HP numbers / command-card cooldown / native click via unique AOB + RTTI, main-thread only (JASS 7801).
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -136,12 +137,14 @@ static int g_session;
 static int g_ext_stats_on = 1;
 static int g_ilog;
 static volatile LONG g_pending_reset;
+static volatile LONG g_nat_forget_req; /* v8.14 */
 
 static void reset_state(const char *why) {
     int n = 0; for (int i = 0; i < MAXU; i++) if (g_v[i].unit) n++;
     revert_all_stats();
     memset(g_v, 0, sizeof g_v); memset(g_a, 0, sizeof g_a); memset(g_slot_nab, 0, sizeof g_slot_nab); g_hide_ok = 0; g_session++; g_ilog = 0;
     g_ext_stats_on = 1; /* v7.3: moi tran bat dau voi kho phu cong chi so = ON */
+    g_nat_forget_req = 1; /* v8.14: native HP / cooldown texts belong to the previous match */
     L("[reset] session %d (%s), cleared %d unit entries", g_session, why, n);
 }
 static ventry *vfind(u32 u) {
@@ -625,6 +628,466 @@ static u32 lcard_poll(void) {
     return (u32)(100 + slot);
 }
 
+/* g_hkcs etc. are declared in the v8.13 section below */
+
+/* ================================================================== v8.14: NATIVE engine features (Project_ts style)
+   ZERO .text writes, ZERO inline / JMP hooks. Everything below runs ONLY on the main game thread, from inside our existing
+   data-only JASS bridge (UnitDropItemSlot(null, null, 7801), called by a local JASS timer every 0.03 s).
+   Engine functions / struct offsets are resolved ONCE at activation by unique byte patterns (AOB, each must match exactly
+   1 time in the decrypted .text) + MSVC RTTI (vtables of CSimpleFontString / CStatBar / CPreselectUI / CCommandButton).
+   A sub-feature whose patterns do not resolve uniquely is disabled alone (JASS fallback takes over).
+   All engine calls run under a vectored-exception guard: an access violation inside a guarded call aborts the tick,
+   restores the SEH chain and permanently disables only the feature that faulted (logged with code + EIP RVA).
+   Verified on 1.31.1.12164 (TimeDateStamp 5CF8737A) AND 1.31.1.12173: every pattern below matches exactly once in both.
+     1) HP numbers : walk the engine's active CPreselectUI list (every visible unit health bar, no 35-unit limit),
+                     CPreselectUI+0x0C = HP CStatBar, +0x08 = CUnit (back-checked: CUnit+0x158 == CPreselectUI),
+                     current life = CWidget vfunc 0x12C; one CSimpleFontString per bar, child of the bar itself
+                     (follows the bar natively, hidden with it). CURRENT HP ONLY (2050 / 45.2K / 1.2M).
+     2) Cooldown   : GameUI+0x410 (12164) CCommandBar -> +0x14C grid [row*16+4][col] -> CCommandButton
+                     +0x190 CCommandButtonData -> +0x2D74 CAbility -> vfunc 0x2E0(&f, [data+8]) = remaining cooldown
+                     (exactly what the button draws: works before the skill was ever cast). Text child of the button.
+     3) Click      : CSimpleButton::Click (vtable slot 0x70, what BlzFrameClick calls) on the command / inventory button.
+   JASS codes: 7801 tick + status (UnitInventorySize(null) -> 1000 + mask, bit0 HP, bit1 CD, bit2 click),
+               78020 / 78021 native HP off / on, 78030 / 78031 native cooldown off / on, 78040 forget (new match). */
+static PVOID g_veh; static LONG CALLBACK nat_veh(EXCEPTION_POINTERS *ep);
+typedef void *(CD *ngameui_t)(int, int);
+typedef void *(__attribute__((stdcall)) *nalloc_t)(u32, const char *, int, int);
+typedef void *(__attribute__((thiscall)) *nfsctor_t)(void *, void *, int, int);
+typedef void (__attribute__((thiscall)) *nsetfont_t)(void *, const char *, float, int);
+typedef const char *(CD *nmasterfont_t)(const char *, int);
+typedef void (__attribute__((thiscall)) *nsetcolor_t)(void *, const u32 *);
+typedef void (__attribute__((thiscall)) *nsetpoint_t)(void *, int, void *, int, float, float, int);
+typedef void (__attribute__((thiscall)) *nsettext_t)(void *, const char *);
+typedef void (__attribute__((thiscall)) *nsetshadow_t)(void *, const u32 *, const float *);
+typedef void (__attribute__((thiscall)) *nclick_t)(void *, int);
+typedef unsigned char (__attribute__((thiscall)) *nalive_t)(void *);
+typedef float *(__attribute__((thiscall)) *nvfcd_t)(void *, float *, u32);
+typedef float *(__attribute__((thiscall)) *nvflife_t)(void *, float *);
+typedef void *(__attribute__((thiscall)) *ninvbtn_t)(void *, int);
+
+/* AOBDEF lines are parsed by checks/verify_offsets_v814.py (keep one per line, pattern in upper-case hex, ?? = wildcard) */
+enum { A_GAMEUI, A_CMDGRID, A_INVBTN, A_CDCHAIN, A_LIFE, A_UNITPS, A_PSREL, A_FSALLOC, A_SETFONT, A_MFONT, A_SETCOLOR,
+       A_SETPOINT, A_SETTEXT, A_SHADOW, A_CLICK, A_RLIST, A_RPARENT, A_N };
+typedef struct { const char *name; const char *pat; } aobdef;
+#define AOBDEF(n, p) { n, p }
+static const aobdef AOB[A_N] = {
+  AOBDEF("GameUI_Get",     "55 8B EC 8B 15 ?? ?? ?? ?? 83 EC 08 A1 ?? ?? ?? ?? 8D 8A ?? ?? ?? ?? 33 C8 75 28 38 4D 08 74 23 51 51 68 ?? ?? ?? ?? 68 ?? ?? 00 00 E8"),
+  AOBDEF("CmdGrid",        "8B 80 ?? ?? ?? ?? 8B CA C1 E9 02 03 C9 83 E2 03 8B 80 ?? ?? ?? ?? 8B 44 C8 04 8B 0C 90"),
+  AOBDEF("InvButton",      "8B 80 ?? ?? ?? ?? FF 75 0C 8B 88 ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B C8"),
+  AOBDEF("CdChain",        "8B 8F ?? ?? ?? ?? E8 ?? ?? ?? ?? 50 8D 4D F0 E8 ?? ?? ?? ?? 8B 4D F0 C7 45 FC 00 00 00 00 85 C9 0F 84 ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 75 12 8B 8F ?? ?? ?? ?? 6A 00 E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? 8B 87 ?? ?? ?? ?? 8B 4D F0 FF 70 08 8B 11 8D 45 EC 50 FF 92 ?? ?? ?? ??"),
+  AOBDEF("WidgetLife",     "FF 75 08 E8 ?? ?? ?? ?? 8B C8 83 C4 04 85 C9 75 09 A1 ?? ?? ?? ?? 8B E5 5D C3 8B 01 8D 55 FC 52 FF 90 ?? ?? ?? ?? 8B 00 8B E5 5D C3"),
+  AOBDEF("UnitPreselect",  "80 7D 08 00 56 8B F1 8B 86 ?? ?? ?? ?? 74 26 85 C0 75 0F E8 ?? ?? ?? ?? 89 86"),
+  AOBDEF("PreselRelease",  "55 8B EC 53 56 8B 75 08 57 8B 7E 08 85 FF 74 12 8B CF E8 ?? ?? ?? ?? 84 C0 74 07 8B CF E8 ?? ?? ?? ?? 8B 4E 0C 85 C9 74 15 80 B9 9D 00 00 00 00 74 0C 8B 01 C6 81 9C 00 00 00 00 FF 50 68 8B 4E 10"),
+  AOBDEF("FsAllocSite",    "6A 00 6A 00 68 ?? ?? ?? ?? 68 D0 00 00 00 E8 ?? ?? ?? ?? 6A 00 6A 02 57 8B C8 E8"),
+  AOBDEF("FsSetFont",      "55 8B EC F3 0F 10 45 0C 53 56 8B F1 B3 01 8B 86 AC 00 00 00 F3 0F 11 86 9C 00 00 00"),
+  AOBDEF("MasterFontFn",   "55 8B EC 8B 0D ?? ?? ?? ?? 56 33 F6 57 8B 7D 08 85 C9 74 25 57 68 ?? ?? ?? ?? E8"),
+  AOBDEF("FsSetColor",     "55 8B EC 8B 55 08 0F B6 42 03 88 41 74 0F B6 42 02 88 41 77"),
+  AOBDEF("RegionSetPoint", "55 8B EC 56 57 8B 7D 0C 8B F1 85 FF 74 77 3B FE 74 73 8B 45 08 53 8B 5C 86 08"),
+  AOBDEF("FsSetText",      "55 8B EC 56 8B F1 8B 86 A8 00 00 00 85 C0 74 03 C6 00 00 53 8B 5D 08 C7 86 B0 00 00 00 00 00 00 00"),
+  AOBDEF("FsSetShadow",    "55 8B EC 81 89 CC 00 00 00 00 01 00 00 8B 45 08 8B 55 0C 8B 00 89 81 B8 00 00 00"),
+  AOBDEF("ButtonClick",    "55 8B EC 6A FF 68 ?? ?? ?? ?? 64 A1 00 00 00 00 50 83 EC 14 A1 ?? ?? ?? ?? 33 C5 50 8D 45 F4 64 A3 00 00 00 00 8B 91 ?? ?? ?? ?? 85 D2 74 32 C7 45 E4 00 00 00 00 C7 45 E0"),
+  AOBDEF("RegionList",     "8B 8F D4 00 00 00 56 F6 C1 01 75 08 85 C9 74 04 33 F6 EB 05 BE 01 00 00 00"),
+  AOBDEF("RegionParent",   "56 8B F1 57 8B 7D 08 8B 8E 80 00 00 00 3B CF 74 71"),
+};
+#define AOB_MAXLEN 128
+static unsigned char g_pb[A_N][AOB_MAXLEN], g_pmk[A_N][AOB_MAXLEN]; static int g_pl[A_N];
+static uintptr_t g_aob[A_N]; static int g_aobn[A_N];
+enum { R_FS, R_STATBAR, R_PRESEL, R_CMDBTN, R_N };
+static const char *RTTI_NAME[R_N] = { ".?AVCSimpleFontString@@", ".?AVCStatBar@@", ".?AVCPreselectUI@@", ".?AVCCommandButton@@" };
+static uintptr_t g_vt[R_N]; static int g_vtn[R_N];
+
+/* resolved engine entry points / offsets */
+static ngameui_t n_gameui; static nalloc_t n_alloc; static nfsctor_t n_fsctor; static nsetfont_t n_setfont; static nmasterfont_t n_mfont;
+static nsetcolor_t n_setcolor; static nsetpoint_t n_setpoint; static nsettext_t n_settext; static nsetshadow_t n_shadow; static nclick_t n_click;
+static nalive_t n_alive; static ninvbtn_t n_invbtn;
+static u32 o_cmdbar, o_grid, o_invui, o_invbar, o_btndata, o_abil, o_vfcd, o_vflife, o_unitps, o_rlist = 0xD4, o_rparent = 0x80;
+static uintptr_t g_ps_cnt, g_ps_arr, g_mfont_str;
+static int g_nat_res;                                       /* 0 = not tried, 1 = resolved (some features may be off) */
+static int g_nat_hp_ok, g_nat_cd_ok, g_nat_click_ok;        /* resolution result per feature */
+static volatile LONG g_nat_hp_jass = 1, g_nat_cd_jass = 1;  /* F7 toggles (JASS 78020/1, 78030/1) */
+static int g_nat_hp_dead, g_nat_cd_dead, g_nat_click_dead;  /* disabled after a guarded fault */
+/* [Native] INI settings (wc3_hotkeys.ini) */
+static int g_ni_hp = 1, g_ni_cd = 1, g_ni_hp_above = 0, g_click_native = 1;
+static float g_ni_hp_h = 0.0085f, g_ni_hp_y = 0.0f, g_ni_cd_h = 0.0155f;
+static u32 g_ni_hp_col = 0xFFFFFFFFu, g_ni_cd_col = 0xFFFFE040u;
+static volatile LONG g_nat_restyle = 0, g_nat_forget = 0;
+static char g_fontpath[260];
+static u32 g_nat_ticks, g_nat_hp_created, g_nat_cd_created, g_nat_clicks;
+static uintptr_t g_nat_ui;
+
+static int aob_compile(int k) {
+    const char *s = AOB[k].pat; int n = 0;
+    while (*s) {
+        while (*s == ' ') s++;
+        if (!*s) break;
+        if (n >= AOB_MAXLEN) return 0;
+        if (s[0] == '?' && s[1] == '?') { g_pb[k][n] = 0; g_pmk[k][n] = 0; }
+        else { char h[3] = { s[0], s[1], 0 }; g_pb[k][n] = (unsigned char)strtoul(h, NULL, 16); g_pmk[k][n] = 0xFF; }
+        n++; s += 2;
+    }
+    g_pl[k] = n;
+    return n > 0 && g_pmk[k][0] == 0xFF;
+}
+/* one pass over the decrypted .text, 1 MB chunks (ReadProcessMemory = safe on any unreadable page) */
+static void aob_scan_all(void) {
+    static unsigned char buf[0x100000 + AOB_MAXLEN];
+    int bucket[256][A_N], nb[256]; memset(nb, 0, sizeof nb);
+    for (int k = 0; k < A_N; k++) { g_aob[k] = 0; g_aobn[k] = 0; if (aob_compile(k)) { int b0 = g_pb[k][0]; bucket[b0][nb[b0]++] = k; } }
+    for (uintptr_t p = g_text_lo; p < g_text_hi; p += 0x100000) {
+        size_t n = g_text_hi - p; if (n > 0x100000 + AOB_MAXLEN) n = 0x100000 + AOB_MAXLEN;
+        if (!rd(p, buf, n)) { /* page-wise fallback: skip unreadable chunk */ L("[native] .text chunk %08X unreadable - skipped", (unsigned)p); continue; }
+        size_t lim = n > 0x100000 ? 0x100000 : n;
+        for (size_t i = 0; i < lim; i++) {
+            int b0 = buf[i], c = nb[b0];
+            for (int j = 0; j < c; j++) {
+                int k = bucket[b0][j], L_ = g_pl[k], m;
+                if (i + (size_t)L_ > n) continue;
+                for (m = 1; m < L_; m++) if ((buf[i + m] & g_pmk[k][m]) != g_pb[k][m]) break;
+                if (m == L_) { if (!g_aobn[k]) g_aob[k] = p + i; g_aobn[k]++; }
+            }
+        }
+    }
+}
+static u32 rdu(uintptr_t a) { u32 v = 0; rd(a, &v, 4); return v; }
+static uintptr_t rel32(uintptr_t at) { int32_t d = 0; rd(at, &d, 4); return at + 4 + d; }
+static int in_text(uintptr_t a) { return a >= g_text_lo && a < g_text_hi; }
+static int in_img(uintptr_t a) { return a >= g_base && a < g_base + g_imgsz; }
+/* MSVC RTTI: ".?AVName@@" type descriptor -> complete object locator (sig 0, offset 0) -> vtable (meta slot + 4) */
+static void rtti_scan(void) {
+    static unsigned char buf[0x100000 + 64];
+    uintptr_t td[R_N], col[R_N]; int ntd[R_N], ncol[R_N]; memset(ntd, 0, sizeof ntd); memset(ncol, 0, sizeof ncol); memset(td, 0, sizeof td); memset(col, 0, sizeof col);
+    uintptr_t lo = g_base, hi = g_base + g_imgsz;
+    for (int pass = 0; pass < 3; pass++) {
+        for (uintptr_t p = lo; p < hi; p += 0x100000) {
+            if (p >= g_text_lo && p + 0x100000 <= g_text_hi) continue;          /* code holds no RTTI data */
+            size_t n = hi - p; if (n > 0x100000 + 64) n = 0x100000 + 64;
+            if (!rd(p, buf, n)) continue;
+            size_t lim = n > 0x100000 ? 0x100000 : n;
+            for (size_t i = 0; i < lim; i++) {
+                if (pass == 0) {
+                    if (buf[i] != '.' || buf[i + 1] != '?') continue;
+                    for (int r = 0; r < R_N; r++) { size_t l = strlen(RTTI_NAME[r]) + 1; if (i + l <= n && !memcmp(buf + i, RTTI_NAME[r], l)) { if (!ntd[r]) td[r] = p + i - 8; ntd[r]++; } }
+                } else if (!(i & 3) && i + 4 <= n) {
+                    u32 v; memcpy(&v, buf + i, 4);
+                    for (int r = 0; r < R_N; r++) {
+                        if (pass == 1 && ntd[r] == 1 && v == td[r] && i >= 12) {
+                            u32 s0, s1; memcpy(&s0, buf + i - 12, 4); memcpy(&s1, buf + i - 8, 4);
+                            if (s0 == 0 && s1 == 0) { if (!ncol[r]) col[r] = p + i - 12; ncol[r]++; }
+                        } else if (pass == 2 && ncol[r] == 1 && v == col[r] && i + 8 <= n) {
+                            u32 f0; memcpy(&f0, buf + i + 4, 4);
+                            if (in_text(f0)) { if (!g_vtn[r]) g_vt[r] = p + i + 4; g_vtn[r]++; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (int r = 0; r < R_N; r++) {
+        L("[native] RTTI %-26s TD=%d COL=%d vtable=%d -> %08X (RVA %07X)", RTTI_NAME[r], ntd[r], ncol[r], g_vtn[r], (unsigned)g_vt[r], g_vt[r] ? (unsigned)(g_vt[r] - g_base) : 0u);
+        if (g_vtn[r] != 1) g_vt[r] = 0;
+    }
+}
+static uintptr_t find_cstr_img(const char *s) {
+    static unsigned char buf[0x100000 + 64]; size_t l = strlen(s) + 1; uintptr_t hit = 0; int cnt = 0;
+    for (uintptr_t p = g_base; p < g_base + g_imgsz; p += 0x100000) {
+        if (p >= g_text_lo && p + 0x100000 <= g_text_hi) continue;
+        size_t n = g_base + g_imgsz - p; if (n > 0x100000 + 64) n = 0x100000 + 64;
+        if (!rd(p, buf, n)) continue;
+        size_t lim = n > 0x100000 ? 0x100000 : n;
+        for (size_t i = 1; i < lim && i + l <= n; i++) if (buf[i] == (unsigned char)s[0] && buf[i - 1] == 0 && !memcmp(buf + i, s, l)) { if (!cnt) hit = p + i; cnt++; }
+    }
+    L("[native] string \"%s\": %d match(es) -> %08X", s, cnt, (unsigned)hit);
+    return cnt == 1 ? hit : 0;
+}
+#define AOK(k) (g_aobn[k] == 1)
+static void nat_resolve(void) {
+    DWORD t0 = GetTickCount();
+    if (g_nat_res) return;
+    g_nat_res = 1;
+    aob_scan_all();
+    for (int k = 0; k < A_N; k++)
+        L("[native] AOB %-15s count=%d %s %08X (RVA %07X)", AOB[k].name, g_aobn[k], g_aobn[k] == 1 ? "OK  " : "FAIL", (unsigned)g_aob[k], g_aob[k] ? (unsigned)(g_aob[k] - g_base) : 0u);
+    rtti_scan();
+    g_mfont_str = find_cstr_img("MasterFont");
+    /* ---- shared: GameUI, alive check, fontstring API */
+    int core = AOK(A_GAMEUI) && AOK(A_FSALLOC) && AOK(A_SETFONT) && AOK(A_SETCOLOR) && AOK(A_SETPOINT) && AOK(A_SETTEXT) && AOK(A_RLIST) && AOK(A_RPARENT) && g_vt[R_FS];
+    if (AOK(A_GAMEUI)) n_gameui = (ngameui_t)g_aob[A_GAMEUI];
+    if (AOK(A_FSALLOC)) {
+        uintptr_t m = g_aob[A_FSALLOC], al = rel32(m + 15), ct = rel32(m + 27);
+        if (in_text(al) && in_text(ct)) { n_alloc = (nalloc_t)al; n_fsctor = (nfsctor_t)ct; } else core = 0;
+        L("[native] SMemAlloc %08X (RVA %07X)  CSimpleFontString::ctor %08X (RVA %07X)", (unsigned)al, (unsigned)(al - g_base), (unsigned)ct, (unsigned)(ct - g_base));
+    }
+    if (AOK(A_SETFONT)) n_setfont = (nsetfont_t)g_aob[A_SETFONT];
+    if (AOK(A_SETCOLOR)) n_setcolor = (nsetcolor_t)g_aob[A_SETCOLOR];
+    if (AOK(A_SETPOINT)) n_setpoint = (nsetpoint_t)g_aob[A_SETPOINT];
+    if (AOK(A_SETTEXT)) n_settext = (nsettext_t)g_aob[A_SETTEXT];
+    if (AOK(A_SHADOW)) n_shadow = (nsetshadow_t)g_aob[A_SHADOW];       /* optional (readability only) */
+    if (AOK(A_MFONT) && g_mfont_str) n_mfont = (nmasterfont_t)g_aob[A_MFONT];
+    if (AOK(A_RLIST)) o_rlist = rdu(g_aob[A_RLIST] + 2);
+    if (AOK(A_RPARENT)) o_rparent = rdu(g_aob[A_RPARENT] + 9);
+    if (o_rlist != 0xD4 || o_rparent != 0x80) { L("[native] region layout unexpected (list +0x%X parent +0x%X)", o_rlist, o_rparent); core = 0; }
+    if (AOK(A_CDCHAIN)) {
+        uintptr_t m = g_aob[A_CDCHAIN], al = rel32(m + 39); n_alive = in_text(al) ? (nalive_t)al : NULL;
+        L("[native] AgentAlive %08X (RVA %07X)", (unsigned)al, (unsigned)(al - g_base));
+    }
+    /* ---- 1) HP numbers */
+    if (AOK(A_LIFE)) o_vflife = rdu(g_aob[A_LIFE] + 34);
+    if (AOK(A_UNITPS)) o_unitps = rdu(g_aob[A_UNITPS] + 9);
+    if (AOK(A_PSREL)) {
+        unsigned char b[0x140]; uintptr_t f = g_aob[A_PSREL];
+        if (rd(f, b, sizeof b)) for (int i = 0; i + 9 < (int)sizeof b; i++) {
+            if (!g_ps_cnt && b[i] == 0x8B && b[i + 1] == 0x1D && b[i + 6] == 0x8B && b[i + 7] == 0xD3) memcpy(&g_ps_cnt, b + i + 2, 4);
+            if (!g_ps_arr && b[i] == 0x8B && b[i + 1] == 0x3D && b[i + 6] == 0x8B && b[i + 7] == 0x04 && b[i + 8] == 0x8F) memcpy(&g_ps_arr, b + i + 2, 4);
+        }
+        if (!in_img(g_ps_cnt) || !in_img(g_ps_arr) || g_ps_arr != g_ps_cnt + 4) { L("[native] CPreselectUI list not decoded (cnt %08X arr %08X)", (unsigned)g_ps_cnt, (unsigned)g_ps_arr); g_ps_cnt = g_ps_arr = 0; }
+    }
+    L("[native] HP: life vfunc +0x%X, CUnit->CPreselectUI +0x%X, active CPreselectUI list count %08X (RVA %07X) array %08X (RVA %07X)",
+      o_vflife, o_unitps, (unsigned)g_ps_cnt, g_ps_cnt ? (unsigned)(g_ps_cnt - g_base) : 0u, (unsigned)g_ps_arr, g_ps_arr ? (unsigned)(g_ps_arr - g_base) : 0u);
+    g_nat_hp_ok = core && AOK(A_LIFE) && AOK(A_UNITPS) && g_ps_cnt && g_vt[R_STATBAR] && g_vt[R_PRESEL] && o_vflife && o_vflife < 0x400 && o_unitps && o_unitps < 0x1000;
+    /* ---- 2) command card cooldown */
+    if (AOK(A_CMDGRID)) { o_cmdbar = rdu(g_aob[A_CMDGRID] + 2); o_grid = rdu(g_aob[A_CMDGRID] + 18); }
+    if (AOK(A_CDCHAIN)) {
+        uintptr_t m = g_aob[A_CDCHAIN], g = rel32(m + 7); unsigned char b[7] = {0};
+        o_btndata = rdu(m + 2); o_vfcd = rdu(m + 85);
+        if (rd(g, b, 7) && b[0] == 0x8B && b[1] == 0x81 && b[6] == 0xC3) memcpy(&o_abil, b + 2, 4);
+        if (rdu(m + 67) != o_btndata) o_btndata = 0;
+    }
+    L("[native] CD: GameUI+0x%X CCommandBar, +0x%X grid, button+0x%X data, data+0x%X CAbility, cooldown vfunc +0x%X", o_cmdbar, o_grid, o_btndata, o_abil, o_vfcd);
+    g_nat_cd_ok = core && AOK(A_CMDGRID) && AOK(A_CDCHAIN) && n_alive && g_vt[R_CMDBTN] && o_cmdbar && o_cmdbar < 0x1000 && o_grid && o_grid < 0x1000 &&
+                  o_btndata && o_btndata < 0x1000 && o_abil && o_abil < 0x10000 && o_vfcd && o_vfcd < 0x800;
+    /* ---- 3) native click */
+    if (AOK(A_INVBTN)) { uintptr_t m = g_aob[A_INVBTN], f = rel32(m + 16); o_invui = rdu(m + 2); o_invbar = rdu(m + 11); if (in_text(f)) n_invbtn = (ninvbtn_t)f;
+        L("[native] CLICK: GameUI+0x%X -> +0x%X CInventoryBar, GetInventoryButton %08X (RVA %07X)", o_invui, o_invbar, (unsigned)f, (unsigned)(f - g_base)); }
+    if (AOK(A_CLICK)) n_click = (nclick_t)g_aob[A_CLICK];
+    { u32 slot = g_vt[R_CMDBTN] ? rdu(g_vt[R_CMDBTN] + 0x70) : 0;
+      L("[native] CLICK: CCommandButton vtable[0x70] = %08X, AOB ButtonClick = %08X -> %s", (unsigned)slot, (unsigned)(uintptr_t)n_click, (slot && slot == (u32)(uintptr_t)n_click) ? "MATCH" : "MISMATCH");
+      g_nat_click_ok = AOK(A_GAMEUI) && AOK(A_CMDGRID) && n_click && slot == (u32)(uintptr_t)n_click && o_cmdbar && o_grid; }
+    if (g_nat_hp_ok || g_nat_cd_ok || g_nat_click_ok) { MemoryBarrier(); g_veh = AddVectoredExceptionHandler(1, nat_veh); if (!g_veh) { g_nat_hp_ok = g_nat_cd_ok = g_nat_click_ok = 0; L("[native] AddVectoredExceptionHandler failed -> native features OFF"); } }
+    L("[native] resolve done in %lu ms: HP=%s  COOLDOWN=%s  CLICK=%s%s", GetTickCount() - t0, g_nat_hp_ok ? "ON" : "OFF(JASS fallback)", g_nat_cd_ok ? "ON" : "OFF(JASS fallback)",
+      g_nat_click_ok ? "ON" : "OFF(mouse fallback)", n_invbtn ? "" : " [inventory click via numpad]");
+}
+
+/* ---------------- fault guard (vectored handler, main thread only) */
+static void *g_jb[5]; static volatile DWORD g_guard_tid; static volatile DWORD g_fault_code; static volatile uintptr_t g_fault_ip; static void *g_guard_seh;
+static void *seh_get(void) { void *p; __asm__ volatile("movl %%fs:0, %0" : "=r"(p)); return p; }
+static void seh_set(void *p) { __asm__ volatile("movl %0, %%fs:0" : : "r"(p) : "memory"); }
+static void __attribute__((noreturn, noinline)) guard_recover(void) { seh_set(g_guard_seh); __builtin_longjmp(g_jb, 1); }
+static LONG CALLBACK nat_veh(EXCEPTION_POINTERS *ep) {
+    if (g_guard_tid && g_guard_tid == GetCurrentThreadId() && ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+        g_fault_code = ep->ExceptionRecord->ExceptionCode; g_fault_ip = (uintptr_t)ep->ExceptionRecord->ExceptionAddress;
+        g_guard_tid = 0;
+        ep->ContextRecord->Eip = (DWORD)(uintptr_t)guard_recover;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+/* run fn() guarded; returns 1 = completed, 0 = faulted (fault logged) */
+static int __attribute__((noinline)) guarded(void (*fn)(void), const char *what) {
+    if (!g_veh) return 0;
+    g_guard_seh = seh_get();
+    if (__builtin_setjmp(g_jb)) {
+        g_guard_tid = 0;
+        L("[native] FAULT %08lX in %s at %08X (RVA %07X) -> feature disabled", (unsigned long)g_fault_code, what, (unsigned)g_fault_ip,
+          in_img(g_fault_ip) ? (unsigned)(g_fault_ip - g_base) : 0u);
+        return 0;
+    }
+    g_guard_tid = GetCurrentThreadId();
+    fn();
+    g_guard_tid = 0;
+    return 1;
+}
+static int pok(uintptr_t p) { return p >= 0x10000 && p < 0x7FFF0000 && !(p & 3); }
+#define RD(a) (*(volatile u32 *)(uintptr_t)(a))
+#define RB(a) (*(volatile unsigned char *)(uintptr_t)(a))
+
+/* fontstring helpers (inside guard) */
+static int region_has(uintptr_t frame, uintptr_t fs) {
+    uintptr_t n = RD(frame + o_rlist);
+    for (int k = 0; k < 1024 && n && !(n & 1); k++) { if (!pok(n)) return 0; if (RD(n + 8) == fs) return 1; n = RD(n + 4); }
+    return 0;
+}
+static int fs_ok(uintptr_t fs, uintptr_t parent) {
+    return pok(fs) && RD(fs) == g_vt[R_FS] && RD(fs + o_rparent) == parent && region_has(parent, fs);
+}
+static void fs_style(uintptr_t fs, uintptr_t parent, float h, u32 col, int pt, int relpt, float x, float y) {
+    n_setfont((void *)fs, g_fontpath, h, 0);
+    n_setcolor((void *)fs, &col);
+    if (n_shadow) { u32 sc = 0xEE000000u; float off[2] = { 0.0008f, -0.0008f }; n_shadow((void *)fs, &sc, off); }
+    n_setpoint((void *)fs, pt, (void *)parent, relpt, x, y, 1);
+}
+static uintptr_t fs_new(uintptr_t parent, float h, u32 col, int pt, int relpt, float x, float y) {
+    void *mem = n_alloc(0xD0, "wc3_inv18_v814", 0, 0);
+    if (!mem) return 0;
+    uintptr_t fs = (uintptr_t)n_fsctor(mem, (void *)parent, 3, 0);
+    if (!fs) return 0;
+    fs_style(fs, parent, h, col, pt, relpt, x, y);
+    n_settext((void *)fs, "");
+    return fs;
+}
+static void fmt_hp(int v, char *o) {
+    if (v < 10000) snprintf(o, 16, "%d", v);
+    else if (v < 100000) snprintf(o, 16, "%.1fK", v / 1000.0);
+    else if (v < 1000000) snprintf(o, 16, "%dK", v / 1000);
+    else if (v < 100000000) snprintf(o, 16, "%.1fM", v / 1000000.0);
+    else snprintf(o, 16, "%dM", v / 1000000);
+}
+static void fmt_cd(float r, char *o) {
+    if (r >= 59.95f) { int s = (int)(r + 0.5f); snprintf(o, 16, "%d:%02d", s / 60, s % 60); }
+    else if (r >= 9.95f) snprintf(o, 16, "%d", (int)(r + 0.5f));
+    else snprintf(o, 16, "%.1f", r);
+}
+
+/* ---------------- 1) HP numbers on every visible native health bar */
+#define NHP 1536
+typedef struct { uintptr_t bar, fs; int last; } hpent;
+static hpent g_hp[NHP]; static int g_nhp; static int g_hp_blank;
+static hpent *hp_find(uintptr_t bar) { for (int i = 0; i < g_nhp; i++) if (g_hp[i].bar == bar) return &g_hp[i]; return NULL; }
+static void hp_style(hpent *e) {
+    if (g_ni_hp_above) fs_style(e->fs, e->bar, g_ni_hp_h, g_ni_hp_col, 7, 1, 0.0f, 0.0004f + g_ni_hp_y);   /* BOTTOM of text -> TOP of bar */
+    else fs_style(e->fs, e->bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y);                         /* CENTER -> CENTER */
+}
+static void hp_tick(void) {
+    int restyle = g_nat_restyle & 1, made = 0;
+    u32 cnt = RD(g_ps_cnt); uintptr_t arr = RD(g_ps_arr);
+    if (restyle) for (int i = 0; i < g_nhp; i++) if (g_hp[i].fs && fs_ok(g_hp[i].fs, g_hp[i].bar)) hp_style(&g_hp[i]);
+    if (!cnt || cnt > 8192 || !pok(arr)) return;
+    for (u32 i = 0; i < cnt; i++) {
+        uintptr_t ps = RD(arr + 4 * i), bar, unit; hpent *e; int v; float tmp, *pl; char s[16];
+        if (!pok(ps) || RD(ps) != g_vt[R_PRESEL]) continue;
+        bar = RD(ps + 0xC); unit = RD(ps + 8);
+        if (!pok(bar) || !pok(unit) || RD(bar) != g_vt[R_STATBAR] || RD(unit + o_unitps) != ps) continue;
+        if (!RB(bar + 0x9D)) continue;                                   /* bar hidden: its child text is hidden too */
+        e = hp_find(bar);
+        if (e && !fs_ok(e->fs, bar)) { e->fs = 0; }
+        if (!e || !e->fs) {
+            if (made >= 48) continue;                                    /* spread creation spikes over ticks */
+            if (!e) { if (g_nhp >= NHP) continue; e = &g_hp[g_nhp++]; e->bar = bar; }
+            e->fs = fs_new(bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y); e->last = -2; made++; g_nat_hp_created++;
+            if (!e->fs) continue;
+            if (g_ni_hp_above) hp_style(e);
+        }
+        pl = ((nvflife_t)RD(RD(unit) + o_vflife))((void *)unit, &tmp);
+        v = (pl && *pl > 0.405f) ? (int)(*pl + 0.5f) : -1;
+        if (v == 0) v = 1;
+        if (v == e->last) continue;
+        e->last = v;
+        if (v < 0) s[0] = 0; else fmt_hp(v, s);
+        n_settext((void *)e->fs, s);
+    }
+}
+static void hp_blank(void) {
+    for (int i = 0; i < g_nhp; i++) if (g_hp[i].fs && g_hp[i].last != -3 && fs_ok(g_hp[i].fs, g_hp[i].bar)) { n_settext((void *)g_hp[i].fs, ""); g_hp[i].last = -3; }
+}
+
+/* ---------------- 2) cooldown numbers on the 12 command buttons */
+typedef struct { uintptr_t btn, fs; char last[16]; } cdent;
+static cdent g_cd[12]; static int g_cd_blank;
+static uintptr_t cmd_button(uintptr_t ui, int s) {
+    uintptr_t bar = RD(ui + o_cmdbar), grid, row, btn;
+    if (!pok(bar)) return 0;
+    grid = RD(bar + o_grid); if (!pok(grid)) return 0;
+    row = RD(grid + (s >> 2) * 16 + 4); if (!pok(row)) return 0;
+    btn = RD(row + (s & 3) * 4);
+    return (pok(btn) && RD(btn) == g_vt[R_CMDBTN]) ? btn : 0;
+}
+static void cd_tick(void) {
+    int restyle = g_nat_restyle & 2;
+    for (int s = 0; s < 12; s++) {
+        cdent *e = &g_cd[s]; uintptr_t btn = cmd_button(g_nat_ui, s), data, abil; float rem = 0.0f, tmp, *pr; char t[16];
+        if (!btn) continue;
+        if (e->btn != btn || !e->fs || !fs_ok(e->fs, btn)) {
+            e->btn = btn; e->fs = fs_new(btn, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f); e->last[0] = 1; e->last[1] = 0; g_nat_cd_created++;
+            if (!e->fs) continue;
+        } else if (restyle) fs_style(e->fs, btn, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f);
+        if (!RB(btn + 0x9D)) continue;
+        data = RD(btn + o_btndata);
+        abil = pok(data) ? RD(data + o_abil) : 0;
+        if (pok(abil) && n_alive((void *)abil)) {
+            pr = ((nvfcd_t)RD(RD(abil) + o_vfcd))((void *)abil, &tmp, RD(data + 8));
+            if (pr) rem = *pr;
+        }
+        if (rem > 0.05f && rem < 100000.0f) fmt_cd(rem, t); else t[0] = 0;
+        if (strcmp(t, e->last)) { strcpy(e->last, t); n_settext((void *)e->fs, t); }
+    }
+}
+static void cd_blank(void) {
+    for (int s = 0; s < 12; s++) if (g_cd[s].fs && g_cd[s].btn && g_cd[s].last[0] && fs_ok(g_cd[s].fs, g_cd[s].btn)) { n_settext((void *)g_cd[s].fs, ""); g_cd[s].last[0] = 0; }
+}
+
+/* ---------------- 3) native click queue (filled by the hotkey thread, executed here on the main thread) */
+#define NQ 16
+static volatile LONG g_nq[NQ]; static volatile DWORD g_nq_ms[NQ]; static volatile LONG g_nq_h, g_nq_t;
+static void hk_push(int i);
+static int g_click_slot;
+static int nat_push(int i) { LONG t = g_nq_t, nt = (t + 1) % NQ; if (nt == g_nq_h) return 0; g_nq[t] = i; g_nq_ms[t] = GetTickCount(); MemoryBarrier(); g_nq_t = nt; return 1; }
+static void click_one(void) {
+    int i = g_click_slot & 0xFF; uintptr_t btn = 0;
+    g_click_slot |= 0x200;                                           /* not executed */
+    if (i < 12) btn = cmd_button(g_nat_ui, i);
+    else if (n_invbtn && i < 18) { uintptr_t iu = RD(g_nat_ui + o_invui), ib; if (pok(iu)) { ib = RD(iu + o_invbar); if (pok(ib)) btn = (uintptr_t)n_invbtn((void *)ib, i - 12); } }
+    if (!pok(btn) || !RB(btn + 0x9D) || RD(RD(btn) + 0x70) != (u32)(uintptr_t)n_click) return;
+    n_click((void *)btn, 1);
+    g_click_slot &= ~0x200;
+}
+static void nat_ui_get(void) { g_nat_ui = (uintptr_t)n_gameui(0, 0); }
+static void nat_forget(const char *why) {
+    memset(g_hp, 0, sizeof g_hp); g_nhp = 0; memset(g_cd, 0, sizeof g_cd);
+    if (why) L("[native] tracking cleared (%s)", why);
+}
+static int nat_feature_hp(void) { return g_nat_hp_ok && !g_nat_hp_dead && g_ni_hp && g_nat_hp_jass; }
+static int nat_feature_cd(void) { return g_nat_cd_ok && !g_nat_cd_dead && g_ni_cd && g_nat_cd_jass; }
+static int nat_feature_click(void) { return g_nat_click_ok && !g_nat_click_dead && g_click_native; }
+static u32 nat_status(void) { return 1000u + (nat_feature_hp() ? 1u : 0u) + (nat_feature_cd() ? 2u : 0u) + (nat_feature_click() ? 4u : 0u); }
+/* main thread: JASS 7801 */
+static void nat_tick(void) {
+    uintptr_t old = g_nat_ui;
+    if (!g_nat_res || !g_veh || !n_gameui) return;
+    g_nat_ticks++;
+    if (g_nat_forget || g_nat_forget_req) { g_nat_forget = 0; g_nat_forget_req = 0; nat_forget("new match"); }
+    if (!guarded(nat_ui_get, "GetGameUI")) { g_nat_hp_dead = g_nat_cd_dead = g_nat_click_dead = 1; return; }
+    if (g_nat_ui != old) { nat_forget(old ? "GameUI changed" : NULL); L("[native] GameUI %08X", (unsigned)g_nat_ui); }
+    if (!g_nat_ui) return;
+    while (g_nq_h != g_nq_t) {
+        int i = (int)g_nq[g_nq_h]; DWORD age = GetTickCount() - g_nq_ms[g_nq_h]; MemoryBarrier(); g_nq_h = (g_nq_h + 1) % NQ;
+        if (age > 600) { T("[native] click slot %d dropped (queued %lu ms ago)", i & 0xFF, (unsigned long)age); continue; }
+        if (!nat_feature_click()) { hk_push(i | 0x400); continue; }     /* feature died meanwhile -> mouse fallback */
+        g_click_slot = i;
+        if (!guarded(click_one, "native click")) { g_nat_click_dead = 1; hk_push(i | 0x400); continue; }
+        g_nat_clicks++;
+        if (g_click_slot & 0x200) { T("[native] click slot %d: button not available", i & 0xFF); continue; }
+        T("[native] click slot %d OK", i & 0xFF);
+        if (i & 0x100) hk_push((i & 0xFF) | 0x800);                    /* QuickCast second click at the cursor (hotkey thread) */
+    }
+    if (nat_feature_hp()) { g_hp_blank = 0; if (!guarded(hp_tick, "HP numbers")) { g_nat_hp_dead = 1; nat_forget("HP fault"); } }
+    else if (!g_hp_blank && g_nat_hp_ok && !g_nat_hp_dead) { g_hp_blank = 1; if (!guarded(hp_blank, "HP blank")) g_nat_hp_dead = 1; }
+    if (nat_feature_cd()) { g_cd_blank = 0; if (!guarded(cd_tick, "cooldown numbers")) { g_nat_cd_dead = 1; memset(g_cd, 0, sizeof g_cd); } }
+    else if (!g_cd_blank && g_nat_cd_ok && !g_nat_cd_dead) { g_cd_blank = 1; if (!guarded(cd_blank, "cooldown blank")) g_nat_cd_dead = 1; }
+    g_nat_restyle = 0;
+    if (g_nat_ticks == 1 || (g_nat_ticks % 2000) == 0)
+        L("[native] tick %u: HP bars tracked %d (created %u), CD texts created %u, native clicks %u, status %u", g_nat_ticks, g_nhp, g_nat_hp_created, g_nat_cd_created, g_nat_clicks, nat_status() - 1000u);
+}
+static void nat_font_path(void) {
+    const char *p = NULL;
+    if (n_mfont && g_mfont_str) p = n_mfont((const char *)g_mfont_str, 0);
+    if (p && pok((uintptr_t)p) && p[0]) { strncpy(g_fontpath, p, sizeof g_fontpath - 1); }
+    else strcpy(g_fontpath, "Fonts\\FRIZQT__.TTF");
+}
+/* first tick on the main thread: font path (engine string table) */
+static void nat_first(void) { nat_font_path(); }
+static int g_nat_first_done;
+static int g_nat_busy;
+static void nat_tick_entry(void) {
+    if (!g_nat_res || !g_veh || g_nat_busy) return;          /* never re-entered (a click may run JASS triggers synchronously) */
+    g_nat_busy = 1;
+    if (!g_nat_first_done) {
+        g_nat_first_done = 1;
+        if (!guarded(nat_first, "MasterFont")) strcpy(g_fontpath, "Fonts\\FRIZQT__.TTF");
+        L("[native] font \"%s\"", g_fontpath);
+    }
+    nat_tick();
+    g_nat_busy = 0;
+}
+
 /* ------------------------------------------------------------------ v8.13: wc3_hotkeys.ini - custom hotkeys + QuickCast
    File wc3_hotkeys.ini next to wc3_inv18.dll (GetModuleFileNameW(own module)), loaded at start and on JASS code 7797.
    Keys are read from the WC3 window procedure (subclassed once, only after JASS is alive in a match), so a bound key is
@@ -643,6 +1106,7 @@ static u32 lcard_poll(void) {
 #define HK_NSLOT 18
 #define HK_MARK  ((LPARAM)1 << 25)
 #define BR_HKSTAT 7
+#define BR_NATSTAT 8   /* v8.14: 1000 + native mask (bit0 HP, bit1 cooldown, bit2 click) */
 typedef struct { WORD vk; BYTE mods; BYTE qc; } hkbind;   /* mods: 1 = ALT, 2 = CTRL, 4 = SHIFT */
 static HMODULE g_self;
 static hkbind g_hk[HK_NSLOT];
@@ -692,7 +1156,8 @@ static void hk_trim(char **s) {
 }
 static int hk_load(const char *why) {
     wchar_t path[MAX_PATH]; char *buf, *line, *next; FILE *f; long n;
-    hkbind nb[HK_NSLOT]; int on = 1, qc = 1, cms = 30, qms = 35, mv = 1, si = 1, cnt = 0, sec = 0, i;
+    hkbind nb[HK_NSLOT]; int on = 1, qc = 1, cms = 30, qms = 35, mv = 1, si = 1, cn = 1, cnt = 0, sec = 0, i;
+    int ihp = 1, icd = 1, iab = 0; float ihh = 0.0085f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFE040u;
     memset(nb, 0, sizeof nb);
     for (i = 8; i < 12; i++) nb[i].qc = 1;          /* [QuickCast] defaults: Slot8..Slot11 = 1, others 0 */
     if (!GetModuleFileNameW(g_self, path, MAX_PATH)) return -1;
@@ -724,6 +1189,7 @@ static int hk_load(const char *why) {
             else if (!_strnicmp(line, "[Skills]", 8)) sec = 2;
             else if (!_strnicmp(line, "[Inventory]", 11)) sec = 3;
             else if (!_strnicmp(line, "[QuickCast]", 11)) sec = 4;
+            else if (!_strnicmp(line, "[Native]", 8)) sec = 5;
             else sec = 0;
             continue;
         }
@@ -739,7 +1205,23 @@ static int hk_load(const char *why) {
             else if (!_stricmp(key, "ClickDelayMs")) cms = v < 5 ? 5 : (v > 200 ? 200 : v);
             else if (!_stricmp(key, "QuickCastDelayMs")) qms = v < 5 ? 5 : (v > 300 ? 300 : v);
             else if (!_stricmp(key, "MoveCursor")) mv = v != 0;
-            else if (!_stricmp(key, "ClickMode")) si = v != 0;
+            else if (!_stricmp(key, "ClickMode")) {
+                /* v8.14: native (default) = CSimpleButton::Click on the main thread; mouse (or legacy 1) = SendInput; post (or legacy 0) = PostMessage */
+                if (!_stricmp(val, "native") || !_stricmp(val, "2")) { cn = 1; si = 1; }
+                else if (!_stricmp(val, "mouse") || !_stricmp(val, "1") || !_stricmp(val, "sendinput")) { cn = 0; si = 1; }
+                else if (!_stricmp(val, "post") || !_stricmp(val, "0")) { cn = 0; si = 0; }
+                else L("[hotkeys] unknown ClickMode '%s' -> native", val);
+            }
+        } else if (sec == 5) {
+            float fv = (float)atof(val);
+            if (!_stricmp(key, "HpText")) ihp = atoi(val) != 0;
+            else if (!_stricmp(key, "CooldownText")) icd = atoi(val) != 0;
+            else if (!_stricmp(key, "HpFontSize")) ihh = fv < 0.004f ? 0.004f : (fv > 0.03f ? 0.03f : fv);
+            else if (!_stricmp(key, "HpOffsetY")) ihy = fv < -0.05f ? -0.05f : (fv > 0.05f ? 0.05f : fv);
+            else if (!_stricmp(key, "HpPosition")) iab = !_stricmp(val, "above");
+            else if (!_stricmp(key, "HpColor")) ihc = (u32)strtoul(val, NULL, 16);
+            else if (!_stricmp(key, "CdFontSize")) ich = fv < 0.006f ? 0.006f : (fv > 0.04f ? 0.04f : fv);
+            else if (!_stricmp(key, "CdColor")) icc = (u32)strtoul(val, NULL, 16);
         } else if (sec == 2 || sec == 3 || sec == 4) {
             int idx = -1;
             if (!_strnicmp(key, "Slot", 4) && key[4] >= '0' && key[4] <= '9') { idx = atoi(key + 4); if (idx > 11) idx = -1; }
@@ -762,8 +1244,13 @@ static int hk_load(const char *why) {
     memcpy(g_hk, nb, sizeof g_hk);
     g_hk_ini_on = on; g_hk_ini_qc = qc; g_hk_click_ms = cms; g_hk_qc_ms = qms; g_hk_move = mv; g_hk_sendinput = si;
     g_hk_nbind = cnt; g_hk_file_ok = 1;
+    g_click_native = cn; g_ni_hp = ihp; g_ni_cd = icd; g_ni_hp_above = iab; g_ni_hp_h = ihh; g_ni_hp_y = ihy; g_ni_cd_h = ich;
+    if ((ihc >> 24) == 0) ihc |= 0xFF000000u;
+    if ((icc >> 24) == 0) icc |= 0xFF000000u;
+    g_ni_hp_col = ihc; g_ni_cd_col = icc; g_nat_restyle = 3;
     LeaveCriticalSection(&g_hkcs);
-    L("[hotkeys] %s: %d bindings, Enabled=%d QuickCast=%d ClickDelayMs=%d QuickCastDelayMs=%d MoveCursor=%d ClickMode=%d", why, cnt, on, qc, cms, qms, mv, si);
+    L("[hotkeys] %s: %d bindings, Enabled=%d QuickCast=%d ClickDelayMs=%d QuickCastDelayMs=%d MoveCursor=%d ClickMode=%s", why, cnt, on, qc, cms, qms, mv, cn ? "native" : (si ? "mouse" : "post"));
+    L("[native] INI: HpText=%d CooldownText=%d HpFontSize=%.4f HpOffsetY=%.4f HpPosition=%s HpColor=%08X CdFontSize=%.4f CdColor=%08X", ihp, icd, ihh, ihy, iab ? "above" : "center", (unsigned)ihc, ich, (unsigned)icc);
     return cnt;
 }
 static int hk_jass_code(u32 s) {
@@ -777,6 +1264,12 @@ static int hk_jass_code(u32 s) {
     case 77980: g_hk_modal = 0; break;
     case 77981: g_hk_modal = 1; break;
     case 7799:  g_hk_chat = 0; break;
+    case 7801:  nat_tick_entry(); g_hk_last_jass = GetTickCount(); g_mouse_poll_armed = BR_NATSTAT; return 1;   /* v8.14 main-thread tick + status */
+    case 78020: g_nat_hp_jass = 0; break;
+    case 78021: g_nat_hp_jass = 1; break;
+    case 78030: g_nat_cd_jass = 0; break;
+    case 78031: g_nat_cd_jass = 1; break;
+    case 78040: g_nat_forget_req = 1; break;
     default:
         if (s >= 780000 && s <= 784095) { g_hk_imm = (LONG)(s - 780000); break; }
         return 0;
@@ -867,8 +1360,9 @@ static void hk_lclick(HWND h, int x, int y) {
         PostMessageW(h, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
     }
 }
-static void hk_fire(int i) {
+static void hk_fire(int code) {
     HWND h = g_hk_hwnd; RECT rc; POINT cur, cl; int W, H, qc, move, cms, qms;
+    int i = code & 0xFF, qc_only = (code & 0x800) != 0, force_mouse = (code & 0x400) != 0;
     if (!h || GetForegroundWindow() != h || !GetClientRect(h, &rc)) return;
     W = rc.right - rc.left; H = rc.bottom - rc.top;
     if (W <= 0 || H <= 0 || !GetCursorPos(&cur)) return;
@@ -877,12 +1371,18 @@ static void hk_fire(int i) {
     qc = g_hk_ini_qc && g_qc_jass_on && i >= 0 && i < HK_NSLOT && g_hk[i].qc;
     move = g_hk_move || g_hk_sendinput; cms = g_hk_click_ms; qms = g_hk_qc_ms;
     LeaveCriticalSection(&g_hkcs);
+    if (qc_only) goto quickcast;
+    if (i < 12 && qc && ((g_hk_imm >> i) & 1)) qc = 0;          /* no-target skill: the button click already casts it */
+    if (!force_mouse && nat_feature_click() && (i < 12 || n_invbtn)) {
+        /* v8.14: CSimpleButton::Click(1) on the main thread at the next JASS tick (<= 30 ms), no cursor warp */
+        if (!nat_push(i | (qc ? 0x100 : 0))) T("[hotkeys] native queue full, slot %d dropped", i);
+        return;
+    }
     if (i < 12) {
         double ux = CC_X0 + ((i % 4) + 0.5) * ((CC_X1 - CC_X0) / 4.0);
         double uy = CC_YT - ((i / 4) + 0.5) * ((CC_YT - CC_YB) / 3.0);
         int sx = (int)((double)W * 0.5 + (ux - 0.4) * (double)H / 0.6 + 0.5);
         int sy = (int)((double)H * (1.0 - uy / 0.6) + 0.5);
-        if (qc && ((g_hk_imm >> i) & 1)) qc = 0;          /* no-target skill: the button click already casts it */
         if (move) { POINT sp; sp.x = sx; sp.y = sy; ClientToScreen(h, &sp); SetCursorPos(sp.x, sp.y); }
         hk_lclick(h, sx, sy);
         if (move) { Sleep((DWORD)cms); SetCursorPos(cur.x, cur.y); PostMessageW(h, WM_MOUSEMOVE, 0, MAKELPARAM(cl.x, cl.y)); }
@@ -896,6 +1396,7 @@ static void hk_fire(int i) {
         PostMessageW(h, WM_KEYUP, vk[p], up);
         T("[hotkeys] item %d -> numpad vk %02X qc=%d", p, vk[p], qc);
     }
+quickcast:
     if (qc) {
         Sleep((DWORD)qms);
         if (GetForegroundWindow() != h || !GetCursorPos(&cur)) return;
@@ -937,6 +1438,7 @@ static u32 bridge_query(LONG mode) {
     if (mode == BR_RCARD) return rcard_poll();
     if (mode == BR_LCARD) return lcard_poll();
     if (mode == BR_HKSTAT) return g_hk_file_ok ? (u32)(1000 + g_hk_nbind) : 999u;   /* v8.13 hotkeys status */
+    if (mode == BR_NATSTAT) return nat_status();                                      /* v8.14 native status */
     if (mode == BR_ASPECT) {
         if (!game_client(NULL, &W, &H)) return 0;
         double a = (double)W / (double)H * 10000.0;
@@ -1280,7 +1782,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.14 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -1330,6 +1832,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
             resolve_internals();
             install_hooks();
             reset_state("F9 activate");
+            nat_resolve();   /* v8.14 */
             MessageBeep(MB_OK);
         } else {
             uintptr_t cand[N_HOOKS_END]; memset(cand, 0, sizeof cand);

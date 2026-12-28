@@ -1,7 +1,8 @@
 // =====================================================================================================
-// wc3qol v8.13 - Tien ich chien dau:
+// wc3qol v8.14 - Tien ich chien dau (v8.13 + hook native kieu Project_ts qua wc3_inv18.dll, JASS 7801 / 78020..78040):
 //   1) So cooldown tren 12 o ky nang (TEXT con GAME_UI, cung luoi 4x3 voi vien vang wc3ac_, khong chan chuot), cap nhat 0.10s
-//   2) So mau "hien tai/toi da" tren dau toi da 35 unit gan camera (35 TextTag tao 1 lan, dung lai mai - de lai 65 cho so damage cua map)
+//   2) So mau HIEN TAI (khong hien mau toi da) tren dau toi da 35 unit gan camera - CHI khi so mau native (thanh mau goc) khong chay (35 TextTag tao 1 lan, dung lai mai - de lai 65 cho so damage cua map)
+//   4) v8.14: moi 0.03s goi DLL 7801 (native tick tren luong game + trang thai); native dang chay -> an chu JASS tuong ung (khong ve 2 lan)
 //   3) Cau noi wc3_inv18.dll cho phim tat + QuickCast (wc3_hotkeys.ini): bat / tat, nap lai INI, bao cua so modal / chat / skill khong muc tieu
 // F7 > Tien ich: 667 So Cooldown, 668 So mau Unit, 669 Phim tat, 670 QuickCast, 671 Nap lai INI (goi qua ExecuteFunc("wc3qol_UtilReq"))
 // =====================================================================================================
@@ -116,6 +117,16 @@ function wc3qol_CdDraw takes nothing returns nothing
     if not wc3qol_cdBuilt or lp < 0 or lp >= bj_MAX_PLAYERS then
         return
     endif
+    if wc3qol_natCdOn then
+        // v8.14: cooldown native (chu la con cua nut ky nang) dang chay -> an het 12 nhan JASS, khong ve 2 lan
+        set s = 0
+        loop
+            exitwhen s >= 12
+            call BlzFrameSetVisible(wc3qol_CdTxt[s], false)
+            set s = s + 1
+        endloop
+        return
+    endif
     set u = wc3qol_SlotUnit[lp]
     set on = (not wc3mm_cdNumOff[lp]) and u != null and GetWidgetLife(u) > 0.405 and not IsUnitHidden(u)
     loop
@@ -146,6 +157,9 @@ function wc3qol_DllSendState takes nothing returns nothing
     endif
     call wc3qol_DllCall(77950 + wc3qol_Bit(not wc3mm_hkOff[lp]))
     call wc3qol_DllCall(77960 + wc3qol_Bit(not wc3mm_qcOff[lp]))
+    // v8.14: cong tac F7 "So mau Unit" / "So Cooldown" -> native 78020/1, 78030/1
+    call wc3qol_DllCall(78020 + wc3qol_Bit(not wc3mm_hpNumOff[lp]))
+    call wc3qol_DllCall(78030 + wc3qol_Bit(not wc3mm_cdNumOff[lp]))
     set wc3qol_modalSent = -1
     set wc3qol_maskSent = -1
 endfunction
@@ -276,10 +290,19 @@ function wc3qol_HpDraw takes nothing returns nothing
     local player lp = GetLocalPlayer()
     local integer i = 0
     local integer hp
-    local integer mx
     local integer kd
     local unit u
     local texttag tt
+    if wc3qol_natHpOn then
+        // v8.14: so mau native gan tren thanh mau goc dang chay -> an het TextTag JASS
+        loop
+            exitwhen i >= wc3qol_TagN
+            call SetTextTagVisibility(wc3qol_Tag[i], false)
+            set i = i + 1
+        endloop
+        set lp = null
+        return
+    endif
     loop
         exitwhen i >= wc3qol_TagUsed
         set u = wc3qol_TagU[i]
@@ -291,11 +314,10 @@ function wc3qol_HpDraw takes nothing returns nothing
             if hp < 1 then
                 set hp = 1
             endif
-            set mx = BlzGetUnitMaxHP(u)
-            if hp != wc3qol_TagHp[i] or mx != wc3qol_TagMax[i] then
+            // v8.14: chi hien mau HIEN TAI (giong Project_ts), khong hien mau toi da
+            if hp != wc3qol_TagHp[i] then
                 set wc3qol_TagHp[i] = hp
-                set wc3qol_TagMax[i] = mx
-                set wc3qol_TagS[i] = wc3qol_Fmt(hp) + "/" + wc3qol_Fmt(mx)
+                set wc3qol_TagS[i] = wc3qol_Fmt(hp)
                 call SetTextTagText(tt, wc3qol_TagS[i], wc3qol_HP_SIZE)
                 set kd = wc3qol_TagKind[i]
                 if kd == 0 then
@@ -336,6 +358,18 @@ function wc3qol_HpPick takes nothing returns nothing
     endif
     set wc3qol_TagUsed = 0
     call GroupClear(wc3qol_Used)
+    if wc3qol_natHpOn then
+        // v8.14: native dang ve so mau tren thanh mau goc -> khong chon unit, an het TextTag JASS
+        set i = 0
+        loop
+            exitwhen i >= wc3qol_TagN
+            call SetTextTagVisibility(wc3qol_Tag[i], false)
+            set wc3qol_TagU[i] = null
+            set i = i + 1
+        endloop
+        set lp = null
+        return
+    endif
     if not wc3mm_hpNumOff[pid] then
         if wc3ac_SelGrp[pid] != null then
             set n = BlzGroupGetSize(wc3ac_SelGrp[pid])
@@ -428,6 +462,50 @@ function wc3qol_HpPick takes nothing returns nothing
     set u = null
 endfunction
 
+// ---------------------------------------------------------------- 4) v8.14 native (cuc bo, moi 0.03s)
+// DLL 7801: chay 1 nhip native tren luong game, tra 1000 + mask (bit0 mau, bit1 cooldown, bit2 click). 0 = khong co DLL / DLL cu.
+function wc3qol_NativeApply takes nothing returns nothing
+    local boolean hp = ModuloInteger(wc3qol_nativeMask, 2) == 1
+    local boolean cd = ModuloInteger(wc3qol_nativeMask / 2, 2) == 1
+    if cd != wc3qol_natCdOn then
+        set wc3qol_natCdOn = cd
+        call wc3qol_CdDraw()
+    endif
+    if hp != wc3qol_natHpOn then
+        set wc3qol_natHpOn = hp
+        call wc3qol_HpPick()
+    endif
+endfunction
+
+function wc3qol_NativeTick takes nothing returns nothing
+    local integer r
+    local integer m = 0
+    if not wc3qol_dll then
+        // DLL chua nap (attach sau khi vao tran) hoac DLL cu: JASS tu ve nhu v8.13
+        if wc3qol_nativeMask != 0 then
+            set wc3qol_nativeMask = 0
+            set wc3mm_nativeMask = -1
+            call wc3qol_NativeApply()
+        endif
+        return
+    endif
+    if not wc3qol_natCleared then
+        // tran moi: xoa trang thai fontstring native con sot tu tran truoc
+        set wc3qol_natCleared = true
+        call wc3qol_DllCall(78040)
+        call wc3qol_DllSendState()
+    endif
+    set r = wc3qol_DllCall(7801)
+    if r >= 1000 and r <= 1007 then
+        set m = r - 1000
+    endif
+    if m != wc3qol_nativeMask or wc3mm_nativeMask != m then
+        set wc3qol_nativeMask = m
+        set wc3mm_nativeMask = m
+        call wc3qol_NativeApply()
+    endif
+endfunction
+
 // ---------------------------------------------------------------- F7 > Tien ich + chat
 // (dong bo, tu su kien bam nut F7) act 667 So Cooldown, 668 So mau Unit, 669 Phim tat, 670 QuickCast, 671 Nap lai INI
 function wc3qol_UtilReq takes nothing returns nothing
@@ -440,10 +518,16 @@ function wc3qol_UtilReq takes nothing returns nothing
     if act == 667 then
         set wc3mm_cdNumOff[pid] = not wc3mm_cdNumOff[pid]
         call wc3qol_Msg(pid, "Số Cooldown trên ô kỹ năng: " + wc3qol_OnOff(not wc3mm_cdNumOff[pid]))
+        if GetLocalPlayer() == Player(pid) and wc3qol_dll then
+            call wc3qol_DllCall(78030 + wc3qol_Bit(not wc3mm_cdNumOff[pid]))
+        endif
         call wc3qol_CdDraw()
     elseif act == 668 then
         set wc3mm_hpNumOff[pid] = not wc3mm_hpNumOff[pid]
         call wc3qol_Msg(pid, "Số máu trên đầu Unit: " + wc3qol_OnOff(not wc3mm_hpNumOff[pid]))
+        if GetLocalPlayer() == Player(pid) and wc3qol_dll then
+            call wc3qol_DllCall(78020 + wc3qol_Bit(not wc3mm_hpNumOff[pid]))
+        endif
         call wc3qol_HpPick()
     elseif act == 669 then
         set wc3mm_hkOff[pid] = not wc3mm_hkOff[pid]
@@ -546,6 +630,13 @@ function wc3qol_Init takes nothing returns nothing
     call TriggerAddAction(z, function wc3qol_OnHpZ)
     call TriggerAddAction(r, function wc3qol_OnHkReload)
     set wc3mm_qolReady = true
+    // v8.14: native tick 0.03s (chi may cuc bo goi DLL); 78040 xoa trang thai tran truoc o nhip dau tien DLL san sang
+    set wc3qol_nativeMask = 0
+    set wc3qol_natCleared = false
+    set wc3qol_natHpOn = false
+    set wc3qol_natCdOn = false
+    set wc3mm_nativeMask = -1
+    call TimerStart(CreateTimer(), 0.03, true, function wc3qol_NativeTick)
     call TimerStart(CreateTimer(), 0.40, false, function wc3qol_BuildCd)
     call TimerStart(CreateTimer(), 0.50, false, function wc3qol_BuildTags)
     call TimerStart(CreateTimer(), wc3qol_CD_TICK, true, function wc3qol_CdTick)

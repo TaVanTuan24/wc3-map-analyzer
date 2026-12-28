@@ -1,3 +1,44 @@
+THAY ĐỔI Ở BẢN v8.14 (trên nền v8.13: số cooldown, số máu unit, wc3_hotkeys.ini + QuickCast, F7 Tiện ích)
+Bản v8.14 làm 3 tính năng theo cách của tool Project_ts: wc3_inv18.dll đọc thẳng bộ nhớ Warcraft III 1.31.1 x86 (bản 12164)
+khi game đang chạy. KHÔNG sửa file game, KHÔNG vá mã lệnh của game. Nếu một phần native không nhận diện được đúng bản game,
+riêng phần đó tự tắt và bản JASS (như v8.13) tự thay thế, không làm crash game.
+
+1) SỐ MÁU HIỆN TẠI TRÊN THANH MÁU GỐC (native)
+- Chỉ hiện MÁU HIỆN TẠI (ví dụ 2050, 45.2K, 1.2M), KHÔNG hiện máu tối đa, giống Project_ts.
+- Chữ gắn thẳng vào thanh máu gốc của mọi unit đang hiện thanh máu nên trượt theo thanh máu mượt như giao diện gốc
+  (không còn giới hạn 35 unit của chữ nổi JASS). Khi native chạy, chữ nổi JASS tự ẩn để không hiện 2 lần.
+- Nếu native không chạy: chữ nổi JASS thay thế, và từ bản này cũng CHỈ hiện máu hiện tại.
+- Bật / tắt: F7 > Tiện ích > "Số máu Unit" (có tác dụng ngay với cả native).
+
+2) SỐ COOLDOWN NATIVE TRÊN 12 Ô KỸ NĂNG
+- Đọc thẳng kỹ năng của từng nút trong bộ nhớ nên hiện số cả với skill CHƯA từng dùng lần nào (v8.13 phải dùng tay 1 lần).
+- Chữ là con của nút kỹ năng. Khi native chạy, số cooldown JASS tự ẩn.
+- Bật / tắt: F7 > Tiện ích > "Số Cooldown" (có tác dụng ngay với cả native).
+
+3) PHÍM TẮT / QUICKCAST BẰNG CLICK NATIVE
+- ClickMode=native (mặc định mới): gọi thẳng hàm bấm nút của WC3, không di chuyển con trỏ chuột.
+- ClickMode=mouse (giá trị cũ 1): nhấp chuột thật như v8.13. ClickMode=post (giá trị cũ 0): gửi thông điệp chuột.
+- QuickCast vẫn cần cú bấm chuột trái tại vị trí con trỏ sau khi chọn skill.
+
+4) FILE wc3_inv18\wc3_hotkeys.ini - MỤC [Native]
+- HpText=1 / CooldownText=1 : bật / tắt riêng phần native (0 = dùng lại bản JASS).
+- HpFontSize=0.0085, HpOffsetY=0.0, HpPosition=center (hoặc above), HpColor=0xFFFFFFFF
+- CdFontSize=0.0155, CdColor=0xFFFFE040   (màu dạng 0xAARRGGBB)
+- Sửa xong: F7 > Tiện ích > "Nạp lại INI" hoặc gõ -hkreload.
+- Nâng cấp từ v8.13: bộ cài GIỮ NGUYÊN phím bạn đã sửa. Nếu file cũ chưa có [Native], bộ cài tự thêm mục [Native] mặc định
+  vào cuối file. File cũ còn ClickMode=1 (nghĩa là mouse): muốn click native thì tự đổi thành ClickMode=native.
+  Bản mặc định mới được lưu thành wc3_inv18\wc3_hotkeys.mac_dinh.ini.
+
+5) F7 > TIỆN ÍCH
+- Ô cạnh nút "Nạp lại INI" hiện 2 dòng: số phím đã nạp từ INI, và các phần native đang chạy
+  (ví dụ "Native: Máu/CD/Click", hoặc "Native: Chờ DLL" khi chưa nạp wc3_inv18.dll).
+
+6) KIỂM TRA
+- Chạy lại install_inv18.bat, vào trận, chạy wc3_inv18\wc3_inv18_attach.exe.
+- Mở wc3_inv18\wc3_inv18.log: dòng "[native] resolve done ... HP=ON  COOLDOWN=ON  CLICK=ON" nghĩa là cả 3 phần native đã chạy.
+  Phần nào ghi OFF thì phần đó đang dùng cách cũ (JASS hoặc mouse).
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.13 (trên nền v8.12: kho phụ, Balo 90 ô, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
 1) SỐ COOLDOWN TRÊN 12 Ô KỸ NĂNG
 - Số giây hồi chiêu màu vàng hiện ngay giữa ô kỹ năng (>= 10 giây: số nguyên "12"; < 10 giây: 1 số lẻ "3.5"), cập nhật 0,1 giây.

@@ -222,4 +222,6 @@
     integer wc3mm_qolReqAct = 0
     boolean wc3mm_qolReady = false
     integer wc3mm_hkCount = -2
+    // ---- wc3mm_ v8.14: wc3mm_nativeMask = mask native tu DLL (bit0 mau, bit1 cooldown, bit2 click); -1 = chua co DLL v8.14 (wc3qol_ ghi, F7 doc)
+    integer wc3mm_nativeMask = -1
     // ===== end wc3mm =====

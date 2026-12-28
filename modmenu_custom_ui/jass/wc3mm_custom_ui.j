@@ -786,6 +786,7 @@ endfunction
 // Hiện trạng thái thật (kể cả khi người chơi vừa gõ lệnh chat -rev / -smove / -pull...)
 function wc3mm_UtilRender takes integer pid returns nothing
     local string s
+    local string ns
     if wc3mm_utilBox == null then
         return
     endif
@@ -890,13 +891,41 @@ function wc3mm_UtilRender takes integer pid returns nothing
         call BlzFrameSetText(wc3mm_utilQcBtn, s)
     endif
     if wc3mm_utilHkTxt != null and GetLocalPlayer() == Player(pid) then
+        // v8.14: 2 dong trong cung o 0.144 x 0.028 (khong de len nut khac): so phim INI + cac tinh nang native dang chay
         if wc3mm_hkCount >= 0 then
-            call BlzFrameSetText(wc3mm_utilHkTxt, "INI: |cffffcc00" + I2S(wc3mm_hkCount) + "|r phím")
+            set s = "INI: |cffffcc00" + I2S(wc3mm_hkCount) + "|r phím"
         elseif wc3mm_hkCount == -1 then
-            call BlzFrameSetText(wc3mm_utilHkTxt, "INI: |cffff4040thiếu file|r")
+            set s = "INI: |cffff4040thiếu|r"
         else
-            call BlzFrameSetText(wc3mm_utilHkTxt, "|cffb8a27aChưa có DLL|r")
+            set s = "|cffb8a27aChưa có DLL|r"
         endif
+        if wc3mm_nativeMask < 0 then
+            set s = s + "|nNative: |cffb8a27aChờ DLL|r"
+        else
+            set ns = ""
+            if ModuloInteger(wc3mm_nativeMask, 2) == 1 then
+                set ns = "Máu"
+            endif
+            if ModuloInteger(wc3mm_nativeMask / 2, 2) == 1 then
+                if ns != "" then
+                    set ns = ns + "/"
+                endif
+                set ns = ns + "CD"
+            endif
+            if wc3mm_nativeMask >= 4 then
+                if ns != "" then
+                    set ns = ns + "/"
+                endif
+                set ns = ns + "Click"
+            endif
+            if ns == "" then
+                set ns = "|cffb8a27atắt|r"
+            else
+                set ns = "|cff00ff00" + ns + "|r"
+            endif
+            set s = s + "|nNative: " + ns
+        endif
+        call BlzFrameSetText(wc3mm_utilHkTxt, s)
     endif
     if wc3mm_ctrlOwner[pid] != null then
         set s = "ĐK tạm phe khác: |cff00ff00ON|r"

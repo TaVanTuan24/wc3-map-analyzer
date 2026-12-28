@@ -1,4 +1,4 @@
-    // ===== wc3qol v8.13: so cooldown tren 12 o ky nang + so mau tren dau unit (TextTag, toi da 35) + cau noi phim tat / QuickCast (wc3_inv18.dll) =====
+    // ===== wc3qol v8.14 (v8.13 + native Project_ts: so mau hien tai tren thanh mau goc, cooldown doc CAbility, click native): so cooldown tren 12 o ky nang + so mau tren dau unit (TextTag, toi da 35) + cau noi phim tat / QuickCast (wc3_inv18.dll) =====
     //   Moi frame / TextTag chi doi theo du lieu cua GetLocalPlayer() (khong lech khi choi mang). O ky nang -> skill = wc3ac_FindAbilForSlot (tinh dong bo 0.10s).
     constant real wc3qol_CD_TICK = 0.10
     constant real wc3qol_CD_FONT = 0.017
@@ -35,4 +35,9 @@
     integer wc3qol_probeT = 0
     integer wc3qol_modalSent = -1
     integer wc3qol_maskSent = -1
+    // v8.14 native (DLL 7801 -> 1000 + mask: bit0 so mau native, bit1 cooldown native, bit2 click native); wc3mm_nativeMask = ban sao cho F7 (-1 = chua co DLL v8.14)
+    integer wc3qol_nativeMask = 0
+    boolean wc3qol_natCleared = false
+    boolean wc3qol_natHpOn = false
+    boolean wc3qol_natCdOn = false
     // ===== end wc3qol =====

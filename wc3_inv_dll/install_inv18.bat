@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.13 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.14 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
 echo   DLL nap tu ben ngoai (attach), KHONG dat DLL nao vao x86\
 echo ============================================================
 echo.
@@ -82,6 +82,8 @@ for %%I in ("%~dp0wc3_inv18") do set "SRC_D=%%~fI"
 for %%I in ("%ROOT%\wc3_inv18") do set "DST_D=%%~fI"
 if /i "%SRC_D%"=="%DST_D%" (
   echo [OK] wc3_inv18\ da nam san trong thu muc game
+  rem --- v8.14: goi da giai nen thang vao thu muc game -> wc3_hotkeys.ini cu co the da bi ghi de khi giai nen ---
+  call :nativeini
 ) else (
   rem --- v8.13: giu nguyen wc3_hotkeys.ini nguoi dung da sua (ban mac dinh moi -> wc3_hotkeys.mac_dinh.ini) ---
   set "HK_KEEP="
@@ -96,6 +98,7 @@ if /i "%SRC_D%"=="%DST_D%" (
     del /f /q "%TEMP%\wc3_hotkeys_user_keep.ini" >nul 2>nul
     echo [OK] Giu nguyen wc3_inv18\wc3_hotkeys.ini cua ban - ban mac dinh moi: wc3_hotkeys.mac_dinh.ini
   )
+  call :nativeini
 )
 
 rem --- v7.1: So Tay Ghep Do F8 - file cong thuc mau -> <Documents>\Warcraft III\CustomMapData\wc3mm_craft.pld ---
@@ -144,11 +147,40 @@ echo   CAI DAT XONG. Mo game bang ban 32-bit (x86), vao Custom Game,
 echo   bat dau tran, roi chay wc3_inv18\wc3_inv18_attach.exe.
 echo   Chon Hero: 8 o kho do phu hien ngang phia tren thong tin Hero.
 echo   Phim tat / QuickCast: sua wc3_inv18\wc3_hotkeys.ini, F7 ^> Tien ich ^> Nap lai INI.
+echo   v8.14 native: ClickMode=native trong wc3_hotkeys.ini; kiem tra wc3_inv18\wc3_inv18.log dong "[native] resolve done".
 echo   F8 hoac -ghep: So Tay Ghep Do ^(doc Documents\Warcraft III\CustomMapData\wc3mm_craft.pld^).
 echo   Xem HUONG_DAN_CAI_DAT.txt. Go cai dat: uninstall_inv18.bat
 echo ============================================================
 pause
 
+exit /b 0
+
+:nativeini
+rem --- v8.14: wc3_hotkeys.ini tu v8.13 (chua co [Native]) -> them muc [Native] mac dinh vao CUOI file, KHONG doi phim cua ban ---
+if not defined DST_D exit /b 0
+if not exist "%DST_D%\wc3_hotkeys.ini" exit /b 0
+findstr /i /c:"[Native]" "%DST_D%\wc3_hotkeys.ini" >nul 2>nul
+if errorlevel 1 (
+  if not exist "%DST_D%\wc3_hotkeys.mac_dinh.ini" if exist "%SRC_D%\wc3_hotkeys.ini" copy /y "%SRC_D%\wc3_hotkeys.ini" "%DST_D%\wc3_hotkeys.mac_dinh.ini" >nul
+  >>"%DST_D%\wc3_hotkeys.ini" echo.
+  >>"%DST_D%\wc3_hotkeys.ini" echo [Native]
+  >>"%DST_D%\wc3_hotkeys.ini" echo ; ===== v8.14: tinh nang native kieu Project_ts - tu dong them boi install_inv18.bat =====
+  >>"%DST_D%\wc3_hotkeys.ini" echo HpText=1
+  >>"%DST_D%\wc3_hotkeys.ini" echo CooldownText=1
+  >>"%DST_D%\wc3_hotkeys.ini" echo HpFontSize=0.0085
+  >>"%DST_D%\wc3_hotkeys.ini" echo HpOffsetY=0.0
+  >>"%DST_D%\wc3_hotkeys.ini" echo HpPosition=center
+  >>"%DST_D%\wc3_hotkeys.ini" echo HpColor=0xFFFFFFFF
+  >>"%DST_D%\wc3_hotkeys.ini" echo CdFontSize=0.0155
+  >>"%DST_D%\wc3_hotkeys.ini" echo CdColor=0xFFFFE040
+  echo [OK] wc3_hotkeys.ini cua ban la ban v8.13 - da them muc [Native] mac dinh vao cuoi file, giu nguyen phim cua ban
+)
+findstr /i /r /c:"^ClickMode=1[ ]*$" /c:"^ClickMode=mouse" "%DST_D%\wc3_hotkeys.ini" >nul 2>nul
+if not errorlevel 1 (
+  echo [LUU Y] wc3_hotkeys.ini cua ban dang ClickMode=1 ^(mouse, cach cua v8.13^).
+  echo         Muon click native kieu Project_ts: mo wc3_inv18\wc3_hotkeys.ini, doi thanh ClickMode=native
+  echo         ^(mau mac dinh v8.14: wc3_inv18\wc3_hotkeys.mac_dinh.ini^).
+)
 exit /b 0
 
 :trimdocs
