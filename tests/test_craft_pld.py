@@ -751,6 +751,35 @@ def test_v88_unit_vault_sources():
         assert k not in uv
 
 
+def test_v89_autocast_sources():
+    jd = os.path.join(CUI, "jass")
+    ac = open(os.path.join(jd, "wc3ac_autocast.j"), encoding="utf-8").read()
+    g = open(os.path.join(jd, "wc3ac_globals.j"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    assert "hashtable wc3ac_ht = null" in g and "group wc3ac_ActiveGroup = null" in g and "integer array wc3ac_LearnedAbils" in g
+    ini = fn(ac, "wc3ac_Init")
+    for s_ in ("EVENT_PLAYER_UNIT_ISSUED_ORDER", "EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER", "EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER",
+               "EVENT_PLAYER_UNIT_SPELL_CAST", "EVENT_PLAYER_UNIT_SPELL_EFFECT", "EVENT_PLAYER_UNIT_SPELL_CHANNEL",
+               "EVENT_PLAYER_UNIT_SPELL_ENDCAST", "EVENT_PLAYER_UNIT_SELECTED", "EVENT_PLAYER_UNIT_DESELECTED", "EVENT_PLAYER_MOUSE_DOWN"):
+        assert s_ in ini, s_
+    sp = fn(ac, "wc3ac_OnSpell")
+    for s_ in ("GetSpellAbilityId()", "BlzGetAbilityPosX(abilId)", "BlzGetAbilityPosY(abilId)", "py * 4 + px", "GetSpellTargetUnit()"):
+        assert s_ in sp, s_
+    md = fn(ac, "wc3ac_OnMouseDown")
+    assert "MOUSE_BUTTON_TYPE_RIGHT" in md and "wc3ac_HoverSlot[pid] >= 0" in md
+    pu = fn(ac, "wc3ac_ProcessUnit")
+    assert "ord != 0 and ord != 851983 and ord != 851993" in pu and "IsUnitHidden(u)" in pu and "IsUnitPaused(u)" in pu
+    tc = fn(ac, "wc3ac_TryCast")
+    assert "BlzGetUnitAbilityManaCost(u, abilId, lvl - 1)" in tc and "IssueImmediateOrderById(u, ord)" in tc
+    assert "GetRandomInt(1, n) == 1" in fn(ac, "wc3ac_PickTarget")
+    bu = fn(ac, "wc3ac_BuildUI")
+    assert "ORIGIN_FRAME_COMMAND_BUTTON" in bu and "BlzFrameSetEnable(gl, false)" in bu
+    assert "GetLocalPlayer() == Player(pid)" in fn(ac, "wc3ac_UpdateGlow")
+    assert "call BlzFrameSetLevel" not in ac
+    for k in ("OSKEY_F6", "OSKEY_F7", "OSKEY_F8"):
+        assert k not in ac
+
+
 # ---------------------------------------------------------------- v8.9
 _V89_SIG = """function fw takes integer i1,integer i2,integer i3,integer i4,integer i5,integer i6,integer FS,string hS,boolean gw returns integer
 local integer i=jP()

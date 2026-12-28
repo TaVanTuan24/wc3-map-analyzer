@@ -1,3 +1,27 @@
+THAY ĐỔI Ở BẢN v8.9 (trên nền v8.8: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
+1) AUTO-CAST MỌI SKILL - CHUỘT PHẢI LÊN Ô KỸ NĂNG
+- Áp dụng cho mọi unit thuộc người chơi (Hero và lính, kể cả unit hồi sinh từ -rev).
+- Lần đầu dùng tay một skill trong trận, hệ thống tự học lệnh của skill đó (skill kích hoạt ngay / chọn điểm / chọn unit,
+  đánh địch hay buff đồng minh, vị trí ô trên khung kỹ năng). Từ lần sau chỉ cần chuột phải lên ô skill đó.
+- Chuột phải lên ô kỹ năng của unit đang chọn = BẬT / TẮT Auto-Cast skill đó cho unit đó.
+  Ô skill đang bật Auto-Cast có viền vàng. Có thông báo "Auto-Cast BẬT: <tên skill>" / "Auto-Cast TẮT: <tên skill>".
+- Nếu ô chưa được học: "Hãy dùng tay skill ở ô này 1 lần để học lệnh, rồi chuột phải lại để bật Auto-Cast."
+- Dự phòng: gõ -ac trong chat để bật / tắt skill ở ô kỹ năng đang rê chuột (nếu chuột phải không ăn trên máy nào đó).
+- Skill vốn đã có Auto-Cast gốc của Warcraft (ví dụ mũi tên lửa, hồi máu) được giữ nguyên, không bị can thiệp.
+
+2) KHI NÀO TỰ DÙNG SKILL
+- Mỗi 0,25 giây kiểm tra các unit có ít nhất 1 skill bật Auto-Cast.
+- Chỉ tự dùng khi unit đang đứng yên, đang đánh hoặc đang giữ vị trí. Unit đang chạy, đang tuần tra,
+  đang niệm skill khác, đang bị ẩn (ví dụ đang cất trong Kho Unit) hoặc đang tạm dừng thì bỏ qua.
+- Skill chỉ tự dùng khi đã hồi chiêu và đủ mana; mỗi unit dùng tối đa 1 skill mỗi lần kiểm tra.
+- Skill kích hoạt ngay: tự dùng. Skill cần chọn điểm / chọn unit: chọn ngẫu nhiên 1 mục tiêu hợp lệ trong tầm cast
+  (địch còn sống, không phải unit ảo, không bất tử, đang nhìn thấy; ưu tiên unit thường, nếu không có mới chọn công trình địch;
+  skill buff đồng minh chọn unit đồng minh, có thể gồm chính nó).
+
+3) CÀI ĐẶT
+- Chép đè cả gói như các bản trước (chỉ Scripts\blizzard.j thay đổi; wc3_inv18.dll giống hệt v8.5 / v8.8).
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.8 (trên nền v8.7: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
 1) KHO UNIT 90 Ô (3 trang x 30 ô) - NÚT NHỎ "Kho X/90" TRÊN GÓC PHẢI KHUNG KỸ NĂNG
 - Một nút nhỏ viền vàng "Kho 0/90" nằm ngay trên góc trên-phải khung kỹ năng (command card), giống viên thuốc "2.5h".
