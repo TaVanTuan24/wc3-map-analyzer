@@ -945,7 +945,10 @@ def test_v811_autocast_fix_glow_revert_and_f7_kho_toggle():
     # nut Kho + khung ghim = v8.9
     v89 = lambda f: subprocess.run(["git", "-C", ROOT, "show", "d0921f3:modmenu_custom_ui/jass/%s" % f], capture_output=True, text=True, encoding="utf-8").stdout
     if v89("wc3cg_craft_ui.j"):
-        assert rd("wc3cg_craft_ui.j") == v89("wc3cg_craft_ui.j") and rd("wc3cg_globals.j") == v89("wc3cg_globals.j")
+        # v8.17: cho phep them dong dong bo HUD khi mo / dong F8; phan con lai van bang v8.9
+        cg_now = rd("wc3cg_craft_ui.j")
+        cg_cmp = re.sub(r"\n    // v8\.17:[^\n]*\n    call wc3mm_SyncModalHud(?:For|Req)\(pid\)", "", cg_now)
+        assert cg_cmp == v89("wc3cg_craft_ui.j") and rd("wc3cg_globals.j") == v89("wc3cg_globals.j")
     # v8.12: nut Kho chuyen len tren minimap (xem test_v812_*); van khong co code widescreen v8.10
     assert "PlaceToggle" not in uv and "wc3uv_cliW" not in ug and "BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMLEFT, 0.084, 0.1628)" in uv
     # F7 bat / tat nut Kho
@@ -954,7 +957,9 @@ def test_v811_autocast_fix_glow_revert_and_f7_kho_toggle():
     assert '"Nút Kho Unit: TẮT", 0.196, -0.212, 0.136, 0.028, 665)' in fn(mm, "wc3mm_UtilBuildUI")   # v8.12: mac dinh TAT
     assert 'ExecuteFunc("wc3uv_BtnToggleReq")' in fn(mm, "wc3mm_UtilClick")
     assert "set wc3mm_uvBtnOff[i] = true" in fn(uv, "wc3uv_Init") and "set wc3mm_uvReady = true" in fn(uv, "wc3uv_Init")   # v8.12: mac dinh TAT
-    assert "BlzFrameSetVisible(wc3uv_toggle, not wc3mm_uvBtnOff[lp])" in fn(uv, "wc3uv_ApplyBtnLocal")
+    ab_uv = fn(uv, "wc3uv_ApplyBtnLocal")
+    assert ("BlzFrameSetVisible(wc3uv_toggle, not wc3mm_uvBtnOff[lp])" in ab_uv
+            or "BlzFrameSetVisible(wc3uv_toggle, (not wc3mm_uvBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))" in ab_uv)
     assert "call BlzFrameSetLevel" not in ac + uv + mm
 
 
@@ -1116,7 +1121,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.16 ' in csrc
+    assert 'L("wc3_inv18 v8.17 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1124,3 +1129,40 @@ def test_v815_native_show_and_defaults():
     assert p.returncode == 0 and "verify_offsets_v815: PASS" in p.stdout, p.stdout + p.stderr
     assert "RTTI .?AVCSimpleGlueFrame@@" in p.stdout and "RTTI .?AVCSpriteFrame@@" in p.stdout
     assert "[FAIL]" not in p.stdout
+
+
+def test_v817_modal_hud_zorder():
+    """v8.17: F7 / F8 dang mo -> an thanh kho phu 8 o + nut/bang Balo / Kho Unit; khong dung BlzFrameSetLevel.
+    Bat/tat Nut Balo / Nut Kho Unit khi F7 mo van giu nut an cho den khi F7 dong."""
+    jd = os.path.join(CUI, "jass")
+    rd = lambda n: open(os.path.join(jd, n), encoding="utf-8").read()
+    mm, bp, cg, uv = rd("wc3mm_custom_ui.j"), rd("wc3bp_backpack_ui.j"), rd("wc3cg_craft_ui.j"), rd("wc3uv_unit_vault.j")
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    nocom = lambda s: "\n".join(l.split("//")[0] for l in s.splitlines())
+    blob = nocom(mm + bp + cg + uv)
+    assert not re.search(r"^\s*call\s+BlzFrameSetLevel", blob, re.M)
+    iso = nocom(fn(mm, "wc3mm_IsModalOpen"))
+    assert "return wc3mm_open[pid] or wc3mm_cgOpen[pid]" in iso
+    # F7 mo / dong dong bo qua ExecuteFunc (wc3bp nam sau wc3mm)
+    assert "call wc3mm_SyncModalHudReq(pid)" in nocom(fn(mm, "wc3mm_Open"))
+    assert "call wc3mm_SyncModalHudReq(pid)" in nocom(fn(mm, "wc3mm_Close"))
+    req = nocom(fn(mm, "wc3mm_SyncModalHudReq"))
+    assert 'ExecuteFunc("wc3mm_SyncModalHud")' in req and "set wc3mm_modalPid = pid" in req
+    # F8 mo / dong cung dong bo HUD
+    for name in ("wc3cg_Open", "wc3cg_Close"):
+        body = nocom(fn(cg, name))
+        assert "wc3mm_SyncModalHudFor(pid)" in body or "wc3mm_SyncModalHudReq(pid)" in body, name
+    sy = nocom(fn(bp, "wc3mm_SyncModalHudFor"))
+    assert "set modal = wc3mm_IsModalOpen(pid)" in sy
+    assert "call BlzFrameSetVisible(wc3mm_invPanel, show)" in sy and "set show = false" in sy
+    assert "call BlzFrameSetVisible(wc3bp_toggle, (not wc3mm_bpBtnOff[pid]) and (not modal))" in sy
+    assert "set wc3mm_bpOpen[pid] = false" in sy and "BlzFrameSetVisible(wc3bp_panel, false)" in sy
+    assert 'ExecuteFunc("wc3uv_SyncModalHud")' in sy and "wc3mm_uvReady" in sy
+    uvh = nocom(fn(uv, "wc3uv_SyncModalHud"))
+    assert "call wc3uv_Close(pid)" in uvh and "call wc3uv_ApplyBtnLocal()" in uvh
+    assert "wc3mm_IsModalOpen(pid)" in uvh
+    # tick 0.20s khong hien lai thanh kho phu khi F7 / F8 mo
+    assert "if show and wc3mm_IsModalOpen(pid) then" in nocom(fn(mm, "wc3mm_InvRender"))
+    # bat/tat nut trong F7 > Tien ich chi doi co; nut van an khi modal
+    assert "BlzFrameSetVisible(wc3bp_toggle, (not wc3mm_bpBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))" in nocom(fn(bp, "wc3bp_ApplyBtnLocal"))
+    assert "BlzFrameSetVisible(wc3uv_toggle, (not wc3mm_uvBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))" in nocom(fn(uv, "wc3uv_ApplyBtnLocal"))

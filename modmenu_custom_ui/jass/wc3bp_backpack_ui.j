@@ -1370,8 +1370,9 @@ function wc3bp_ApplyBtnLocal takes nothing returns nothing
     if wc3bp_toggle == null or lp < 0 or lp >= bj_MAX_PLAYERS then
         return
     endif
-    call BlzFrameSetVisible(wc3bp_toggle, not wc3mm_bpBtnOff[lp])
-    if wc3mm_bpBtnOff[lp] and wc3bp_tip != null then
+    // v8.17: F7 / F8 dang mo -> nut van an (bat/tat trong F7 > Tien ich chi doi co; dong F7 moi hien theo co)
+    call BlzFrameSetVisible(wc3bp_toggle, (not wc3mm_bpBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))
+    if (wc3mm_bpBtnOff[lp] or wc3mm_IsModalOpen(lp)) and wc3bp_tip != null then
         call BlzFrameSetVisible(wc3bp_tip, false)
     endif
 endfunction
@@ -1439,6 +1440,9 @@ function wc3bp_Open takes integer pid returns nothing
         call BlzFrameSetVisible(wc3bp_panel, true)
     endif
     call wc3bp_Render(pid)
+    // v8.17: mo Balo da dong F7 / F8 (neu dang mo) -> hien lai kho phu 8 o + nut Balo / Kho Unit
+    // (ham dong bo nam cuoi file nay, SAU wc3bp_Open -> goi qua ExecuteFunc)
+    call wc3mm_SyncModalHudReq(pid)
 endfunction
 
 function wc3bp_Toggle takes integer pid returns nothing
@@ -1538,7 +1542,7 @@ function wc3bp_OnHover takes nothing returns nothing
         // v8.12: tooltip nut nho "Balo X/90"
         if wc3bp_tip != null and GetLocalPlayer() == Player(pid) then
             call BlzFrameSetText(wc3bp_tipTxt, "Balo đồ (" + I2S(wc3bp_Count(pid)) + "/90) - Bấm để mở/đóng")
-            call BlzFrameSetVisible(wc3bp_tip, BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER and not wc3mm_bpBtnOff[pid])
+            call BlzFrameSetVisible(wc3bp_tip, BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER and not wc3mm_bpBtnOff[pid] and not wc3mm_IsModalOpen(pid))
         endif
         set f = null
         return
@@ -1945,4 +1949,72 @@ function wc3bp_Init takes nothing returns nothing
     set ds = null
     set e = null
     set b = null
+endfunction
+
+// ---------------------------------------------------------------------------
+// v8.17: F7 (Mod Menu) / F8 (So Tay Ghep Do) dang mo -> an thanh kho phu 8 o (+ tooltip), nut nho "Balo X/90",
+// "Kho X/90" (+ tooltip) va dong bang Balo / Kho Unit 90 o neu dang mo, de chung khong de len F7 / F8 va khong an click.
+// Khong doi frame level (gay crash 1.31.1). Dat o cuoi wc3bp (sau wc3mm) ; wc3mm / wc3bp_Open goi qua ExecuteFunc.
+// Chi doi frame cua nguoi choi tai cho; co mo/dong la trang thai dong bo.
+function wc3mm_SyncModalHudFor takes integer pid returns nothing
+    local boolean modal
+    local unit u
+    local boolean show
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    set modal = wc3mm_IsModalOpen(pid)
+    if modal then
+        // bang Balo 90 o dang mo -> dong (giong wc3bp_Close)
+        if wc3mm_bpOpen[pid] then
+            set wc3mm_bpOpen[pid] = false
+            set wc3bp_sellOn[pid] = false
+            set wc3bp_hov[pid] = -1
+            if wc3bp_panel != null and GetLocalPlayer() == Player(pid) then
+                call BlzFrameSetVisible(wc3bp_panel, false)
+            endif
+        endif
+    endif
+    // Kho Unit (wc3uv nam SAU wc3bp; co the khong co trong goi chi F7+Balo+F8): wc3uv_SyncModalHud dong bang 90 o neu modal,
+    // va an / hien nut "Kho X/90" theo co. Chi goi khi wc3uv_Init da chay (wc3mm_uvReady).
+    if wc3mm_uvReady then
+        set wc3mm_modalPid = pid
+        call ExecuteFunc("wc3uv_SyncModalHud")
+    endif
+    if GetLocalPlayer() != Player(pid) then
+        return
+    endif
+    // nut nho "Balo X/90" / "Kho X/90": theo co bat/tat cua F7 > Tien ich, luon an khi F7 / F8 mo
+    if wc3bp_toggle != null then
+        call BlzFrameSetVisible(wc3bp_toggle, (not wc3mm_bpBtnOff[pid]) and (not modal))
+        if (modal or wc3mm_bpBtnOff[pid]) and wc3bp_tip != null then
+            call BlzFrameSetVisible(wc3bp_tip, false)
+        endif
+    endif
+    // thanh kho phu 8 o (+ tooltip)
+    if wc3mm_invUIReady and wc3mm_invPanel != null then
+        if modal then
+            set show = false
+        else
+            // dieu kien hien binh thuong giong wc3mm_InvHero / wc3mm_InvRender
+            set u = wc3mm_GetSel(pid)
+            set show = false
+            if u != null then
+                set show = GetOwningPlayer(u) == Player(pid) and UnitInventorySize(u) == 6 + wc3mm_INV_EXT
+            endif
+        endif
+        set wc3mm_invShown = show
+        call BlzFrameSetVisible(wc3mm_invPanel, show)
+        if (not show) and wc3mm_invTip != null then
+            call BlzFrameSetVisible(wc3mm_invTip, false)
+        endif
+    endif
+    set u = null
+endfunction
+
+// dich ExecuteFunc tu wc3mm (wc3mm_SyncModalHudReq)
+function wc3mm_SyncModalHud takes nothing returns nothing
+    local integer pid = wc3mm_modalPid
+    set wc3mm_modalPid = -1
+    call wc3mm_SyncModalHudFor(pid)
 endfunction

@@ -2837,6 +2837,20 @@ function wc3mm_SetTab takes integer pid, integer tab returns nothing
     call wc3mm_Render(pid)
 endfunction
 
+// v8.17: F7 (Mod Menu) hoac F8 (So Tay Ghep Do) cua nguoi choi pid dang mo
+function wc3mm_IsModalOpen takes integer pid returns boolean
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return false
+    endif
+    return wc3mm_open[pid] or wc3mm_cgOpen[pid]
+endfunction
+
+// v8.17: wc3bp nam SAU wc3mm trong blizzard.j -> dong bo HUD qua ExecuteFunc (wc3mm_SyncModalHud o cuoi wc3bp_backpack_ui.j)
+function wc3mm_SyncModalHudReq takes integer pid returns nothing
+    set wc3mm_modalPid = pid
+    call ExecuteFunc("wc3mm_SyncModalHud")
+endfunction
+
 function wc3mm_Open takes integer pid, integer tab returns nothing
     if wc3mm_panel == null then
         call wc3mm_Msg(pid, "Giao diện Mod Menu chưa sẵn sàng, thử lại sau 1 giây.")
@@ -2862,6 +2876,8 @@ function wc3mm_Open takes integer pid, integer tab returns nothing
         call BlzFrameSetVisible(wc3mm_panel, true)
     endif
     call wc3mm_SetTab(pid, tab)
+    // v8.17: F7 mo -> an kho phu 8 o + nut Balo / Kho Unit
+    call wc3mm_SyncModalHudReq(pid)
 endfunction
 
 function wc3mm_Close takes integer pid returns nothing
@@ -2870,6 +2886,8 @@ function wc3mm_Close takes integer pid returns nothing
     if wc3mm_panel != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3mm_panel, false)
     endif
+    // v8.17: F7 dong -> hien lai kho phu 8 o + nut Balo / Kho Unit theo co (neu F8 khong mo)
+    call wc3mm_SyncModalHudReq(pid)
 endfunction
 
 function wc3mm_Toggle takes integer pid returns nothing
@@ -3635,6 +3653,10 @@ function wc3mm_InvRender takes nothing returns nothing
     // chi doc du lieu va doi hien thi cho nguoi choi tai cho (khong doi trang thai game)
     set u = wc3mm_InvHero(pid)
     set show = u != null
+    // v8.17: F7 / F8 dang mo -> an thanh kho phu 8 o (tick 0.20s khong duoc hien lai)
+    if show and wc3mm_IsModalOpen(pid) then
+        set show = false
+    endif
     if show != wc3mm_invShown then
         set wc3mm_invShown = show
         call BlzFrameSetVisible(wc3mm_invPanel, show)
@@ -4146,6 +4168,10 @@ function wc3mm_InvAct takes integer pid, integer ev returns nothing
     if pid < 0 or pid >= bj_MAX_PLAYERS then
         return
     endif
+    // v8.17: F7 / F8 dang mo -> bo qua click chuot theo toa do cua DLL len o kho (thanh kho phu dang an); 900 = dung item dang cho
+    if ev != 900 and wc3mm_IsModalOpen(pid) then
+        return
+    endif
     if ev >= 100 and ev <= 113 then
         call wc3mm_InvRightSlot(pid, ev - 100)
     elseif ev >= 200 and ev <= 205 then
@@ -4314,6 +4340,10 @@ function wc3mm_InvOnClick takes nothing returns nothing
         return
     endif
     set f = null
+    // v8.17: F7 / F8 dang mo -> bo qua click len o kho phu
+    if wc3mm_IsModalOpen(pid) then
+        return
+    endif
     if act >= 600 and act < 600 + wc3mm_INV_EXT then
         call wc3mm_InvLeftSlot(pid, 6 + act - 600)
     elseif act >= 700 and act < 706 then
@@ -4383,6 +4413,10 @@ function wc3mm_InvOnHover takes nothing returns nothing
         set s = act - 700
     endif
     if s < 0 then
+        return
+    endif
+    // v8.17: F7 / F8 dang mo -> khong hien tooltip kho phu
+    if enter and wc3mm_IsModalOpen(pid) then
         return
     endif
     if enter then

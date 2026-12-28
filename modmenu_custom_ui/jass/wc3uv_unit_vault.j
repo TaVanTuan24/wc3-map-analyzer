@@ -455,6 +455,8 @@ function wc3uv_Open takes integer pid returns nothing
         call BlzFrameSetVisible(wc3uv_panel, true)
     endif
     call wc3uv_Render(pid)
+    // v8.17: mo Kho Unit da dong F7 / F8 (neu dang mo) -> hien lai kho phu 8 o + nut Balo / Kho Unit
+    call wc3mm_SyncModalHudFor(pid)
 endfunction
 
 function wc3uv_Toggle takes integer pid returns nothing
@@ -522,7 +524,7 @@ function wc3uv_OnHover takes nothing returns nothing
         if wc3uv_tip != null and GetLocalPlayer() == Player(pid) then
             set n = wc3uv_Count(pid)
             call BlzFrameSetText(wc3uv_tipTxt, "Kho Unit (" + I2S(n) + "/90) - Bấm để mở/đóng")
-            call BlzFrameSetVisible(wc3uv_tip, enter and not wc3mm_uvBtnOff[pid])
+            call BlzFrameSetVisible(wc3uv_tip, enter and not wc3mm_uvBtnOff[pid] and not wc3mm_IsModalOpen(pid))
         endif
         return
     endif
@@ -549,8 +551,9 @@ function wc3uv_ApplyBtnLocal takes nothing returns nothing
     if wc3uv_toggle == null or lp < 0 or lp >= bj_MAX_PLAYERS then
         return
     endif
-    call BlzFrameSetVisible(wc3uv_toggle, not wc3mm_uvBtnOff[lp])
-    if wc3mm_uvBtnOff[lp] and wc3uv_tip != null then
+    // v8.17: F7 / F8 dang mo -> nut van an (bat/tat trong F7 > Tien ich chi doi co; dong F7 moi hien theo co)
+    call BlzFrameSetVisible(wc3uv_toggle, (not wc3mm_uvBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))
+    if (wc3mm_uvBtnOff[lp] or wc3mm_IsModalOpen(lp)) and wc3uv_tip != null then
         call BlzFrameSetVisible(wc3uv_tip, false)
     endif
 endfunction
@@ -816,4 +819,24 @@ function wc3uv_Init takes nothing returns nothing
     // UI sau wc3bp_BuildUI (0.15s)
     call TimerStart(CreateTimer(), 0.20, false, function wc3uv_BuildUI)
     set e = null
+endfunction
+
+// ---------------------------------------------------------------------------
+// v8.17: dich ExecuteFunc tu wc3mm_SyncModalHudFor (cuoi wc3bp). F7 / F8 dang mo -> dong bang Kho Unit 90 o neu dang mo,
+// an nut nho "Kho X/90" (+ tooltip); ca F7 va F8 dong -> nut hien lai theo co wc3mm_uvBtnOff (F7 > Tien ich).
+function wc3uv_SyncModalHud takes nothing returns nothing
+    local integer pid = wc3mm_modalPid
+    local integer lp = GetPlayerId(GetLocalPlayer())
+    local boolean modal
+    set wc3mm_modalPid = -1
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    set modal = wc3mm_IsModalOpen(pid)
+    if modal and wc3uv_open[pid] then
+        call wc3uv_Close(pid)
+    endif
+    if lp == pid and wc3uv_toggle != null then
+        call wc3uv_ApplyBtnLocal()
+    endif
 endfunction

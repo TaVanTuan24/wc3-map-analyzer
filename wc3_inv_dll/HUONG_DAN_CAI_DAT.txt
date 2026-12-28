@@ -1,3 +1,14 @@
+THAY ĐỔI Ở BẢN v8.17 (trên nền v8.16: native máu / cooldown / click)
+- KHI MỞ F7 (Mod Menu) HOẶC F8 (Sổ Tay Ghép Đồ): thanh kho phụ 8 ô (kèm tooltip) và hai nút nhỏ
+  "Balo X/90", "Kho X/90" tự ẩn, nên không còn đè lên bảng F7 / F8 và không ăn click.
+  Nếu bảng Balo hoặc Kho Unit 90 ô đang mở thì cũng được đóng lại.
+- KHI ĐÓNG CẢ F7 VÀ F8: thanh kho phụ 8 ô hiện lại như bình thường; nút "Balo X/90" / "Kho X/90"
+  hiện lại theo lựa chọn BẬT/TẮT trong F7 > Tiện ích (mặc định vẫn TẮT).
+- Bật/tắt "Nút Balo" / "Nút Kho Unit" khi đang ở trong F7 > Tiện ích: chỉ đổi lựa chọn, nút vẫn ẩn
+  cho tới khi đóng F7, rồi hiện/ẩn theo lựa chọn mới.
+- Không dùng BlzFrameSetLevel (gây crash 1.31.1). DLL giữ nguyên tính năng của v8.16, chỉ đổi chuỗi phiên bản;
+  log khởi động ghi "wc3_inv18 v8.17".
+
 THAY ĐỔI Ở BẢN v8.16 (trên nền v8.15: native máu / cooldown / click kiểu Project_ts)
 - SỐ MÁU: đã kiểm tra trực tiếp trong trận WC3 1.31.1.12164 (Wine). Số máu HIỆN TẠI hiện rõ màu trắng
   ở giữa thanh máu gốc của unit (ảnh kiểm tra: 625 trên Blood Mage, 725 trên unit bên cạnh).

@@ -1389,6 +1389,8 @@ function wc3cg_Close takes integer pid returns nothing
     endif
     // v8.1: dong F8 -> hien lai khung ghim (neu co)
     call wc3cg_PinRender(pid)
+    // v8.17: F8 dong -> hien lai kho phu 8 o + nut Balo / Kho Unit theo co (neu F7 khong mo)
+    call wc3mm_SyncModalHudFor(pid)
 endfunction
 
 function wc3cg_Open takes integer pid returns nothing
@@ -1415,6 +1417,8 @@ function wc3cg_Open takes integer pid returns nothing
     // v8.1: F8 de len vung khung ghim -> an khung ghim khi F8 mo
     call wc3cg_PinRender(pid)
     call wc3cg_Render(pid)
+    // v8.17: F8 mo -> an kho phu 8 o + nut Balo / Kho Unit (+ dong bang Balo / Kho Unit neu dang mo)
+    call wc3mm_SyncModalHudFor(pid)
 endfunction
 
 function wc3cg_Toggle takes integer pid returns nothing
