@@ -1066,8 +1066,8 @@ def test_v814_native_sources():
     csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
     ini = open(os.path.join(ROOT, "wc3_inv_dll", "wc3_hotkeys.ini"), "rb").read().decode("utf-8-sig")
     fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
-    # 1) 17 mau AOB khop dung 1 lan tren 12164 (va 12173 neu co dump)
-    assert len(re.findall(r'^\s*AOBDEF\(\s*"[^"]+"\s*,\s*"[^"]+"\s*\)\s*,?\s*$', csrc, re.M)) == 17
+    # 1) 18 mau AOB (17 cua v8.14 + FrameCtor cua v8.16) khop dung 1 lan tren 12164 (va 12173 neu co dump)
+    assert len(re.findall(r'^\s*AOBDEF\(\s*"[^"]+"\s*,\s*"[^"]+"\s*\)\s*,?\s*$', csrc, re.M)) == 18
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v814.py")
     p = subprocess.run([sys.executable, vp], capture_output=True, text=True)
     assert p.returncode == 0 and "verify_offsets_v814: PASS" in p.stdout, p.stdout + p.stderr
@@ -1116,7 +1116,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.15 ' in csrc
+    assert 'L("wc3_inv18 v8.16 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")

@@ -1,4 +1,4 @@
-// wc3_inv18 v8.15 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.16 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -6,6 +6,7 @@
 // Zero writes to .text. No hardcoded build RVAs: everything is found at runtime.
 // v8.14: native HP numbers / command-card cooldown / native click via unique AOB + RTTI, main-thread only (JASS 7801).
 // v8.15: CSimpleFontString ctor show=1 (region enters the draw list -> HP numbers drawn); cooldown glue-frame parent (live test: still not drawn).
+// v8.16: cooldown text child of a plain CSimpleFrame overlay (parent = CCommandButton, created after the cooldown glue frame).
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -668,7 +669,7 @@ typedef void *(__attribute__((thiscall)) *ninvbtn_t)(void *, int);
 
 /* AOBDEF lines are parsed by checks/verify_offsets_v814.py (keep one per line, pattern in upper-case hex, ?? = wildcard) */
 enum { A_GAMEUI, A_CMDGRID, A_INVBTN, A_CDCHAIN, A_LIFE, A_UNITPS, A_PSREL, A_FSALLOC, A_SETFONT, A_MFONT, A_SETCOLOR,
-       A_SETPOINT, A_SETTEXT, A_SHADOW, A_CLICK, A_RLIST, A_RPARENT, A_N };
+       A_SETPOINT, A_SETTEXT, A_SHADOW, A_CLICK, A_RLIST, A_RPARENT, A_FRCTOR, A_N };
 typedef struct { const char *name; const char *pat; } aobdef;
 #define AOBDEF(n, p) { n, p }
 static const aobdef AOB[A_N] = {
@@ -689,18 +690,21 @@ static const aobdef AOB[A_N] = {
   AOBDEF("ButtonClick",    "55 8B EC 6A FF 68 ?? ?? ?? ?? 64 A1 00 00 00 00 50 83 EC 14 A1 ?? ?? ?? ?? 33 C5 50 8D 45 F4 64 A3 00 00 00 00 8B 91 ?? ?? ?? ?? 85 D2 74 32 C7 45 E4 00 00 00 00 C7 45 E0"),
   AOBDEF("RegionList",     "8B 8F D4 00 00 00 56 F6 C1 01 75 08 85 C9 74 04 33 F6 EB 05 BE 01 00 00 00"),
   AOBDEF("RegionParent",   "56 8B F1 57 8B 7D 08 8B 8E 80 00 00 00 3B CF 74 71"),
+  AOBDEF("FrameCtor",      "55 8B EC 6A FF 68 ?? ?? ?? ?? 64 A1 00 00 00 00 50 51 53 56 57 A1 ?? ?? ?? ?? 33 C5 50 8D 45 F4 64 A3 00 00 00 00 8B F1 89 75 F0 E8 ?? ?? ?? ?? C7 06 ?? ?? ?? ?? 8D 86 D0 00 00 00 C7 86 A0 00 00 00 00 00 00 00 C7 86 A4 00 00 00 00 00 00 00"),
 };
 #define AOB_MAXLEN 128
 static unsigned char g_pb[A_N][AOB_MAXLEN], g_pmk[A_N][AOB_MAXLEN]; static int g_pl[A_N];
 static uintptr_t g_aob[A_N]; static int g_aobn[A_N];
-enum { R_FS, R_STATBAR, R_PRESEL, R_CMDBTN, R_GLUE, R_SPRITE, R_N };
-static const char *RTTI_NAME[R_N] = { ".?AVCSimpleFontString@@", ".?AVCStatBar@@", ".?AVCPreselectUI@@", ".?AVCCommandButton@@", ".?AVCSimpleGlueFrame@@", ".?AVCSpriteFrame@@" };
+enum { R_FS, R_STATBAR, R_PRESEL, R_CMDBTN, R_GLUE, R_SPRITE, R_FRAME, R_N };
+static const char *RTTI_NAME[R_N] = { ".?AVCSimpleFontString@@", ".?AVCStatBar@@", ".?AVCPreselectUI@@", ".?AVCCommandButton@@", ".?AVCSimpleGlueFrame@@", ".?AVCSpriteFrame@@", ".?AVCSimpleFrame@@" };
 static uintptr_t g_vt[R_N]; static int g_vtn[R_N];
 
 /* resolved engine entry points / offsets */
 static ngameui_t n_gameui; static nalloc_t n_alloc; static nfsctor_t n_fsctor; static nsetfont_t n_setfont; static nmasterfont_t n_mfont;
 static nsetcolor_t n_setcolor; static nsetpoint_t n_setpoint; static nsettext_t n_settext; static nsetshadow_t n_shadow; static nclick_t n_click;
 static nalive_t n_alive; static ninvbtn_t n_invbtn;
+typedef void *(__attribute__((thiscall)) *nfrctor_t)(void *, void *);
+static nfrctor_t n_frctor; static int g_cd_overlay_ok;   /* v8.16: plain CSimpleFrame overlay for the cooldown text */
 static u32 o_cmdbar, o_grid, o_invui, o_invbar, o_btndata, o_abil, o_vfcd, o_vflife, o_unitps, o_rlist = 0xD4, o_rparent = 0x80;
 static uintptr_t g_ps_cnt, g_ps_arr, g_mfont_str;
 static int g_nat_res;                                       /* 0 = not tried, 1 = resolved (some features may be off) */
@@ -710,7 +714,7 @@ static int g_nat_hp_dead, g_nat_cd_dead, g_nat_click_dead;  /* disabled after a 
 /* [Native] INI settings (wc3_hotkeys.ini) */
 static int g_ni_hp = 1, g_ni_cd = 1, g_ni_hp_above = 0, g_click_native = 1;
 static float g_ni_hp_h = 0.0095f, g_ni_hp_y = 0.0f, g_ni_cd_h = 0.0155f;
-static u32 g_ni_hp_col = 0xFFFFFFFFu, g_ni_cd_col = 0xFFFFE040u;
+static u32 g_ni_hp_col = 0xFFFFFFFFu, g_ni_cd_col = 0xFFFFFF66u;
 static volatile LONG g_nat_restyle = 0, g_nat_forget = 0;
 static char g_fontpath[260];
 static u32 g_nat_ticks, g_nat_hp_created, g_nat_cd_created, g_nat_clicks;
@@ -854,6 +858,16 @@ static void nat_resolve(void) {
         if (rdu(m + 67) != o_btndata) o_btndata = 0;
     }
     L("[native] CD: GameUI+0x%X CCommandBar, +0x%X grid, button+0x%X data, data+0x%X CAbility, cooldown vfunc +0x%X", o_cmdbar, o_grid, o_btndata, o_abil, o_vfcd);
+    /* v8.16: CSimpleFrame::ctor(parent) __thiscall, ret 4; engine callers allocate 0x120 bytes (push 0x120; call SMemAlloc) */
+    if (AOK(A_FRCTOR)) n_frctor = (nfrctor_t)g_aob[A_FRCTOR];
+    g_cd_overlay_ok = n_frctor && g_vt[R_FRAME] && g_vtn[R_FRAME] == 1;
+    /* v8.16 live test 1.31.1.12164: the CSimpleFrame overlay was created (shown 1, level 4) and the text set,
+       but the cooldown number was NOT drawn on screen -> the overlay is disabled and the text is attached directly
+       to the CCommandButton in bright white-yellow (0xFFFFFF66). */
+    g_cd_overlay_ok = 0;
+    L("[native] CD overlay: CSimpleFrame::ctor %08X (RVA %07X), CSimpleFrame vtable %08X -> overlay %s",
+      (unsigned)(uintptr_t)n_frctor, n_frctor ? (unsigned)((uintptr_t)n_frctor - g_base) : 0u, (unsigned)g_vt[R_FRAME],
+      g_cd_overlay_ok ? "ON" : "OFF (text stays on the button)");
     g_nat_cd_ok = core && AOK(A_CMDGRID) && AOK(A_CDCHAIN) && n_alive && g_vt[R_CMDBTN] && o_cmdbar && o_cmdbar < 0x1000 && o_grid && o_grid < 0x1000 &&
                   o_btndata && o_btndata < 0x1000 && o_abil && o_abil < 0x10000 && o_vfcd && o_vfcd < 0x800;
     /* ---- 3) native click */
@@ -924,7 +938,7 @@ static void fs_style(uintptr_t fs, uintptr_t parent, float h, u32 col, int pt, i
    in the draw list immediately (ctor -> 0x11FCD30 -> 0x11FF440, region+0x88 |= 1), exactly like Show(). */
 static unsigned g_fs_diag;
 static uintptr_t fs_new(uintptr_t parent, float h, u32 col, int pt, int relpt, float x, float y, int layer) {
-    void *mem = n_alloc(0xD0, "wc3_inv18_v815", 0, 0);
+    void *mem = n_alloc(0xD0, "wc3_inv18_v816", 0, 0);
     if (!mem) return 0;
     uintptr_t fs = (uintptr_t)n_fsctor(mem, (void *)parent, layer, 1);
     if (!fs) return 0;
@@ -995,14 +1009,21 @@ static void hp_blank(void) {
 }
 
 /* ---------------- 2) cooldown numbers on the 12 command buttons */
-typedef struct { uintptr_t btn, fs, par; char last[16]; } cdent;
+typedef struct { uintptr_t btn, fs, par, ov, glue_at_ov; char last[16]; } cdent;
 /* v8.15: the dark radial cooldown sweep is a CSpriteFrame (CCommandButton+0x19C) drawn through its own CSimpleGlueFrame
    (CCommandButton+0x1A0, child of the button = one frame level ABOVE the button, created lazily on the first cooldown).
    A text region of the button itself is therefore always drawn UNDER the sweep (v8.14: number dimmed ~60 %).
-   v8.15 parents the cooldown text to that glue frame (HIGHLIGHT layer 4) as soon as it exists -> drawn ON TOP of the sweep.
-   Checked every tick: glue vtable == RTTI CSimpleGlueFrame, sprite vtable == RTTI CSpriteFrame, glue+0x120 == sprite. */
+   v8.15 parented the text to that glue frame: live test showed it is NOT drawn, because CSimpleGlueFrame overrides its
+   draw and only draws the sprite, never its child regions.
+   v8.16: a plain CSimpleFrame (size 0x120, CSimpleFrame::ctor(parent) like the engine's own child frame at
+   CCommandButton+0x194) is created with parent = CCommandButton AFTER the glue frame exists, so it is registered after
+   the glue in the frame lists; it is anchored SetAllPoints-style (TOPLEFT + BOTTOMRIGHT) to the button. The cooldown text
+   is a child of this overlay (HIGHLIGHT layer 4, show 1), anchored CENTER to the button CENTER.
+   If the overlay cannot be created, the text falls back to the button itself (bright, readable but under the sweep). */
 #define O_CDSPRITE 0x19C
 #define O_CDGLUE   0x1A0
+#define O_FRPARENT 0x78
+#define CD_OVERLAY_SIZE 0x120
 static uintptr_t cd_glue(uintptr_t btn) {
     uintptr_t sp, gl;
     if (!g_vt[R_GLUE] || !g_vt[R_SPRITE]) return 0;
@@ -1019,19 +1040,46 @@ static uintptr_t cmd_button(uintptr_t ui, int s) {
     btn = RD(row + (s & 3) * 4);
     return (pok(btn) && RD(btn) == g_vt[R_CMDBTN]) ? btn : 0;
 }
+static int ov_ok(uintptr_t ov, uintptr_t btn) {
+    return pok(ov) && RD(ov) == g_vt[R_FRAME] && RD(ov + O_FRPARENT) == btn;
+}
+/* create the overlay frame for btn (inside guard). returns 0 on failure */
+static uintptr_t ov_new(uintptr_t btn) {
+    void *mem; uintptr_t ov;
+    if (!g_cd_overlay_ok) return 0;
+    mem = n_alloc(CD_OVERLAY_SIZE, "wc3_inv18_v816", 0, 0);
+    if (!mem) return 0;
+    ov = (uintptr_t)n_frctor(mem, (void *)btn);
+    if (!ov_ok(ov, btn)) { L("[native] cd overlay: ctor returned %08X (vt %08X) -> fallback to button", (unsigned)ov, ov ? (unsigned)RD(ov) : 0u); return 0; }
+    n_setpoint((void *)ov, 0, (void *)btn, 0, 0.0f, 0.0f, 1);     /* TOPLEFT -> TOPLEFT */
+    n_setpoint((void *)ov, 8, (void *)btn, 8, 0.0f, 0.0f, 1);     /* BOTTOMRIGHT -> BOTTOMRIGHT */
+    return ov;
+}
 static void cd_tick(void) {
     int restyle = g_nat_restyle & 2;
     for (int s = 0; s < 12; s++) {
         cdent *e = &g_cd[s]; uintptr_t btn = cmd_button(g_nat_ui, s), data, abil; float rem = 0.0f, tmp, *pr; char t[16];
         uintptr_t gl, par;
         if (!btn) continue;
-        gl = cd_glue(btn); par = gl ? gl : btn;
+        if (e->btn != btn) { e->ov = 0; e->glue_at_ov = 0; }          /* button object changed (forget already clears) */
+        gl = cd_glue(btn);
+        if (e->ov && !ov_ok(e->ov, btn)) e->ov = 0;
+        /* overlay must be created after the glue frame (so it is registered later = drawn later) */
+        if (gl && g_cd_overlay_ok && (!e->ov || e->glue_at_ov != gl)) {
+            uintptr_t ov = ov_new(btn);
+            if (ov) {
+                if (e->fs && e->par && e->par != ov && fs_ok(e->fs, e->par)) n_settext((void *)e->fs, "");
+                e->ov = ov; e->glue_at_ov = gl; e->fs = 0;
+                if (g_cd_glue_log < 12) { g_cd_glue_log++; L("[native] cd slot %d: overlay CSimpleFrame %08X on button %08X after glue %08X, shown %u level %u", s, (unsigned)ov, (unsigned)btn, (unsigned)gl, (unsigned)RB(ov + 0x9D), (unsigned)RD(ov + 0x90)); }
+            } else g_cd_overlay_ok = 0;
+        }
+        par = e->ov ? e->ov : btn;
         if (e->btn != btn || e->par != par || !e->fs || !fs_ok(e->fs, e->par)) {
-            if (e->fs && e->btn == btn && e->par && fs_ok(e->fs, e->par)) n_settext((void *)e->fs, "");   /* old text on the button: blank it */
-            e->btn = btn; e->par = par; e->fs = fs_new(par, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f, gl ? 4 : 3); e->last[0] = 1; e->last[1] = 0; g_nat_cd_created++;
-            if (gl && g_cd_glue_log < 12) { g_cd_glue_log++; L("[native] cd slot %d: text on cooldown glue frame %08X (sprite %08X) layer 4 -> above the sweep", s, (unsigned)gl, (unsigned)RD(btn + O_CDSPRITE)); }
+            if (e->fs && e->btn == btn && e->par && e->par != par && fs_ok(e->fs, e->par)) n_settext((void *)e->fs, "");
+            e->btn = btn; e->par = par; e->fs = fs_new(par, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f, e->ov ? 4 : 3); e->last[0] = 1; e->last[1] = 0; g_nat_cd_created++;
             if (!e->fs) continue;
-        } else if (restyle) fs_style(e->fs, par, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f);
+            if (e->ov) n_setpoint((void *)e->fs, 4, (void *)btn, 4, 0.0f, 0.0f, 1);   /* CENTER of text -> CENTER of button */
+        } else if (restyle) { fs_style(e->fs, par, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f); if (e->ov) n_setpoint((void *)e->fs, 4, (void *)btn, 4, 0.0f, 0.0f, 1); }
         if (!RB(btn + 0x9D)) continue;
         data = RD(btn + o_btndata);
         abil = pok(data) ? RD(data + o_abil) : 0;
@@ -1041,7 +1089,7 @@ static void cd_tick(void) {
         }
         if (rem > 0.05f && rem < 100000.0f) fmt_cd(rem, t); else t[0] = 0;
         if (strcmp(t, e->last)) { strcpy(e->last, t); n_settext((void *)e->fs, t);
-            if (t[0] && g_cd_diag < 6) { g_cd_diag++; L("[native] cd#%u slot %d btn %08X fs %08X rem %.2f text '%s' drawflag %u font %08X", g_cd_diag, s, (unsigned)btn, (unsigned)e->fs, (double)rem, t, (unsigned)(RD(e->fs + 0x88) & 1), (unsigned)RD(e->fs + 0x98)); } }
+            if (t[0] && g_cd_diag < 6) { g_cd_diag++; L("[native] cd#%u slot %d btn %08X fs %08X par %08X rem %.2f text '%s' drawflag %u font %08X", g_cd_diag, s, (unsigned)btn, (unsigned)e->fs, (unsigned)e->par, (double)rem, t, (unsigned)(RD(e->fs + 0x88) & 1), (unsigned)RD(e->fs + 0x98)); } }
     }
 }
 static void cd_blank(void) {
@@ -1191,7 +1239,7 @@ static void hk_trim(char **s) {
 static int hk_load(const char *why) {
     wchar_t path[MAX_PATH]; char *buf, *line, *next; FILE *f; long n;
     hkbind nb[HK_NSLOT]; int on = 1, qc = 1, cms = 30, qms = 35, mv = 1, si = 1, cn = 1, cnt = 0, sec = 0, i;
-    int ihp = 1, icd = 1, iab = 0; float ihh = 0.0095f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFE040u;
+    int ihp = 1, icd = 1, iab = 0; float ihh = 0.0095f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFFF66u;
     memset(nb, 0, sizeof nb);
     for (i = 8; i < 12; i++) nb[i].qc = 1;          /* [QuickCast] defaults: Slot8..Slot11 = 1, others 0 */
     if (!GetModuleFileNameW(g_self, path, MAX_PATH)) return -1;
@@ -1816,7 +1864,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.15 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.16 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

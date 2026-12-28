@@ -1,3 +1,18 @@
+THAY ĐỔI Ở BẢN v8.16 (trên nền v8.15: native máu / cooldown / click kiểu Project_ts)
+- SỐ MÁU: đã kiểm tra trực tiếp trong trận WC3 1.31.1.12164 (Wine). Số máu HIỆN TẠI hiện rõ màu trắng
+  ở giữa thanh máu gốc của unit (ảnh kiểm tra: 625 trên Blood Mage, 725 trên unit bên cạnh).
+- SỐ COOLDOWN: v8.16 thử tạo một CSimpleFrame riêng làm lớp phủ trên nút kỹ năng (tạo sau CSimpleGlueFrame
+  của vệt tối cooldown) rồi gắn chữ cooldown vào lớp phủ đó. Kiểm tra trực tiếp: lớp phủ được tạo
+  (log ghi overlay CSimpleFrame ... shown 1 level 4) và chữ được đặt, nhưng số cooldown KHÔNG được vẽ lên màn hình.
+  Vì vậy lớp phủ bị TẮT và chữ cooldown được gắn thẳng vào CCommandButton, màu vàng trắng sáng 0xFFFFFF66,
+  CdFontSize=0.0155. Kiểm tra lại trong trận: sau khi dùng Flame Strike, số cooldown (9.9) ĐỌC ĐƯỢC trên ô
+  Flame Strike khi vệt tối cooldown đang chạy, nhưng bị vệt tối làm tối đi một phần (không sáng như chữ máu).
+- Nếu file wc3_hotkeys.ini cũ của bạn có CdColor=0xFFFFE040 thì đổi thành CdColor=0xFFFFFF66 để chữ sáng hơn.
+- Log khởi động ghi "wc3_inv18 v8.16" và "[native] CD overlay: ... -> overlay OFF (text stays on the button)";
+  vẫn giữ dòng "[native] resolve done ... HP=ON COOLDOWN=ON CLICK=ON".
+- Không sửa file game, không vá mã lệnh (.text) của game.
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.15 (trên nền v8.14: native máu / cooldown / click kiểu Project_ts)
 - Sửa lỗi chữ không được vẽ của v8.14: CSimpleFontString được tạo với show=1 để chữ được đưa ngay
   vào danh sách vẽ của frame cha (v8.14 tạo với show=0 nên chữ tồn tại nhưng không bao giờ được vẽ).
