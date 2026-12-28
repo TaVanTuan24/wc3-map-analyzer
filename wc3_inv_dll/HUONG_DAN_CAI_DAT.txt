@@ -1,3 +1,35 @@
+THAY ĐỔI Ở BẢN v8.13 (trên nền v8.12: kho phụ, Balo 90 ô, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
+1) SỐ COOLDOWN TRÊN 12 Ô KỸ NĂNG
+- Số giây hồi chiêu màu vàng hiện ngay giữa ô kỹ năng (>= 10 giây: số nguyên "12"; < 10 giây: 1 số lẻ "3.5"), cập nhật 0,1 giây.
+- Áp dụng cho skill đã được hệ thống nhận diện (sau 1 lần dùng tay, giống Auto-Cast). Chữ không chặn chuột.
+- Bật / tắt: F7 > Tiện ích > "Số Cooldown" (mặc định BẬT).
+
+2) SỐ MÁU TRÊN ĐẦU UNIT
+- Hiện "máu hiện tại/tối đa" (ví dụ 2050/2050, 45.2K/120K, 1.2M/3.5M) trên đầu tối đa 35 unit gần tâm màn hình.
+- Ưu tiên: unit đang chọn + Hero của bạn -> Hero / Boss phe khác -> unit gần tâm camera nhất.
+- Màu: xanh lá = phe mình / đồng minh, vàng cam = Hero / Boss địch, đỏ = địch thường.
+- Chỉ dùng 35 chữ nổi (giữ lại 65 chỗ trống cho số sát thương của map, không bao giờ làm mất số damage).
+- Bật / tắt: F7 > Tiện ích > "Số máu Unit" (mặc định BẬT). Chỉnh độ cao chữ: gõ -hpz <số> (0..500, mặc định 100).
+
+3) ĐỔI PHÍM TẮT + QUICKCAST (file wc3_inv18\wc3_hotkeys.ini, cần wc3_inv18.dll MỚI)
+- Mặc định: hàng dưới khung kỹ năng Slot8..Slot11 = Q W E R (có QuickCast);
+  6 ô đồ Item0..Item5 = Alt+Q, Alt+W, Alt+A, Alt+S, Alt+Z, Alt+X (không QuickCast). Hàng trên / giữa (Move, Stop, Hold, Attack, Patrol) để trống.
+- QuickCast: bấm phím là tung chiêu ngay tại vị trí con trỏ chuột. Skill không cần mục tiêu tự bỏ qua cú bấm thêm.
+- Mở wc3_hotkeys.ini bằng Notepad để đổi phím (A..Z, 0..9, SPACE, TAB, CAPS, ~, F1..F5, NUM0..NUM9, MB4/MB5, thêm ALT+ / CTRL+ / SHIFT+),
+  rồi vào F7 > Tiện ích > "Nạp lại INI" (hoặc gõ -hkreload) - không cần thoát game.
+- KHÔNG kích hoạt khi đang gõ chat (Enter / Esc), khi mở F7 / F8 / Balo / Kho Unit, hay khi game tạm dừng / ở menu.
+- Bật / tắt riêng: F7 > Tiện ích > "Phím tắt" và "QuickCast" (mặc định BẬT). Ô bên cạnh hiện số phím đã nạp từ INI.
+- Nếu bấm phím mà không chọn được skill: tăng ClickDelayMs lên 50; QuickCast bị trượt: tăng QuickCastDelayMs lên 60 (trong [General]).
+
+4) MENU F7 CAO HƠN MỘT CHÚT
+- Khung F7 cao 0.44 -> 0.52 để thêm 2 hàng "Chiến đấu" ở cuối tab Tiện ích; các nút cũ giữ nguyên vị trí, 0 nút đè nhau.
+
+5) CÀI ĐẶT
+- Chạy lại install_inv18.bat: bản này có wc3_inv18.dll MỚI + file wc3_inv18\wc3_hotkeys.ini.
+- Nếu bạn đã có wc3_hotkeys.ini cũ, bộ cài GIỮ NGUYÊN file của bạn (bản mặc định mới lưu thành wc3_hotkeys.mac_dinh.ini).
+- Như cũ: vào trận rồi chạy wc3_inv18\wc3_inv18_attach.exe để nạp DLL (phím tắt / QuickCast chỉ chạy khi DLL đã nạp).
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.12 (trên nền v8.11: kho phụ, Balo 90 ô + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
 1) BỎ PHÍM F6 CỦA BALO (TRÙNG QUICK SAVE Ở MỘT SỐ MAP) -> NÚT NHỎ "Balo X/90"
 - Phím F6 không còn mở Balo nữa, nên không bao giờ đụng Quick Save của map.

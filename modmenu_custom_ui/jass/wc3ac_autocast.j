@@ -538,6 +538,15 @@ function wc3ac_AbilAtSlot takes unit u, integer slot, boolean guess returns inte
     return cand
 endfunction
 
+// v8.13: o slot (0..11) cua unit u -> abilId skill da hoc (cung cach giai o nhu vien vang, khong doan); 0 = khong co.
+//   Dung cho so cooldown + mask skill khong muc tieu cua QuickCast (wc3qol_); goi trong luong dong bo.
+function wc3ac_FindAbilForSlot takes unit u, integer slot returns integer
+    if u == null or slot < 0 or slot > 11 then
+        return 0
+    endif
+    return wc3ac_AbilAtSlot(u, slot, false)
+endfunction
+
 // v8.12: unit hien tren khung ky nang cua nguoi choi pid: unit chon gan nhat, khong thi unit dau tien con song trong nhom dang chon
 function wc3ac_FocusUnit takes integer pid returns unit
     local unit u = wc3ac_SelUnit[pid]

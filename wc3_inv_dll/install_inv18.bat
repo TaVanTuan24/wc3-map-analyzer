@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.12 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit 90 o + Auto-Cast moi skill (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.13 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat (1.31.1 x86)
 echo   DLL nap tu ben ngoai (attach), KHONG dat DLL nao vao x86\
 echo ============================================================
 echo.
@@ -83,8 +83,19 @@ for %%I in ("%ROOT%\wc3_inv18") do set "DST_D=%%~fI"
 if /i "%SRC_D%"=="%DST_D%" (
   echo [OK] wc3_inv18\ da nam san trong thu muc game
 ) else (
+  rem --- v8.13: giu nguyen wc3_hotkeys.ini nguoi dung da sua (ban mac dinh moi -> wc3_hotkeys.mac_dinh.ini) ---
+  set "HK_KEEP="
+  if exist "%DST_D%\wc3_hotkeys.ini" (
+    copy /y "%DST_D%\wc3_hotkeys.ini" "%TEMP%\wc3_hotkeys_user_keep.ini" >nul && set "HK_KEEP=1"
+  )
   xcopy /y /e /i "%SRC_D%" "%DST_D%" >nul
-  if errorlevel 1 (echo [LOI] Khong chep duoc wc3_inv18\) else (echo [OK] Da chep wc3_inv18\wc3_inv18.dll va wc3_inv18_attach.exe)
+  if errorlevel 1 (echo [LOI] Khong chep duoc wc3_inv18\) else (echo [OK] Da chep wc3_inv18\wc3_inv18.dll, wc3_inv18_attach.exe va wc3_hotkeys.ini)
+  if defined HK_KEEP (
+    copy /y "%SRC_D%\wc3_hotkeys.ini" "%DST_D%\wc3_hotkeys.mac_dinh.ini" >nul
+    copy /y "%TEMP%\wc3_hotkeys_user_keep.ini" "%DST_D%\wc3_hotkeys.ini" >nul
+    del /f /q "%TEMP%\wc3_hotkeys_user_keep.ini" >nul 2>nul
+    echo [OK] Giu nguyen wc3_inv18\wc3_hotkeys.ini cua ban - ban mac dinh moi: wc3_hotkeys.mac_dinh.ini
+  )
 )
 
 rem --- v7.1: So Tay Ghep Do F8 - file cong thuc mau -> <Documents>\Warcraft III\CustomMapData\wc3mm_craft.pld ---
@@ -132,6 +143,7 @@ echo ============================================================
 echo   CAI DAT XONG. Mo game bang ban 32-bit (x86), vao Custom Game,
 echo   bat dau tran, roi chay wc3_inv18\wc3_inv18_attach.exe.
 echo   Chon Hero: 8 o kho do phu hien ngang phia tren thong tin Hero.
+echo   Phim tat / QuickCast: sua wc3_inv18\wc3_hotkeys.ini, F7 ^> Tien ich ^> Nap lai INI.
 echo   F8 hoac -ghep: So Tay Ghep Do ^(doc Documents\Warcraft III\CustomMapData\wc3mm_craft.pld^).
 echo   Xem HUONG_DAN_CAI_DAT.txt. Go cai dat: uninstall_inv18.bat
 echo ============================================================

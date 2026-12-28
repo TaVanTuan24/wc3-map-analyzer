@@ -1,0 +1,38 @@
+    // ===== wc3qol v8.13: so cooldown tren 12 o ky nang + so mau tren dau unit (TextTag, toi da 35) + cau noi phim tat / QuickCast (wc3_inv18.dll) =====
+    //   Moi frame / TextTag chi doi theo du lieu cua GetLocalPlayer() (khong lech khi choi mang). O ky nang -> skill = wc3ac_FindAbilForSlot (tinh dong bo 0.10s).
+    constant real wc3qol_CD_TICK = 0.10
+    constant real wc3qol_CD_FONT = 0.017
+    constant real wc3qol_HP_PICK = 0.20
+    constant real wc3qol_HP_POS = 0.05
+    constant integer wc3qol_HP_MAX = 35
+    constant real wc3qol_HP_RADIUS = 1400.0
+    constant real wc3qol_HP_SIZE = 0.019
+    constant real wc3qol_HP_CHARW = 4.0
+    constant integer wc3qol_CAND_MAX = 120
+    framehandle array wc3qol_CdTxt
+    boolean wc3qol_cdBuilt = false
+    integer array wc3qol_SlotAbil
+    unit array wc3qol_SlotUnit
+    texttag array wc3qol_Tag
+    unit array wc3qol_TagU
+    integer array wc3qol_TagKind
+    integer array wc3qol_TagHp
+    integer array wc3qol_TagMax
+    string array wc3qol_TagS
+    integer wc3qol_TagN = 0
+    integer wc3qol_TagUsed = 0
+    real wc3qol_hpZ = 100.0
+    group wc3qol_G = null
+    group wc3qol_Used = null
+    unit array wc3qol_CandU
+    real array wc3qol_CandD
+    integer array wc3qol_CandK
+    integer wc3qol_CandN = 0
+    unit array wc3qol_BossU
+    integer wc3qol_BossN = 0
+    // cau noi DLL (chi may cuc bo): 7798 trang thai, 77950/1 phim tat, 77960/1 QuickCast, 7797 nap lai INI, 77980/1 cua so modal, 7799 dong chat, 780000 + mask skill khong muc tieu
+    boolean wc3qol_dll = false
+    integer wc3qol_probeT = 0
+    integer wc3qol_modalSent = -1
+    integer wc3qol_maskSent = -1
+    // ===== end wc3qol =====

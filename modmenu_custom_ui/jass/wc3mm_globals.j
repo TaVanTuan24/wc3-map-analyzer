@@ -207,4 +207,19 @@
     boolean array wc3mm_bpBtnOff
     integer wc3mm_bpReqPid = -1
     boolean wc3mm_bpReady = false
+    // ---- wc3mm_ v8.13: F7 > Tien ich - So Cooldown (667), So mau Unit (668), Phim tat (669), QuickCast (670), Nap lai INI (671) -> wc3qol_UtilReq
+    //      wc3mm_*Off[pid] = true -> TAT (mac dinh false = BAT, wc3qol_Init). wc3mm_hkCount (cuc bo): >= 0 so phim da nap, -1 thieu INI, -2 chua co DLL
+    framehandle wc3mm_utilCdBtn = null
+    framehandle wc3mm_utilHpBtn = null
+    framehandle wc3mm_utilHkBtn = null
+    framehandle wc3mm_utilQcBtn = null
+    framehandle wc3mm_utilHkTxt = null
+    boolean array wc3mm_cdNumOff
+    boolean array wc3mm_hpNumOff
+    boolean array wc3mm_hkOff
+    boolean array wc3mm_qcOff
+    integer wc3mm_qolReqPid = -1
+    integer wc3mm_qolReqAct = 0
+    boolean wc3mm_qolReady = false
+    integer wc3mm_hkCount = -2
     // ===== end wc3mm =====

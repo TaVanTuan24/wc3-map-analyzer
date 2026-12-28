@@ -625,11 +625,318 @@ static u32 lcard_poll(void) {
     return (u32)(100 + slot);
 }
 
+/* ------------------------------------------------------------------ v8.13: wc3_hotkeys.ini - custom hotkeys + QuickCast
+   File wc3_hotkeys.ini next to wc3_inv18.dll (GetModuleFileNameW(own module)), loaded at start and on JASS code 7797.
+   Keys are read from the WC3 window procedure (subclassed once, only after JASS is alive in a match), so a bound key is
+   swallowed (WM_KEYDOWN / WM_SYSKEYDOWN + its WM_CHAR + WM_KEYUP) and WC3 never sees its native hotkey.
+   Nothing fires when: hotkeys OFF (INI Enabled=0 or F7 toggle), chat input open (Enter toggles, Esc closes, JASS chat
+   event 7799 closes, 30 s idle closes), a modal window (F7 / F8 / Balo / Kho Unit) is open (JASS 77981 / 77980),
+   or JASS has not polled the DLL for 1.5 s (menus, paused game, loading screen).
+   Skill slot s (0..11, 4x3 command card, row 0 = top): left click on the button centre computed from the same
+   measured grid as 7793 / 7794 (CC_X0..CC_X1, CC_YB..CC_YT, 4:3-centred UI), cursor restored right after.
+   Inventory ItemK (0..5): native numpad 7 / 8 / 4 / 5 / 1 / 2 posted to the window (marked, never re-captured).
+   QuickCast (INI [General] QuickCast=1 + F7 toggle + [QuickCast] SlotN / ItemK = 1): a second left click at the live
+   cursor position, QuickCastDelayMs later, skipped for slots JASS reports as no-target skills (780000 + mask).
+   JASS codes (UnitDropItemSlot(null, null, code) then UnitInventorySize(null) -> 1000 + bindings, 999 = INI missing):
+     77950 / 77951 hotkeys OFF / ON   77960 / 77961 QuickCast OFF / ON   7797 reload INI   7798 status
+     77980 / 77981 modal closed / open   7799 chat closed   780000 + mask (bit s = slot s is a no-target skill) */
+#define HK_NSLOT 18
+#define HK_MARK  ((LPARAM)1 << 25)
+#define BR_HKSTAT 7
+typedef struct { WORD vk; BYTE mods; BYTE qc; } hkbind;   /* mods: 1 = ALT, 2 = CTRL, 4 = SHIFT */
+static HMODULE g_self;
+static hkbind g_hk[HK_NSLOT];
+static int g_hk_ini_on = 1, g_hk_ini_qc = 1, g_hk_nbind = 0, g_hk_file_ok = 0;
+static int g_hk_click_ms = 30, g_hk_qc_ms = 35, g_hk_move = 1, g_hk_sendinput = 1;
+static volatile LONG g_hk_jass_on = 1, g_qc_jass_on = 1, g_hk_modal = 0, g_hk_chat = 0, g_hk_imm = 0;
+static volatile DWORD g_hk_last_jass = 0, g_hk_chat_t = 0;
+static HWND g_hk_hwnd; static WNDPROC g_hk_oldproc;
+static CRITICAL_SECTION g_hkcs;
+static unsigned char g_hk_eaten[256]; static int g_hk_eat_char;
+#define HKQ 16
+static volatile LONG g_hkq[HKQ]; static volatile LONG g_hkq_h, g_hkq_t; static HANDLE g_hk_ev;
+
+static int hk_parse(const char *v, WORD *vk, BYTE *mods) {
+    char b[48]; int n = 0;
+    for (; *v && n < 47; v++) if (*v != ' ' && *v != '\t') b[n++] = (char)((*v >= 'a' && *v <= 'z') ? *v - 32 : *v);
+    b[n] = 0; *vk = 0; *mods = 0;
+    char *p = b;
+    for (;;) {
+        if (!strncmp(p, "ALT+", 4)) { *mods |= 1; p += 4; }
+        else if (!strncmp(p, "CTRL+", 5)) { *mods |= 2; p += 5; }
+        else if (!strncmp(p, "SHIFT+", 6)) { *mods |= 4; p += 6; }
+        else break;
+    }
+    if (!*p) return 0;
+    if (!p[1]) {
+        if ((*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9')) { *vk = (WORD)*p; return 1; }
+        if (*p == '~' || *p == '\x60') { *vk = VK_OEM_3; return 1; }
+        return 0;
+    }
+    if (!strcmp(p, "SPACE")) *vk = VK_SPACE;
+    else if (!strcmp(p, "TAB")) *vk = VK_TAB;
+    else if (!strcmp(p, "CAPS") || !strcmp(p, "CAPSLOCK")) *vk = VK_CAPITAL;
+    else if (!strcmp(p, "TILDE")) *vk = VK_OEM_3;
+    else if (!strcmp(p, "XBUTTON1") || !strcmp(p, "MB4")) *vk = VK_XBUTTON1;
+    else if (!strcmp(p, "XBUTTON2") || !strcmp(p, "MB5")) *vk = VK_XBUTTON2;
+    else if (p[0] == 'F' && p[1] >= '1' && p[1] <= '9' && (!p[2] || (p[1] == '1' && p[2] >= '0' && p[2] <= '2' && !p[3]))) *vk = (WORD)(VK_F1 + atoi(p + 1) - 1);
+    else if (!strncmp(p, "NUM", 3) && p[3] >= '0' && p[3] <= '9' && !p[4]) *vk = (WORD)(VK_NUMPAD0 + (p[3] - '0'));
+    return *vk != 0;
+}
+static void hk_trim(char **s) {
+    char *a = *s, *e;
+    while (*a == ' ' || *a == '\t') a++;
+    e = a + strlen(a);
+    while (e > a && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) *--e = 0;
+    *s = a;
+}
+static int hk_load(const char *why) {
+    wchar_t path[MAX_PATH]; char *buf, *line, *next; FILE *f; long n;
+    hkbind nb[HK_NSLOT]; int on = 1, qc = 1, cms = 30, qms = 35, mv = 1, si = 1, cnt = 0, sec = 0, i;
+    memset(nb, 0, sizeof nb);
+    for (i = 8; i < 12; i++) nb[i].qc = 1;          /* [QuickCast] defaults: Slot8..Slot11 = 1, others 0 */
+    if (!GetModuleFileNameW(g_self, path, MAX_PATH)) return -1;
+    { wchar_t *sl = wcsrchr(path, L'\\'); if (sl) sl[1] = 0; else path[0] = 0; }
+    wcscat(path, L"wc3_hotkeys.ini");
+    f = _wfopen(path, L"rb");
+    if (!f) {
+        EnterCriticalSection(&g_hkcs);
+        memset(g_hk, 0, sizeof g_hk); g_hk_nbind = 0; g_hk_file_ok = 0;
+        LeaveCriticalSection(&g_hkcs);
+        L("[hotkeys] %s: wc3_hotkeys.ini not found next to wc3_inv18.dll -> 0 bindings", why);
+        return 0;
+    }
+    fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+    if (n < 0) n = 0;
+    if (n > 65536) n = 65536;
+    buf = (char *)malloc((size_t)n + 1);
+    if (!buf) { fclose(f); return -1; }
+    n = (long)fread(buf, 1, (size_t)n, f); fclose(f); buf[n] = 0;
+    line = buf;
+    if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) line += 3;
+    for (; line && *line; line = next) {
+        char *eq, *key, *val, *c;
+        next = strchr(line, '\n'); if (next) *next++ = 0;
+        hk_trim(&line);
+        if (!*line || *line == ';' || *line == '#') continue;
+        if (*line == '[') {
+            if (!_strnicmp(line, "[General]", 9)) sec = 1;
+            else if (!_strnicmp(line, "[Skills]", 8)) sec = 2;
+            else if (!_strnicmp(line, "[Inventory]", 11)) sec = 3;
+            else if (!_strnicmp(line, "[QuickCast]", 11)) sec = 4;
+            else sec = 0;
+            continue;
+        }
+        eq = strchr(line, '='); if (!eq) continue;
+        *eq = 0; key = line; val = eq + 1;
+        if ((c = strchr(val, ';')) != NULL) *c = 0;
+        if ((c = strchr(val, '#')) != NULL) *c = 0;
+        hk_trim(&key); hk_trim(&val);
+        if (sec == 1) {
+            int v = atoi(val);
+            if (!_stricmp(key, "Enabled")) on = v != 0;
+            else if (!_stricmp(key, "QuickCast")) qc = v != 0;
+            else if (!_stricmp(key, "ClickDelayMs")) cms = v < 5 ? 5 : (v > 200 ? 200 : v);
+            else if (!_stricmp(key, "QuickCastDelayMs")) qms = v < 5 ? 5 : (v > 300 ? 300 : v);
+            else if (!_stricmp(key, "MoveCursor")) mv = v != 0;
+            else if (!_stricmp(key, "ClickMode")) si = v != 0;
+        } else if (sec == 2 || sec == 3 || sec == 4) {
+            int idx = -1;
+            if (!_strnicmp(key, "Slot", 4) && key[4] >= '0' && key[4] <= '9') { idx = atoi(key + 4); if (idx > 11) idx = -1; }
+            else if (!_strnicmp(key, "Item", 4) && key[4] >= '0' && key[4] <= '5' && !key[5]) idx = 12 + (key[4] - '0');
+            if (idx < 0 || (sec == 2 && idx >= 12) || (sec == 3 && idx < 12)) { L("[hotkeys] ignored key '%s' in section %d", key, sec); continue; }
+            if (sec == 4) { nb[idx].qc = (BYTE)(atoi(val) != 0); continue; }
+            if (!*val) { nb[idx].vk = 0; continue; }
+            if (!hk_parse(val, &nb[idx].vk, &nb[idx].mods)) { L("[hotkeys] cannot parse '%s=%s'", key, val); nb[idx].vk = 0; }
+        }
+    }
+    free(buf);
+    for (i = 0; i < HK_NSLOT; i++) {
+        int j;
+        if (!nb[i].vk) continue;
+        for (j = 0; j < i; j++) if (nb[j].vk == nb[i].vk && nb[j].mods == nb[i].mods) break;
+        if (j < i) { L("[hotkeys] duplicate key for #%d (already used by #%d) -> ignored", i, j); nb[i].vk = 0; continue; }
+        cnt++;
+    }
+    EnterCriticalSection(&g_hkcs);
+    memcpy(g_hk, nb, sizeof g_hk);
+    g_hk_ini_on = on; g_hk_ini_qc = qc; g_hk_click_ms = cms; g_hk_qc_ms = qms; g_hk_move = mv; g_hk_sendinput = si;
+    g_hk_nbind = cnt; g_hk_file_ok = 1;
+    LeaveCriticalSection(&g_hkcs);
+    L("[hotkeys] %s: %d bindings, Enabled=%d QuickCast=%d ClickDelayMs=%d QuickCastDelayMs=%d MoveCursor=%d ClickMode=%d", why, cnt, on, qc, cms, qms, mv, si);
+    return cnt;
+}
+static int hk_jass_code(u32 s) {
+    switch (s) {
+    case 77950: g_hk_jass_on = 0; break;
+    case 77951: g_hk_jass_on = 1; break;
+    case 77960: g_qc_jass_on = 0; break;
+    case 77961: g_qc_jass_on = 1; break;
+    case 7797:  hk_load("JASS reload 7797"); break;
+    case 7798:  g_hk_chat = 0; break;                  /* status / match start: chat closed */
+    case 77980: g_hk_modal = 0; break;
+    case 77981: g_hk_modal = 1; break;
+    case 7799:  g_hk_chat = 0; break;
+    default:
+        if (s >= 780000 && s <= 784095) { g_hk_imm = (LONG)(s - 780000); break; }
+        return 0;
+    }
+    g_hk_last_jass = GetTickCount();
+    g_mouse_poll_armed = BR_HKSTAT;
+    return 1;
+}
+static int hk_active(void) {
+    DWORD now = GetTickCount();
+    if (g_hk_chat && now - g_hk_chat_t > 30000) g_hk_chat = 0;
+    if (!g_hk_ini_on || !g_hk_jass_on || g_hk_modal || g_hk_chat) return 0;
+    if (!g_hk_last_jass || now - g_hk_last_jass > 1500) return 0;
+    return 1;
+}
+static BYTE hk_mods_now(void) {
+    BYTE m = 0;
+    if (GetKeyState(VK_MENU) & 0x8000) m |= 1;
+    if (GetKeyState(VK_CONTROL) & 0x8000) m |= 2;
+    if (GetKeyState(VK_SHIFT) & 0x8000) m |= 4;
+    return m;
+}
+/* ALT / CTRL must match exactly; SHIFT is required by SHIFT+ bindings, otherwise ignored (shift-queue keeps working) */
+static int hk_find(WORD vk, BYTE mods) {
+    int i, loose = -1;
+    for (i = 0; i < HK_NSLOT; i++) {
+        if (g_hk[i].vk != vk || (g_hk[i].mods & 3) != (mods & 3)) continue;
+        if (g_hk[i].mods & 4) { if (mods & 4) return i; continue; }
+        if (!(mods & 4)) return i;
+        if (loose < 0) loose = i;
+    }
+    return loose;
+}
+static void hk_push(int i) {
+    LONG t = g_hkq_t, nt = (t + 1) % HKQ;
+    if (nt == g_hkq_h) return;
+    g_hkq[t] = i; MemoryBarrier(); g_hkq_t = nt;
+    if (g_hk_ev) SetEvent(g_hk_ev);
+}
+static LRESULT CALLBACK hk_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
+        WORD vk = (WORD)(wp & 0xFF);
+        if (!(lp & HK_MARK)) {
+            int rep = (lp & ((LPARAM)1 << 30)) != 0, i;
+            if (g_hk_chat) g_hk_chat_t = GetTickCount();
+            if (vk == VK_RETURN && !rep) { if (!g_hk_modal && g_hk_last_jass && GetTickCount() - g_hk_last_jass <= 1500) { g_hk_chat = !g_hk_chat; g_hk_chat_t = GetTickCount(); } }
+            else if (vk == VK_ESCAPE) g_hk_chat = 0;
+            else if (hk_active()) {
+                EnterCriticalSection(&g_hkcs);
+                i = hk_find(vk, hk_mods_now());
+                LeaveCriticalSection(&g_hkcs);
+                if (i >= 0) {
+                    if (!rep) hk_push(i);
+                    g_hk_eaten[vk] = 1;
+                    g_hk_eat_char = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0;
+                    return 0;
+                }
+            }
+            g_hk_eat_char = 0;
+        }
+    } else if (msg == WM_KEYUP || msg == WM_SYSKEYUP) {
+        WORD vk = (WORD)(wp & 0xFF);
+        if (!(lp & HK_MARK) && g_hk_eaten[vk]) { g_hk_eaten[vk] = 0; return 0; }
+    } else if (msg == WM_CHAR || msg == WM_SYSCHAR) {
+        if (g_hk_eat_char) { g_hk_eat_char = 0; return 0; }
+    } else if (msg == WM_XBUTTONDOWN || msg == WM_XBUTTONUP) {
+        WORD vk = HIWORD(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2;
+        if (msg == WM_XBUTTONUP) { if (g_hk_eaten[vk]) { g_hk_eaten[vk] = 0; return TRUE; } }
+        else if (hk_active()) {
+            int i;
+            EnterCriticalSection(&g_hkcs);
+            i = hk_find(vk, hk_mods_now());
+            LeaveCriticalSection(&g_hkcs);
+            if (i >= 0) { hk_push(i); g_hk_eaten[vk] = 1; return TRUE; }
+        }
+    }
+    return CallWindowProcW(g_hk_oldproc, h, msg, wp, lp);
+}
+static void hk_lclick(HWND h, int x, int y) {
+    if (g_hk_sendinput) {
+        INPUT in[2]; memset(in, 0, sizeof in);
+        in[0].type = in[1].type = INPUT_MOUSE;
+        in[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN; in[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+        SendInput(2, in, sizeof(INPUT));
+    } else {
+        PostMessageW(h, WM_MOUSEMOVE, 0, MAKELPARAM(x, y));
+        PostMessageW(h, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+        PostMessageW(h, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+    }
+}
+static void hk_fire(int i) {
+    HWND h = g_hk_hwnd; RECT rc; POINT cur, cl; int W, H, qc, move, cms, qms;
+    if (!h || GetForegroundWindow() != h || !GetClientRect(h, &rc)) return;
+    W = rc.right - rc.left; H = rc.bottom - rc.top;
+    if (W <= 0 || H <= 0 || !GetCursorPos(&cur)) return;
+    cl = cur; ScreenToClient(h, &cl);
+    EnterCriticalSection(&g_hkcs);
+    qc = g_hk_ini_qc && g_qc_jass_on && i >= 0 && i < HK_NSLOT && g_hk[i].qc;
+    move = g_hk_move || g_hk_sendinput; cms = g_hk_click_ms; qms = g_hk_qc_ms;
+    LeaveCriticalSection(&g_hkcs);
+    if (i < 12) {
+        double ux = CC_X0 + ((i % 4) + 0.5) * ((CC_X1 - CC_X0) / 4.0);
+        double uy = CC_YT - ((i / 4) + 0.5) * ((CC_YT - CC_YB) / 3.0);
+        int sx = (int)((double)W * 0.5 + (ux - 0.4) * (double)H / 0.6 + 0.5);
+        int sy = (int)((double)H * (1.0 - uy / 0.6) + 0.5);
+        if (qc && ((g_hk_imm >> i) & 1)) qc = 0;          /* no-target skill: the button click already casts it */
+        if (move) { POINT sp; sp.x = sx; sp.y = sy; ClientToScreen(h, &sp); SetCursorPos(sp.x, sp.y); }
+        hk_lclick(h, sx, sy);
+        if (move) { Sleep((DWORD)cms); SetCursorPos(cur.x, cur.y); PostMessageW(h, WM_MOUSEMOVE, 0, MAKELPARAM(cl.x, cl.y)); }
+        T("[hotkeys] slot %d -> click %d,%d (client %dx%d) qc=%d", i, sx, sy, W, H, qc);
+    } else {
+        static const WORD vk[6] = { VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD1, VK_NUMPAD2 };
+        int p = i - 12;
+        UINT sc = MapVirtualKeyW(vk[p], MAPVK_VK_TO_VSC);
+        LPARAM dn = 1 | ((LPARAM)sc << 16) | HK_MARK, up = dn | ((LPARAM)1 << 30) | ((LPARAM)1 << 31);
+        PostMessageW(h, WM_KEYDOWN, vk[p], dn);
+        PostMessageW(h, WM_KEYUP, vk[p], up);
+        T("[hotkeys] item %d -> numpad vk %02X qc=%d", p, vk[p], qc);
+    }
+    if (qc) {
+        Sleep((DWORD)qms);
+        if (GetForegroundWindow() != h || !GetCursorPos(&cur)) return;
+        cl = cur; ScreenToClient(h, &cl);
+        if (cl.x < 0 || cl.y < 0 || cl.x >= W || cl.y >= H) return;
+        hk_lclick(h, cl.x, cl.y);
+    }
+}
+static void hk_try_subclass(void) {
+    HWND h; DWORD pid = 0; RECT rc;
+    if (g_hk_hwnd && !IsWindow(g_hk_hwnd)) { g_hk_hwnd = NULL; g_hk_oldproc = NULL; }
+    if (g_hk_hwnd || !g_hk_last_jass || GetTickCount() - g_hk_last_jass > 1500) return;
+    h = GetForegroundWindow();
+    if (!h) return;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || GetWindow(h, GW_OWNER) || !GetClientRect(h, &rc) || rc.right < 320 || rc.bottom < 240) return;
+    g_hk_oldproc = (WNDPROC)SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)hk_wndproc);
+    if (g_hk_oldproc) { g_hk_hwnd = h; L("[hotkeys] window %p subclassed (client %ldx%ld)", (void *)h, rc.right, rc.bottom); }
+}
+static DWORD WINAPI hk_thread(LPVOID unused) {
+    (void)unused;
+    hk_load("start");
+    for (;;) {
+        WaitForSingleObject(g_hk_ev, 200);
+        hk_try_subclass();
+        while (g_hkq_h != g_hkq_t) {
+            int i = (int)g_hkq[g_hkq_h];
+            MemoryBarrier();
+            g_hkq_h = (g_hkq_h + 1) % HKQ;
+            hk_fire(i);
+        }
+    }
+    return 0;
+}
+
 static u32 bridge_query(LONG mode) {
     POINT pt; int W = 0, H = 0;
     if (mode == BR_PING) return 8500;
     if (mode == BR_RCARD) return rcard_poll();
     if (mode == BR_LCARD) return lcard_poll();
+    if (mode == BR_HKSTAT) return g_hk_file_ok ? (u32)(1000 + g_hk_nbind) : 999u;   /* v8.13 hotkeys status */
     if (mode == BR_ASPECT) {
         if (!game_client(NULL, &W, &H)) return 0;
         double a = (double)W / (double)H * 10000.0;
@@ -740,10 +1047,12 @@ static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
 }
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     if (!u && !it && s == 7771) { g_mouse_poll_armed = 1; return 0; }
+    if (!u && !it && s >= 7771 && s <= 7799) g_hk_last_jass = GetTickCount();   /* v8.13: JASS alive (in a match) -> hotkeys may fire */
     if (!u && !it && s >= 7790 && s <= 7794) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge; v8.10 7793 = right-click, v8.12 7794 = left-click on command card */
     int vs; ventry *o = vowner(it, &vs);
     int to_virtual = (s >= 6 && s < 6 + EXT);
     if (!u && !it && s >= 7780 && s <= 7785) return (u32)send_numpad((int)s - 7780);
+    if (!u && !it && hk_jass_code(s)) return 0;   /* v8.13: 7795..7799 / 77950.. / 780000+mask hotkey codes */
     if (!o && !to_virtual) { u32 r = O3(N_UnitDropItemSlot, u, it, s); if (u) sync_unit_abils(u); return r; }
     if (o && o->unit != u) return 0;
     if (!ext_unit(u)) return O3(N_UnitDropItemSlot, u, it, s);
@@ -971,7 +1280,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -1055,7 +1364,12 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
         version_proxy_init();
 #endif
         InitializeCriticalSection(&g_lcs);
+        g_self = h;
+        InitializeCriticalSection(&g_hkcs);
+        g_hk_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
         HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);
+        if (th) CloseHandle(th);
+        th = CreateThread(NULL, 0, hk_thread, NULL, 0, NULL);   /* v8.13: wc3_hotkeys.ini + QuickCast */
         if (th) CloseHandle(th);
     }
     return TRUE;

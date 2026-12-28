@@ -856,6 +856,48 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if wc3mm_utilBaloBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilBaloBtn, s)
     endif
+    // v8.13: So Cooldown / So mau Unit / Phim tat / QuickCast + so phim da nap tu wc3_hotkeys.ini
+    if not wc3mm_cdNumOff[pid] then
+        set s = "Số Cooldown: |cff00ff00BẬT|r"
+    else
+        set s = "Số Cooldown: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilCdBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilCdBtn, s)
+    endif
+    if not wc3mm_hpNumOff[pid] then
+        set s = "Số máu Unit: |cff00ff00BẬT|r"
+    else
+        set s = "Số máu Unit: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilHpBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilHpBtn, s)
+    endif
+    if not wc3mm_hkOff[pid] then
+        set s = "Phím tắt: |cff00ff00BẬT|r"
+    else
+        set s = "Phím tắt: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilHkBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilHkBtn, s)
+    endif
+    if not wc3mm_qcOff[pid] then
+        set s = "QuickCast: |cff00ff00BẬT|r"
+    else
+        set s = "QuickCast: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilQcBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilQcBtn, s)
+    endif
+    if wc3mm_utilHkTxt != null and GetLocalPlayer() == Player(pid) then
+        if wc3mm_hkCount >= 0 then
+            call BlzFrameSetText(wc3mm_utilHkTxt, "INI: |cffffcc00" + I2S(wc3mm_hkCount) + "|r phím")
+        elseif wc3mm_hkCount == -1 then
+            call BlzFrameSetText(wc3mm_utilHkTxt, "INI: |cffff4040thiếu file|r")
+        else
+            call BlzFrameSetText(wc3mm_utilHkTxt, "|cffb8a27aChưa có DLL|r")
+        endif
+    endif
     if wc3mm_ctrlOwner[pid] != null then
         set s = "ĐK tạm phe khác: |cff00ff00ON|r"
     else
@@ -1193,6 +1235,13 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         if wc3mm_bpReady then
             set wc3mm_bpReqPid = pid
             call ExecuteFunc("wc3bp_BtnToggleReq")
+        endif
+    elseif act >= 667 and act <= 671 then
+        // v8.13: wc3qol nam SAU wc3mm trong blizzard.j -> goi qua ExecuteFunc (luong dong bo cua su kien bam)
+        if wc3mm_qolReady then
+            set wc3mm_qolReqPid = pid
+            set wc3mm_qolReqAct = act
+            call ExecuteFunc("wc3qol_UtilReq")
         endif
     else
         set p = null
@@ -3333,6 +3382,14 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xa +200", 0.248, -0.360, 0.068, 0.028, 661)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mặc định", 0.320, -0.360, 0.074, 0.028, 662)
     set wc3mm_utilCamLockBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Khóa: OFF", 0.398, -0.360, 0.076, 0.028, 663)
+    // ---- v8.13: Chien dau + Phim tat (wc3_hotkeys.ini qua wc3_inv18.dll) - 2 hang, 3 cot 0.144 (giong hang Keo quai) ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aChiến đấu|r |cffb8a27a(phím tắt: wc3_inv18\\wc3_hotkeys.ini)|r", 0.026, -0.392, 0.448, 0.020)
+    set wc3mm_utilCdBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số Cooldown: BẬT", 0.026, -0.414, 0.144, 0.028, 667)
+    set wc3mm_utilHpBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số máu Unit: BẬT", 0.178, -0.414, 0.144, 0.028, 668)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nạp lại INI", 0.330, -0.414, 0.144, 0.028, 671)
+    set wc3mm_utilHkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Phím tắt: BẬT", 0.026, -0.446, 0.144, 0.028, 669)
+    set wc3mm_utilQcBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "QuickCast: BẬT", 0.178, -0.446, 0.144, 0.028, 670)
+    set wc3mm_utilHkTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.330, -0.446, 0.144, 0.028)
     call BlzFrameSetVisible(wc3mm_utilBox, false)
     call TimerStart(CreateTimer(), 0.50, true, function wc3mm_UtilTick)
 endfunction
@@ -3359,7 +3416,8 @@ function wc3mm_BuildUI takes nothing returns nothing
         set wc3mm_panel = BlzCreateFrameByType("BACKDROP", "wc3mmPanel", g, "EscMenuBackdrop", 0)
     endif
     call BlzFrameSetAbsPoint(wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.05, 0.575)
-    call BlzFrameSetSize(wc3mm_panel, 0.50, 0.44)
+    // v8.13: cao 0.44 -> 0.52 (them 2 hang Chien dau / Phim tat o tab Tien ich); day = 0.055
+    call BlzFrameSetSize(wc3mm_panel, 0.50, 0.52)
     // Khung neo 0.001 x 0.001 tao TRUOC thanh tieu de / tab / nut X (khong che click)
     set wc3mm_statBox = wc3mm_MkBox("wc3mmStatBox")
     set wc3mm_listBox = wc3mm_MkBox("wc3mmListBox")
@@ -3402,7 +3460,7 @@ function wc3mm_BuildUI takes nothing returns nothing
     set wc3mm_pageTxt = wc3mm_MkText(wc3mm_listBox, "WC3MM_LabelCenter", "", 0.12, -0.367, 0.26, 0.024)
     call wc3mm_MkBtn(wc3mm_listBox, "WC3MM_ActionButton", "Sau >", 0.384, -0.366, 0.09, 0.026, 301)
     // ---- Dong trang thai + tooltip ----
-    set wc3mm_statusTxt = wc3mm_MkText(wc3mm_panel, "WC3MM_Label", "", 0.026, -0.402, 0.448, 0.022)
+    set wc3mm_statusTxt = wc3mm_MkText(wc3mm_panel, "WC3MM_Label", "", 0.026, -0.482, 0.448, 0.022)
     call wc3mm_BuildTip()
     call BlzFrameSetVisible(wc3mm_listBox, false)
     call BlzFrameSetVisible(wc3mm_panel, false)

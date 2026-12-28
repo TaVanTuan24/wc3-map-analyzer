@@ -1000,3 +1000,58 @@ def test_v812_balo_button_minimap_f7_default_off_and_autocast_learn():
     for bad in ("WriteProcessMemory", "VirtualProtect", "fopen", "g_prev_lbtn", "g_prev_rcard"):
         assert bad not in lc, bad
     assert "call BlzFrameSetLevel" not in ac + bp + uv + mm
+
+
+def test_v813_qol_sources():
+    """v8.13: so cooldown 12 o ky nang, so mau tren dau toi da 35 unit, wc3_hotkeys.ini + QuickCast (DLL), F7 667..671."""
+    jd = os.path.join(CUI, "jass")
+    rd = lambda n: open(os.path.join(jd, n), encoding="utf-8").read()
+    q, qg, ac, mm, mg = rd("wc3qol_qol.j"), rd("wc3qol_globals.j"), rd("wc3ac_autocast.j"), rd("wc3mm_custom_ui.j"), rd("wc3mm_globals.j")
+    csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    ini = open(os.path.join(ROOT, "wc3_inv_dll", "wc3_hotkeys.ini"), "rb").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    nocom = lambda s: "\n".join(l.split("//")[0] for l in s.splitlines())
+    # 1) cooldown: 12 nhan TEXT tren luoi wc3ac_, khong chan chuot, 0.10s, skill = wc3ac_FindAbilForSlot
+    bc = fn(q, "wc3qol_BuildCd")
+    assert "exitwhen i >= 12" in bc and '"TEXT", "wc3qolCd" + I2S(i), g' in bc and "BlzFrameSetEnable(f, false)" in bc
+    assert "wc3ac_GRID_X0 + I2R(c) * wc3ac_GRID_DX" in bc and "BlzFrameSetSize(f, wc3ac_GRID_BW, wc3ac_GRID_BH)" in bc
+    assert "return wc3ac_AbilAtSlot(u, slot, false)" in fn(ac, "wc3ac_FindAbilForSlot")
+    assert "wc3ac_FindAbilForSlot(u, s)" in fn(q, "wc3qol_ResolveSlots")
+    cd = fn(q, "wc3qol_CdDraw")
+    assert "BlzGetUnitAbilityCooldownRemaining(u, a)" in cd and "rem > 0.05" in cd and "wc3mm_cdNumOff[lp]" in cd
+    assert "constant real wc3qol_CD_TICK = 0.10" in qg
+    # 2) so mau: 35 TextTag tao 1 lan, khong huy / tao lai
+    assert "constant integer wc3qol_HP_MAX = 35" in qg
+    assert nocom(q).count("CreateTextTag(") == 1 and "DestroyTextTag" not in nocom(q)
+    assert "exitwhen wc3qol_TagN >= wc3qol_HP_MAX" in fn(q, "wc3qol_BuildTags")
+    assert "k >= wc3qol_TagN or k >= wc3qol_HP_MAX" in fn(q, "wc3qol_HpAdd")
+    hp = fn(q, "wc3qol_HpPick")
+    assert hp.index("wc3ac_SelGrp[pid]") < hp.index("GroupEnumUnitsInRange") < hp.index("wc3qol_BossU[i], 1)")
+    el = fn(q, "wc3qol_HpEligible")
+    for s in ("'Aloc'", "'ngme'", "UNIT_TYPE_STRUCTURE", "IsUnitVisible(u, lp)", "IsUnitHidden(u)"):
+        assert s in el, s
+    dr = fn(q, "wc3qol_HpDraw")
+    assert "SetTextTagColor(tt, 90, 255, 110, 255)" in dr and "SetTextTagColor(tt, 255, 200, 50, 255)" in dr and "SetTextTagColor(tt, 255, 95, 95, 255)" in dr
+    # 3) F7 > Tien ich 667..671 qua ExecuteFunc, mac dinh BAT
+    ub = fn(mm, "wc3mm_UtilBuildUI")
+    for act in ("667)", "668)", "669)", "670)", "671)", "666)", "665)", "664)"):
+        assert act in ub, act
+    assert 'ExecuteFunc("wc3qol_UtilReq")' in fn(mm, "wc3mm_UtilClick") and "boolean array wc3mm_hkOff" in mg
+    assert "call BlzFrameSetSize(wc3mm_panel, 0.50, 0.52)" in fn(mm, "wc3mm_BuildUI")
+    assert not re.search(r"\bwc3qol_\w+", re.sub(r'"[^"\n]*"', '""', nocom(mm)))
+    ini_ = fn(q, "wc3qol_Init")
+    for v in ("cdNumOff", "hpNumOff", "hkOff", "qcOff"):
+        assert "set wc3mm_%s[i] = false" % v in ini_
+    assert "OSKEY_F6" not in q + mm
+    # 4) DLL: ma JASS, INI canh DLL, chan chat / modal, khong hook ban phim toan cuc
+    assert "if (!u && !it && hk_jass_code(s)) return 0;" in csrc and "case 7797:" in csrc and "s >= 780000 && s <= 784095" in csrc
+    assert 'wcscat(path, L"wc3_hotkeys.ini");' in csrc and "GetModuleFileNameW(g_self, path, MAX_PATH)" in csrc
+    ha = re.search(r"static int hk_active\(void\) \{.*?\n\}", csrc, re.S).group(0)
+    for s in ("g_hk_modal", "g_hk_chat", "g_hk_jass_on", "g_hk_last_jass"):
+        assert s in ha, s
+    assert "SetWindowsHookEx" not in csrc and "s >= 7790 && s <= 7794" in csrc
+    # INI: UTF-8 BOM, 4 muc, mac dinh Q W E R + Alt+Q..X
+    t = ini.decode("utf-8-sig")
+    for s in ("[General]", "[Skills]", "[Inventory]", "[QuickCast]", "Slot8=Q", "Slot11=R", "Item0=ALT+Q", "Item5=ALT+X", "Enabled=1", "QuickCast=1"):
+        assert s in t, s
+    assert ini.startswith(b"\xef\xbb\xbf")
