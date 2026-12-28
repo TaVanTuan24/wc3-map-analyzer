@@ -1,3 +1,31 @@
+THAY ĐỔI Ở BẢN v8.12 (trên nền v8.11: kho phụ, Balo 90 ô + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
+1) BỎ PHÍM F6 CỦA BALO (TRÙNG QUICK SAVE Ở MỘT SỐ MAP) -> NÚT NHỎ "Balo X/90"
+- Phím F6 không còn mở Balo nữa, nên không bao giờ đụng Quick Save của map.
+- Mở / đóng Balo bằng nút nhỏ viền vàng "Balo X/90" (giống hệt nút "Kho X/90"), hoặc gõ -balo / -bp như cũ.
+- Số trên nút tự cập nhật khi đồ vào / ra Balo; di chuột vào nút hiện "Balo đồ (X/90) - Bấm để mở/đóng".
+
+2) CẢ 2 NÚT "Balo X/90" VÀ "Kho X/90" CHUYỂN SANG BÊN TRÁI, NGAY TRÊN MINIMAP
+- Balo: x 0.014..0.080, Kho: x 0.084..0.150, cùng hàng y 0.1628..0.1848 (ngay trên tường đá bao minimap),
+  nằm trong vùng 4:3 nên luôn hiện, không đè minimap, thanh 8 ô phụ hay khung ghim công thức F8.
+
+3) MENU F7 > TIỆN ÍCH: "Nút Balo: BẬT / TẮT" VÀ "Nút Kho Unit: BẬT / TẮT" - MẶC ĐỊNH TẮT
+- Vào trận cả 2 nút nhỏ đều ẩn. Muốn dùng: F7 > Tiện ích > bấm "Nút Balo" / "Nút Kho Unit" để hiện (chỉ áp dụng cho người bấm).
+- Hai nút nằm cùng hàng với "ĐK tạm phe khác" (thay chỗ nhãn "Bán đồ (Balo F6)" cũ). Bán đồ vẫn ở trong cửa sổ Balo.
+
+4) AUTO-CAST: SỬA LỖI "SKILL ĐÃ DÙNG RỒI NHƯNG CHUỘT PHẢI VẪN BÁO CHƯA DÙNG"
+- Skill dựa trên item ability (AIil, AIcl, AIsr... rất phổ biến ở map RPG) trước đây bị bỏ qua, không bao giờ học được. Nay học bình thường;
+  chỉ việc DÙNG ĐỒ (lệnh ô đồ) mới bị loại.
+- Lệnh của skill lấy trực tiếp lúc unit bắt đầu niệm (lệnh hiện tại của unit), không còn phụ thuộc lệnh vừa bấm bị hết hạn / bị ghi đè.
+- Vị trí ô: nhiều skill có Buttonpos (0,0) / trùng ô nên Warcraft tự dời sang ô khác. Nay:
+  + BẤM CHUỘT TRÁI vào ô skill rồi dùng 1 lần -> nhớ CHÍNH XÁC ô đó (wc3_inv18.dll mới báo chuột trái trên khung kỹ năng).
+  + Đọc vị trí nút thật của skill trên unit; ô không khớp mà chỉ còn 1 skill chưa rõ ô -> tự nhận ra skill đó.
+- Chọn nhiều unit: chuột phải bật / tắt Auto-Cast cho mọi unit cùng loại đang chọn có skill đó (tiện cho lính hồi sinh -rev).
+- Nếu vẫn báo "chưa nhận ra skill": bấm chuột trái vào ô skill, dùng 1 lần, rồi chuột phải lại. -acinfo hiện thêm ô thực tế của từng skill.
+
+5) CÀI ĐẶT
+- Chạy lại install_inv18.bat: bản này có wc3_inv18.dll MỚI (thêm báo chuột trái trên khung kỹ năng cho Auto-Cast).
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.11 (trên nền v8.10: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
 1) AUTO-CAST: ĐÃ SỬA LỖI "BÁO BẬT NHƯNG KHÔNG TỰ DÙNG SKILL"
 - Nguyên nhân chính: khi bạn chuột phải vào quái để đánh, Warcraft giao lệnh "smart" chứ không phải "attack"; bản cũ coi

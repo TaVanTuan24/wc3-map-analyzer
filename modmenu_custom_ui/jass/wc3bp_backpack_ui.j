@@ -1,5 +1,5 @@
 //===========================================================================
-// wc3bp Balo 90 o (F6 / -balo / -bp) - v8.0
+// wc3bp Balo 90 o (nut "Balo X/90" tren minimap / -balo / -bp) - v8.0; v8.12: bo phim F6 (trung Quick Save cua mot so map)
 //  - 3 trang x 30 o, chi chua do (an item that: giu nguyen so lan dung / thuoc tinh / handle, KHONG cong chi so)
 //  - Chuyen 1 cham: Balo <-> 6 o chinh (C1..C6) <-> 8 o phu (P1..P8, can wc3_inv18.dll)
 //  - Nhat do khi 6 o chinh day: tran 6 chinh -> 8 phu -> 90 Balo, khong con "Inventory is full."
@@ -513,7 +513,7 @@ function wc3bp_Render takes integer pid returns nothing
         if not wc3bp_ValidHero(u, pid) then
             set u = null
         endif
-        call BlzFrameSetText(wc3bp_title, "Balo |cffb8a27a(F6)|r  |cffffffff" + I2S(wc3bp_Count(pid)) + "/90|r")
+        call BlzFrameSetText(wc3bp_title, "Balo |cffb8a27a(-balo)|r  |cffffffff" + I2S(wc3bp_Count(pid)) + "/90|r")
         loop
             exitwhen k >= wc3bp_PAGES
             if k == pg then
@@ -610,7 +610,7 @@ function wc3bp_PickInto takes unit u, item it returns boolean
         return UnitAddItem(u, it)
     endif
     if pid >= 0 and pid < bj_MAX_PLAYERS and wc3bp_StoreFrom(pid, null, it) then
-        call wc3bp_Msg(pid, "Kho chính + kho phụ đầy: đã cất |cffffd700" + GetItemName(it) + "|r vào Balo (" + I2S(wc3bp_Count(pid)) + "/90). Bấm F6 để xem.")
+        call wc3bp_Msg(pid, "Kho chính + kho phụ đầy: đã cất |cffffd700" + GetItemName(it) + "|r vào Balo (" + I2S(wc3bp_Count(pid)) + "/90). Mở bằng nút Balo (bật trong F7 > Tiện ích) hoặc gõ -balo.")
         call wc3bp_Render(pid)
         return true
     endif
@@ -909,7 +909,7 @@ function wc3bp_Unpark takes integer pid returns nothing
         endif
     endif
     if wc3bp_StoreFrom(pid, null, it) then
-        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 8.0, "|cffe8c46a[Balo]|r Không trả được |cffffd700" + GetItemName(it) + "|r về Hero (Hero chết / đầy) - đã cất vào Balo (F6).")
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 8.0, "|cffe8c46a[Balo]|r Không trả được |cffffd700" + GetItemName(it) + "|r về Hero (Hero chết / đầy) - đã cất vào Balo (-balo).")
     else
         call SetItemPosition(it, x, y)
         call SetItemVisible(it, true)
@@ -1351,7 +1351,59 @@ function wc3bp_SellBegin takes integer pid, integer src, integer s returns nothi
     set nm = null
 endfunction
 
-// ---------------------------------------------------------------- mo / dong (F6 khong mo cung F7 / F8)
+// ---------------------------------------------------------------- v8.12: nut nho "Balo X/90" (thay phim F6)
+// ve chu nut + tooltip (chi frame cua nguoi choi tai cho)
+function wc3bp_DrawToggle takes integer pid, integer n returns nothing
+    if wc3bp_toggle == null or GetLocalPlayer() != Player(pid) then
+        return
+    endif
+    call BlzFrameSetText(wc3bp_toggle, "|cffffd700Balo|r " + I2S(n) + "/90")
+    if wc3bp_tipTxt != null then
+        call BlzFrameSetText(wc3bp_tipTxt, "Balo đồ (" + I2S(n) + "/90) - Bấm để mở/đóng")
+    endif
+    set wc3bp_btnCnt[pid] = n
+endfunction
+
+// hien / an nut theo lua chon F7 cua nguoi choi tai cho (goi o moi may; chi doi frame cuc bo)
+function wc3bp_ApplyBtnLocal takes nothing returns nothing
+    local integer lp = GetPlayerId(GetLocalPlayer())
+    if wc3bp_toggle == null or lp < 0 or lp >= bj_MAX_PLAYERS then
+        return
+    endif
+    call BlzFrameSetVisible(wc3bp_toggle, not wc3mm_bpBtnOff[lp])
+    if wc3mm_bpBtnOff[lp] and wc3bp_tip != null then
+        call BlzFrameSetVisible(wc3bp_tip, false)
+    endif
+endfunction
+
+// bat / tat nut "Balo X/90" cho nguoi choi p (goi trong luong dong bo)
+function wc3bp_SetBtnVisible takes player p, boolean on returns nothing
+    local integer pid = GetPlayerId(p)
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    set wc3mm_bpBtnOff[pid] = not on
+    if GetLocalPlayer() == p then
+        call wc3bp_ApplyBtnLocal()
+    endif
+    if on then
+        call wc3bp_Msg(pid, "Nút Balo: |cff00ff00BẬT|r - nút \"Balo X/90\" hiện phía trên minimap (bên trái).")
+    else
+        call wc3bp_Msg(pid, "Nút Balo: |cffff4040TẮT|r - bật lại trong Menu F7 > Tiện ích (hoặc gõ -balo).")
+    endif
+endfunction
+
+// dich ExecuteFunc tu F7 (wc3mm_UtilClick act 666)
+function wc3bp_BtnToggleReq takes nothing returns nothing
+    local integer pid = wc3mm_bpReqPid
+    set wc3mm_bpReqPid = -1
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    call wc3bp_SetBtnVisible(Player(pid), wc3mm_bpBtnOff[pid])
+endfunction
+
+// ---------------------------------------------------------------- mo / dong (Balo khong mo cung F7 / F8)
 function wc3bp_Close takes integer pid returns nothing
     set wc3mm_bpOpen[pid] = false
     set wc3bp_sellOn[pid] = false
@@ -1410,7 +1462,10 @@ function wc3bp_OnClick takes nothing returns nothing
         call BlzFrameSetEnable(f, false)
         call BlzFrameSetEnable(f, true)
     endif
-    if a == 1 then
+    if a == 5 then
+        // v8.12: nut nho "Balo X/90" tren minimap
+        call wc3bp_Toggle(pid)
+    elseif a == 1 then
         call wc3bp_Close(pid)
     elseif a == 2 then
         call wc3bp_Compact(pid)
@@ -1479,6 +1534,15 @@ function wc3bp_OnHover takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
     local integer a = LoadInteger(wc3mm_ht, GetHandleId(f), 2)
     local integer h = -1
+    if a == 5 then
+        // v8.12: tooltip nut nho "Balo X/90"
+        if wc3bp_tip != null and GetLocalPlayer() == Player(pid) then
+            call BlzFrameSetText(wc3bp_tipTxt, "Balo đồ (" + I2S(wc3bp_Count(pid)) + "/90) - Bấm để mở/đóng")
+            call BlzFrameSetVisible(wc3bp_tip, BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER and not wc3mm_bpBtnOff[pid])
+        endif
+        set f = null
+        return
+    endif
     if a >= 100 and a < 100 + wc3bp_PER_PAGE then
         set h = a - 100
     elseif a >= 200 and a < 200 + 6 + wc3mm_INV_EXT then
@@ -1559,6 +1623,7 @@ function wc3bp_Tick takes nothing returns nothing
     local real dx
     local real dy
     local boolean leave
+    local integer n
     set wc3bp_sweepT = wc3bp_sweepT + 1
     loop
         exitwhen pid >= bj_MAX_PLAYERS
@@ -1591,6 +1656,11 @@ function wc3bp_Tick takes nothing returns nothing
         endif
         if wc3mm_bpOpen[pid] then
             call wc3bp_Render(pid)
+        endif
+        // v8.12: so do tren nut nho "Balo X/90" (dem trong luong dong bo, ve chi may cua pid)
+        set n = wc3bp_Count(pid)
+        if n != wc3bp_btnCnt[pid] and GetLocalPlayer() == Player(pid) then
+            call wc3bp_DrawToggle(pid, n)
         endif
         set pid = pid + 1
     endloop
@@ -1683,6 +1753,40 @@ endfunction
 
 // Cua so 0.62 x 0.40 (x = 0.09..0.71, y = 0.185..0.585): nam tren thanh 8 o phu (y <= 0.1825), cung vung F7 / F8.
 // Toa do (x, y, w, h) tinh tu goc tren-trai cua panel; da kiem tra khong chong lan bang check_layout_v80.py.
+// v8.12: nut nho "Balo X/90" = cung kieu / co voi nut "Kho X/90" (WC3MM_ActionButton vien vang 0.066 x 0.022), nam TREN MINIMAP ben trai:
+// x 0.014..0.080, y 0.1628..0.1848 (trong vung 4:3 0..0.8 -> luon hien; tren tuong da bao minimap y ~0.162, duoi khung ghim F8 y >= 0.213,
+// ben trai thanh 8 o phu x >= 0.218). Tooltip ngay phia tren, can trai theo nut.
+function wc3bp_MkToggle takes framehandle g returns nothing
+    if wc3mm_custom then
+        set wc3bp_toggle = BlzCreateFrame("WC3MM_ActionButton", g, 0, 0)
+    else
+        set wc3bp_toggle = BlzCreateFrameByType("GLUETEXTBUTTON", "wc3bpToggle", g, "ScriptDialogButton", 0)
+    endif
+    call BlzFrameSetAbsPoint(wc3bp_toggle, FRAMEPOINT_BOTTOMLEFT, 0.014, 0.1628)
+    call BlzFrameSetSize(wc3bp_toggle, 0.066, 0.022)
+    call BlzFrameSetText(wc3bp_toggle, "|cffffd700Balo|r 0/90")
+    call BlzTriggerRegisterFrameEvent(wc3bp_clickTrig, wc3bp_toggle, FRAMEEVENT_CONTROL_CLICK)
+    call BlzTriggerRegisterFrameEvent(wc3bp_hoverTrig, wc3bp_toggle, FRAMEEVENT_MOUSE_ENTER)
+    call BlzTriggerRegisterFrameEvent(wc3bp_hoverTrig, wc3bp_toggle, FRAMEEVENT_MOUSE_LEAVE)
+    call SaveInteger(wc3mm_ht, GetHandleId(wc3bp_toggle), 2, 5)
+    if wc3mm_custom then
+        set wc3bp_tip = BlzCreateFrame("WC3MM_TooltipPanel", g, 0, 0)
+        set wc3bp_tipTxt = BlzCreateFrame("WC3MM_LabelCenter", wc3bp_tip, 0, 0)
+    else
+        set wc3bp_tip = BlzCreateFrameByType("BACKDROP", "wc3bpTip", g, "EscMenuBackdrop", 0)
+        set wc3bp_tipTxt = BlzCreateFrameByType("TEXT", "wc3bpTipTxt", wc3bp_tip, "", 0)
+        call BlzFrameSetTextAlignment(wc3bp_tipTxt, TEXT_JUSTIFY_MIDDLE, TEXT_JUSTIFY_CENTER)
+    endif
+    call BlzFrameSetPoint(wc3bp_tip, FRAMEPOINT_BOTTOMLEFT, wc3bp_toggle, FRAMEPOINT_TOPLEFT, 0.0, 0.0015)
+    call BlzFrameSetSize(wc3bp_tip, 0.230, 0.022)
+    call BlzFrameSetPoint(wc3bp_tipTxt, FRAMEPOINT_TOPLEFT, wc3bp_tip, FRAMEPOINT_TOPLEFT, 0.006, -0.003)
+    call BlzFrameSetPoint(wc3bp_tipTxt, FRAMEPOINT_BOTTOMRIGHT, wc3bp_tip, FRAMEPOINT_BOTTOMRIGHT, -0.006, 0.003)
+    call BlzFrameSetEnable(wc3bp_tip, false)
+    call BlzFrameSetEnable(wc3bp_tipTxt, false)
+    call BlzFrameSetText(wc3bp_tipTxt, "Balo đồ (0/90) - Bấm để mở/đóng")
+    call BlzFrameSetVisible(wc3bp_tip, false)
+endfunction
+
 function wc3bp_BuildUI takes nothing returns nothing
     local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
     local framehandle h
@@ -1716,7 +1820,7 @@ function wc3bp_BuildUI takes nothing returns nothing
         call wc3bp_Place(h, 0.014, -0.014, 0.592, 0.032)
         call BlzFrameSetEnable(h, false)
     endif
-    set wc3bp_title = wc3bp_MkText("WC3MM_Title", "Balo |cffb8a27a(F6)|r", 0.026, -0.019, 0.150, 0.022)
+    set wc3bp_title = wc3bp_MkText("WC3MM_Title", "Balo |cffb8a27a(-balo)|r", 0.026, -0.019, 0.150, 0.022)
     set wc3bp_pageBtn[0] = wc3bp_MkBtn("WC3MM_ActionButton", "Trang 1", 0.184, -0.017, 0.062, 0.026, 10)
     set wc3bp_pageBtn[1] = wc3bp_MkBtn("WC3MM_ActionButton", "Trang 2", 0.250, -0.017, 0.062, 0.026, 11)
     set wc3bp_pageBtn[2] = wc3bp_MkBtn("WC3MM_ActionButton", "Trang 3", 0.316, -0.017, 0.062, 0.026, 12)
@@ -1764,6 +1868,9 @@ function wc3bp_BuildUI takes nothing returns nothing
     set wc3bp_hint = wc3bp_MkText("WC3MM_TooltipBody", "|cffe8c46aBấm ô C/P:|r cất vào Balo.|n|cffe8c46aBấm ô Balo 2 lần:|r lấy nhanh ra Hero.|nBalo đầy: chọn 1 ô Balo rồi bấm ô C/P để đổi chỗ.", 0.424, -0.296, 0.172, 0.076)
     set wc3bp_statusTxt = wc3bp_MkText("WC3MM_Label", "", 0.026, -0.376, 0.570, 0.016)
     call BlzFrameSetVisible(wc3bp_panel, false)
+    // v8.12: nut nho "Balo X/90" tren minimap (an / hien theo F7, mac dinh TAT)
+    call wc3bp_MkToggle(g)
+    call wc3bp_ApplyBtnLocal()
     set g = null
     set h = null
 endfunction
@@ -1791,8 +1898,9 @@ function wc3bp_Init takes nothing returns nothing
     set wc3bp_buyTmr = CreateTimer()
     loop
         exitwhen i >= bj_MAX_PLAYERS
-        call BlzTriggerRegisterPlayerKeyEvent(k, Player(i), OSKEY_F6, 0, true)
-        call BlzTriggerRegisterPlayerKeyEvent(k, Player(i), OSKEY_F6, 0, false)
+        // v8.12: KHONG dang ky phim F6 nua (trung Quick Save cua mot so map) -> mo Balo bang nut "Balo X/90" / -balo / -bp
+        set wc3mm_bpBtnOff[i] = true
+        set wc3bp_btnCnt[i] = -1
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-balo", true)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-bp", true)
         call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_ORDER, null)
@@ -1804,7 +1912,7 @@ function wc3bp_Init takes nothing returns nothing
         set wc3bp_page[i] = 0
         set wc3bp_sel[i] = -1
         set wc3bp_hov[i] = -1
-        set wc3bp_status[i] = "F6 / -balo: bật/tắt Balo · Sắp xếp: dồn đồ lên đầu"
+        set wc3bp_status[i] = "Nút Balo (F7 > Tiện ích) / -balo: bật/tắt Balo · Sắp xếp: dồn đồ lên đầu"
         set wc3bp_shopArm[i] = false
         set i = i + 1
     endloop
@@ -1815,7 +1923,10 @@ function wc3bp_Init takes nothing returns nothing
         call TriggerRegisterPlayerUnitEvent(b, Player(i), EVENT_PLAYER_UNIT_SELL_ITEM, null)
         set i = i + 1
     endloop
+    // v8.12: trigger k (F6) khong con su kien nao
     call TriggerAddAction(k, function wc3bp_OnKey)
+    // v8.12: bao cho F7 (wc3mm) biet co module Balo -> nut "Nut Balo: BAT / TAT" (act 666) goi duoc wc3bp_BtnToggleReq
+    set wc3mm_bpReady = true
     call TriggerAddAction(c, function wc3bp_OnChat)
     call TriggerAddAction(o, function wc3bp_OnOrder)
     call TriggerAddAction(s, function wc3bp_OnSelect)

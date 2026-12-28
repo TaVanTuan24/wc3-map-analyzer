@@ -628,7 +628,8 @@ endfunction
 //   611 bật/tắt kho đồ phụ cộng chỉ số (v7.3)
 //   660 Camera Gần -200 | 661 Camera Xa +200 | 662 Camera Mặc định | 663 bật/tắt Khóa camera (v7.4)
 //   664 bật/tắt Mở Map (Remove Fog) cho người bấm (v8.2, chat -nofog / -momap)
-//   665 bật/tắt nút nhỏ "Kho X/90" (Kho Unit) cho người bấm (v8.11, mặc định BẬT)
+//   665 bật/tắt nút nhỏ "Kho X/90" (Kho Unit) cho người bấm (v8.11; v8.12: nút nằm trên minimap, mặc định TẮT)
+//   666 bật/tắt nút nhỏ "Balo X/90" (Balo 90 ô, thay phím F6 trùng Quick Save) cho người bấm (v8.12, trên minimap, mặc định TẮT)
 
 function wc3mm_UtilUnfocus takes integer pid, framehandle f returns nothing
     if f != null and GetLocalPlayer() == Player(pid) then
@@ -845,6 +846,15 @@ function wc3mm_UtilRender takes integer pid returns nothing
     endif
     if wc3mm_utilKhoBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilKhoBtn, s)
+    endif
+    // v8.12: nut nho "Balo X/90" BAT / TAT (mac dinh TAT)
+    if not wc3mm_bpBtnOff[pid] then
+        set s = "Nút Balo: |cff00ff00BẬT|r"
+    else
+        set s = "Nút Balo: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilBaloBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilBaloBtn, s)
     endif
     if wc3mm_ctrlOwner[pid] != null then
         set s = "ĐK tạm phe khác: |cff00ff00ON|r"
@@ -1177,6 +1187,12 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         if wc3mm_uvReady then
             set wc3mm_uvReqPid = pid
             call ExecuteFunc("wc3uv_BtnToggleReq")
+        endif
+    elseif act == 666 then
+        // v8.12: wc3bp nam SAU wc3mm trong blizzard.j -> goi qua ExecuteFunc (luong dong bo cua su kien bam)
+        if wc3mm_bpReady then
+            set wc3mm_bpReqPid = pid
+            call ExecuteFunc("wc3bp_BtnToggleReq")
         endif
     else
         set p = null
@@ -3292,9 +3308,10 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.180, 0.144, 0.028, 621)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.180, 0.144, 0.028, 622)
     // ---- v8.6: bo Shop Goblin (phim V) -> ban do truc tiep trong Balo F6 ----
-    // v8.11: nhan Ban do hep lai (0.300 -> 0.164) de dat nut "Nut Kho Unit: BAT / TAT" (act 665) giua hang, cung cot voi Super Move (0.196, rong 0.136)
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aBán đồ|r |cffb8a27a(Balo F6)|r", 0.026, -0.212, 0.164, 0.028)
-    set wc3mm_utilKhoBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Kho Unit: BẬT", 0.196, -0.212, 0.136, 0.028, 665)
+    // v8.11: nut "Nut Kho Unit: BAT / TAT" (act 665) giua hang, cung cot voi Super Move (0.196, rong 0.136)
+    // v8.12: nhan "Ban do (Balo F6)" -> nut "Nut Balo: BAT / TAT" (act 666, cung o 0.026..0.190); ca 2 nut mac dinh TAT
+    set wc3mm_utilBaloBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Balo: TẮT", 0.026, -0.212, 0.164, 0.028, 666)
+    set wc3mm_utilKhoBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Kho Unit: TẮT", 0.196, -0.212, 0.136, 0.028, 665)
     set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.338, -0.212, 0.136, 0.028, 631)
     // ---- 4 thao tác unit ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.243, 0.30, 0.020)

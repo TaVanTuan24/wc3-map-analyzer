@@ -542,6 +542,7 @@ static u32 mouse_poll(void) {
 #define BR_ASPECT 3
 #define BR_PING   4
 #define BR_RCARD  5
+#define BR_LCARD  6
 #define BR_FLAG   0x40000000u
 static int game_client(POINT *pt, int *W, int *H) {
     HWND hwnd = GetForegroundWindow(); DWORD pid = 0; RECT rc;
@@ -599,11 +600,36 @@ static u32 rcard_poll(void) {
     if (slot < 0) return 1;
     return (u32)(100 + slot);
 }
+/* ------------------------------------------------------------------ v8.12: LEFT-click on the 4x3 command card (Auto-Cast slot learning)
+   Custom RPG skills often have Buttonpos (0,0) / clashing positions, so WC3 shifts them to another free slot and
+   BlzGetAbilityPosX/Y is not the visual slot. JASS polls every 0.03 s (local player only):
+     UnitDropItemSlot(null, null, 7794) ; UnitInventorySize(null) ->
+         0          = DLL absent (old DLL: 7794 not armed -> unhooked answer)
+         1          = DLL present, no new left-click on a command button
+         100 + slot = left mouse button was pressed since the previous 7794 poll, cursor over command button slot (0..11)
+   JASS syncs it (BlzSendSyncData "L<slot>") and binds that exact slot to the skill the player casts right after.
+   Same grid as 7793, own edge state g_prev_lcard (does not touch g_prev_lbtn of the 7771 poller), click is NOT swallowed. */
+static int g_prev_lcard = 0;
+static u32 lcard_poll(void) {
+    POINT pt; int W = 0, H = 0; int lnow, edge, slot;
+    double ux, uy;
+    if (!game_client(&pt, &W, &H)) { g_prev_lcard = 0; return 1; }
+    lnow = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) ? 1 : 0;
+    edge = lnow && !g_prev_lcard;
+    g_prev_lcard = lnow;
+    if (!edge) return 1;
+    ux = 0.4 + (((double)pt.x - (double)W * 0.5) / (double)H) * 0.6;
+    uy = 0.6 * (1.0 - (double)pt.y / (double)H);
+    slot = command_slot_at(ux, uy);
+    if (slot < 0) return 1;
+    return (u32)(100 + slot);
+}
 
 static u32 bridge_query(LONG mode) {
     POINT pt; int W = 0, H = 0;
     if (mode == BR_PING) return 8500;
     if (mode == BR_RCARD) return rcard_poll();
+    if (mode == BR_LCARD) return lcard_poll();
     if (mode == BR_ASPECT) {
         if (!game_client(NULL, &W, &H)) return 0;
         double a = (double)W / (double)H * 10000.0;
@@ -714,7 +740,7 @@ static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
 }
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     if (!u && !it && s == 7771) { g_mouse_poll_armed = 1; return 0; }
-    if (!u && !it && s >= 7790 && s <= 7793) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge; v8.10 7793 = right-click on command card */
+    if (!u && !it && s >= 7790 && s <= 7794) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge; v8.10 7793 = right-click, v8.12 7794 = left-click on command card */
     int vs; ventry *o = vowner(it, &vs);
     int to_virtual = (s >= 6 && s < 6 + EXT);
     if (!u && !it && s >= 7780 && s <= 7785) return (u32)send_numpad((int)s - 7780);
@@ -945,7 +971,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

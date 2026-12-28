@@ -1,4 +1,4 @@
-    // ===== wc3bp Balo 90 o (F6 / -balo / -bp) + tran do khi nhat do / mua do (v8.0) =====
+    // ===== wc3bp Balo 90 o (nut "Balo X/90" / -balo / -bp; v8.12 bo phim F6) + tran do khi nhat do / mua do (v8.0) =====
     constant integer wc3bp_SLOTS = 90
     constant integer wc3bp_PER_PAGE = 30
     constant integer wc3bp_PAGES = 3
@@ -74,4 +74,9 @@
     boolean array wc3bp_spInv
     real array wc3bp_spL
     real array wc3bp_spM
+    // v8.12: nut nho "Balo X/90" (giong nut "Kho X/90") tren minimap; an / hien theo wc3mm_bpBtnOff[pid] (F7 > Tien ich, mac dinh TAT)
+    framehandle wc3bp_toggle = null
+    framehandle wc3bp_tip = null
+    framehandle wc3bp_tipTxt = null
+    integer array wc3bp_btnCnt
     // ===== end wc3bp =====

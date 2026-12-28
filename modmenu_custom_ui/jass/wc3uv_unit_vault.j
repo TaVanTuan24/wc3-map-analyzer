@@ -566,7 +566,7 @@ function wc3uv_SetBtnVisible takes player p, boolean on returns nothing
         call wc3uv_ApplyBtnLocal()
     endif
     if on then
-        call wc3uv_Msg(pid, "Nút Kho Unit: |cff00ff00BẬT|r - nút \"Kho X/90\" hiện phía trên khung kỹ năng.")
+        call wc3uv_Msg(pid, "Nút Kho Unit: |cff00ff00BẬT|r - nút \"Kho X/90\" hiện phía trên minimap (bên trái).")
     else
         call wc3uv_Msg(pid, "Nút Kho Unit: |cffff4040TẮT|r - bật lại trong Menu F7 > Tiện ích.")
     endif
@@ -675,16 +675,16 @@ function wc3uv_MkSlot takes integer k, real x, real y, real sz, integer act retu
     call BlzFrameSetText(wc3uv_sLvl[k], "")
 endfunction
 
-// Nut nho "Kho X/90": goc duoi-phai cua nut dat tai (0.793, 0.1665) = ngay tren goc phai khung ky nang (giong vien thuoc "2.5h").
-// Tooltip rieng hien phia tren nut khi re chuot.
+// Nut nho "Kho X/90" - v8.12: chuyen sang TREN MINIMAP ben trai, canh phai nut "Balo X/90" (khe 0.004):
+// x 0.084..0.150, y 0.1628..0.1848, 0.066 x 0.022 (trong vung 4:3 0..0.8). Tooltip rieng ngay phia tren, can trai theo nut.
 function wc3uv_MkToggle takes framehandle g returns nothing
     if wc3mm_custom then
         set wc3uv_toggle = BlzCreateFrame("WC3MM_ActionButton", g, 0, 0)
     else
         set wc3uv_toggle = BlzCreateFrameByType("GLUETEXTBUTTON", "wc3uvToggle", g, "ScriptDialogButton", 0)
     endif
-    call BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMRIGHT, 0.793, 0.1665)
-    call BlzFrameSetSize(wc3uv_toggle, 0.064, 0.022)
+    call BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMLEFT, 0.084, 0.1628)
+    call BlzFrameSetSize(wc3uv_toggle, 0.066, 0.022)
     call BlzFrameSetText(wc3uv_toggle, "|cffffd700Kho|r 0/90")
     call BlzTriggerRegisterFrameEvent(wc3uv_clickTrig, wc3uv_toggle, FRAMEEVENT_CONTROL_CLICK)
     call BlzTriggerRegisterFrameEvent(wc3uv_hoverTrig, wc3uv_toggle, FRAMEEVENT_MOUSE_ENTER)
@@ -698,10 +698,10 @@ function wc3uv_MkToggle takes framehandle g returns nothing
         set wc3uv_tipTxt = BlzCreateFrameByType("TEXT", "wc3uvTipTxt", wc3uv_tip, "", 0)
         call BlzFrameSetTextAlignment(wc3uv_tipTxt, TEXT_JUSTIFY_MIDDLE, TEXT_JUSTIFY_CENTER)
     endif
-    call BlzFrameSetPoint(wc3uv_tip, FRAMEPOINT_BOTTOMRIGHT, wc3uv_toggle, FRAMEPOINT_TOPRIGHT, 0.0, 0.003)
-    call BlzFrameSetSize(wc3uv_tip, 0.230, 0.026)
-    call BlzFrameSetPoint(wc3uv_tipTxt, FRAMEPOINT_TOPLEFT, wc3uv_tip, FRAMEPOINT_TOPLEFT, 0.006, -0.004)
-    call BlzFrameSetPoint(wc3uv_tipTxt, FRAMEPOINT_BOTTOMRIGHT, wc3uv_tip, FRAMEPOINT_BOTTOMRIGHT, -0.006, 0.004)
+    call BlzFrameSetPoint(wc3uv_tip, FRAMEPOINT_BOTTOMLEFT, wc3uv_toggle, FRAMEPOINT_TOPLEFT, 0.0, 0.0015)
+    call BlzFrameSetSize(wc3uv_tip, 0.230, 0.022)
+    call BlzFrameSetPoint(wc3uv_tipTxt, FRAMEPOINT_TOPLEFT, wc3uv_tip, FRAMEPOINT_TOPLEFT, 0.006, -0.003)
+    call BlzFrameSetPoint(wc3uv_tipTxt, FRAMEPOINT_BOTTOMRIGHT, wc3uv_tip, FRAMEPOINT_BOTTOMRIGHT, -0.006, 0.003)
     call BlzFrameSetEnable(wc3uv_tip, false)
     call BlzFrameSetEnable(wc3uv_tipTxt, false)
     call BlzFrameSetText(wc3uv_tipTxt, "Kho Unit (0/90) - Bấm để mở/đóng")
@@ -804,8 +804,9 @@ function wc3uv_Init takes nothing returns nothing
         set wc3uv_hov[i] = -1
         set wc3uv_autoRev[i] = false
         set wc3uv_btnCnt[i] = -1
-        set wc3mm_uvBtnOff[i] = false
-        set wc3uv_status[i] = "Bấm nút \"Kho\" trên khung kỹ năng để mở/đóng · Bấm ô = gọi unit ra gần Hero"
+        // v8.12: nut "Kho X/90" mac dinh TAT (bat trong F7 > Tien ich)
+        set wc3mm_uvBtnOff[i] = true
+        set wc3uv_status[i] = "Nút \"Kho X/90\" trên minimap (bật trong F7 > Tiện ích) để mở/đóng · Bấm ô = gọi unit ra gần Hero"
         set i = i + 1
     endloop
     call TriggerAddAction(e, function wc3uv_OnEsc)

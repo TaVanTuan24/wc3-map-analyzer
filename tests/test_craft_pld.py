@@ -626,7 +626,8 @@ def test_v85_pin_drag_cursor_bridge():
     # DLL: chi nhanh moi trong 2 hook da co, khong dung bo nho game, khong ghi file
     # v8.10: cung nhanh nay nhan them 7793 (chuot phai tren khung ky nang)
     assert ("if (!u && !it && s >= 7790 && s <= 7792) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc
-            or "if (!u && !it && s >= 7790 && s <= 7793) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc)
+            or "if (!u && !it && s >= 7790 && s <= 7793) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc
+            or "if (!u && !it && s >= 7790 && s <= 7794) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc)   # v8.12: + 7794 chuot trai
     bq = re.search(r"static u32 bridge_query\(LONG mode\) \{.*?\n\}", csrc, re.S).group(0)
     gc = re.search(r"static int game_client\(.*?\n\}", csrc, re.S).group(0)
     for bad in ("rd(", "safe_write", "WriteProcessMemory", "VirtualProtect", "fopen", "g_prev_lbtn", "g_prev_rbtn"):
@@ -746,7 +747,8 @@ def test_v88_unit_vault_sources():
     assert "ShowUnit(u, true)" in rl and "PauseUnit(u, false)" in rl and "SetUnitPosition(u" in rl and "MassTeleportTarget.mdl" in rl
     assert "GroupEnumUnitsSelected(g, p, null)" in fn(uv, "wc3uv_StoreMany") and "GroupEnumUnitsOfPlayer(g, p, null)" in fn(uv, "wc3uv_StoreMany")
     assert "wc3uv_autoRev[pid]" in fn(uv, "wc3uv_OnRevived")
-    assert "FRAMEPOINT_BOTTOMRIGHT, 0.793, 0.1665" in fn(uv, "wc3uv_MkToggle")
+    # v8.12: nut "Kho X/90" chuyen len tren minimap (ben phai nut "Balo X/90")
+    assert "BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMLEFT, 0.084, 0.1628)" in fn(uv, "wc3uv_MkToggle")
     assert uv.index("function wc3uv_Render takes") < uv.index("function wc3uv_OnRevived takes")
     assert "call BlzFrameSetLevel" not in uv
     for k in ("OSKEY_F6", "OSKEY_F7", "OSKEY_F8"):
@@ -765,8 +767,12 @@ def test_v89_autocast_sources():
                "EVENT_PLAYER_UNIT_SPELL_ENDCAST", "EVENT_PLAYER_UNIT_SELECTED", "EVENT_PLAYER_UNIT_DESELECTED", "EVENT_PLAYER_MOUSE_DOWN"):
         assert s_ in ini, s_
     sp = fn(ac, "wc3ac_OnSpell")
-    for s_ in ("GetSpellAbilityId()", "BlzGetAbilityPosX(abilId)", "BlzGetAbilityPosY(abilId)", "py * 4 + px", "GetSpellTargetUnit()"):
+    for s_ in ("GetSpellAbilityId()", "GetSpellTargetUnit()", "GetUnitCurrentOrder(u)"):
         assert s_ in sp, s_
+    # v8.12: o ky nang tinh trong wc3ac_ObjSlot (field cua ability tren unit + BlzGetAbilityPosX/Y) / gan bang chuot trai
+    osl = fn(ac, "wc3ac_ObjSlot")
+    for s_ in ("BlzGetAbilityPosX(a)", "BlzGetAbilityPosY(a)", "py * 4 + px", "ABILITY_IF_BUTTON_POSITION_NORMAL_X"):
+        assert s_ in osl, s_
     md = fn(ac, "wc3ac_OnMouseDown")
     assert "MOUSE_BUTTON_TYPE_RIGHT" in md and "wc3ac_HoverSlot[pid] >= 0" in md
     pu = fn(ac, "wc3ac_ProcessUnit")
@@ -894,7 +900,7 @@ def test_v810_rightclick_bridge_dll_kept():
     ac = open(os.path.join(jd, "wc3ac_autocast.j"), encoding="utf-8").read()
     csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
     fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
-    assert "s <= 7793" in csrc and "static u32 rcard_poll(void)" in csrc and "g_prev_rcard" in csrc
+    assert ("s <= 7793" in csrc or "s <= 7794" in csrc) and "static u32 rcard_poll(void)" in csrc and "g_prev_rcard" in csrc
     rc = re.search(r"static u32 rcard_poll\(void\) \{.*?\n\}", csrc, re.S).group(0)
     for bad in ("rd(", "WriteProcessMemory", "VirtualProtect", "fopen", "g_prev_rbtn", "g_prev_lbtn"):
         assert bad not in rc, bad
@@ -940,13 +946,57 @@ def test_v811_autocast_fix_glow_revert_and_f7_kho_toggle():
     v89 = lambda f: subprocess.run(["git", "-C", ROOT, "show", "d0921f3:modmenu_custom_ui/jass/%s" % f], capture_output=True, text=True, encoding="utf-8").stdout
     if v89("wc3cg_craft_ui.j"):
         assert rd("wc3cg_craft_ui.j") == v89("wc3cg_craft_ui.j") and rd("wc3cg_globals.j") == v89("wc3cg_globals.j")
-        assert fn(uv, "wc3uv_MkToggle") == fn(v89("wc3uv_unit_vault.j"), "wc3uv_MkToggle")
-    assert "PlaceToggle" not in uv and "wc3uv_cliW" not in ug and "BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMRIGHT, 0.793, 0.1665)" in uv
+    # v8.12: nut Kho chuyen len tren minimap (xem test_v812_*); van khong co code widescreen v8.10
+    assert "PlaceToggle" not in uv and "wc3uv_cliW" not in ug and "BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMLEFT, 0.084, 0.1628)" in uv
     # F7 bat / tat nut Kho
     assert "boolean array wc3mm_uvBtnOff" in mg and "framehandle wc3mm_utilKhoBtn = null" in mg
     assert not re.search(r"wc3uv_w+", mm.replace('"wc3uv_BtnToggleReq"', ""))   # F7 khong phu thuoc module wc3uv
-    assert '"Nút Kho Unit: BẬT", 0.196, -0.212, 0.136, 0.028, 665)' in fn(mm, "wc3mm_UtilBuildUI")
+    assert '"Nút Kho Unit: TẮT", 0.196, -0.212, 0.136, 0.028, 665)' in fn(mm, "wc3mm_UtilBuildUI")   # v8.12: mac dinh TAT
     assert 'ExecuteFunc("wc3uv_BtnToggleReq")' in fn(mm, "wc3mm_UtilClick")
-    assert "set wc3mm_uvBtnOff[i] = false" in fn(uv, "wc3uv_Init") and "set wc3mm_uvReady = true" in fn(uv, "wc3uv_Init")
+    assert "set wc3mm_uvBtnOff[i] = true" in fn(uv, "wc3uv_Init") and "set wc3mm_uvReady = true" in fn(uv, "wc3uv_Init")   # v8.12: mac dinh TAT
     assert "BlzFrameSetVisible(wc3uv_toggle, not wc3mm_uvBtnOff[lp])" in fn(uv, "wc3uv_ApplyBtnLocal")
     assert "call BlzFrameSetLevel" not in ac + uv + mm
+
+
+def test_v812_balo_button_minimap_f7_default_off_and_autocast_learn():
+    """v8.12: bo F6 cua Balo -> nut "Balo X/90"; 2 nut tren minimap, mac dinh TAT, bat/tat o F7; Auto-Cast hoc skill / o chac chan; DLL 7794."""
+    jd = os.path.join(CUI, "jass")
+    rd = lambda n: open(os.path.join(jd, n), encoding="utf-8").read()
+    ac, acg, bp, bg, uv, mm, mg = rd("wc3ac_autocast.j"), rd("wc3ac_globals.j"), rd("wc3bp_backpack_ui.j"), rd("wc3bp_globals.j"), rd("wc3uv_unit_vault.j"), rd("wc3mm_custom_ui.j"), rd("wc3mm_globals.j")
+    csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    nocom = lambda s: "\n".join(l.split("//")[0] for l in s.splitlines())
+    # 1) F6 bo, nut Balo
+    assert "OSKEY_F6" not in bp + uv + mm + ac
+    assert '"-balo"' in fn(bp, "wc3bp_Init") and '"-bp"' in fn(bp, "wc3bp_Init")
+    mt = fn(bp, "wc3bp_MkToggle")
+    assert 'BlzCreateFrame("WC3MM_ActionButton", g, 0, 0)' in mt and "SaveInteger(wc3mm_ht, GetHandleId(wc3bp_toggle), 2, 5)" in mt
+    assert "call wc3bp_Toggle(pid)" in fn(bp, "wc3bp_OnClick") and "Balo đồ (" in fn(bp, "wc3bp_OnHover")
+    assert "call wc3bp_DrawToggle(pid, n)" in fn(bp, "wc3bp_Tick")
+    # 2) vi tri: 2 nut cung co, canh nhau, tren minimap, trong 0..0.8
+    box = lambda f, v: tuple(map(float, re.search(r"BlzFrameSetAbsPoint\(%s, FRAMEPOINT_BOTTOMLEFT, ([\d.]+), ([\d.]+)\)" % v, f).groups()
+                                + re.search(r"BlzFrameSetSize\(%s, ([\d.]+), ([\d.]+)\)" % v, f).groups()))
+    bx, by, bw, bh = box(mt, "wc3bp_toggle")
+    kx, ky, kw, kh = box(fn(uv, "wc3uv_MkToggle"), "wc3uv_toggle")
+    assert (bw, bh) == (kw, kh) == (0.066, 0.022) and by == ky
+    assert bx + bw < kx and kx + kw <= 0.153 and bx >= 0.0056 and by >= 0.1622 and by + bh < 0.213
+    # 3) mac dinh TAT + F7
+    assert "set wc3mm_bpBtnOff[i] = true" in fn(bp, "wc3bp_Init") and "set wc3mm_uvBtnOff[i] = true" in fn(uv, "wc3uv_Init")
+    assert "call wc3bp_ApplyBtnLocal()" in fn(bp, "wc3bp_BuildUI") and "boolean array wc3mm_bpBtnOff" in mg
+    ub = fn(mm, "wc3mm_UtilBuildUI")
+    assert '"Nút Balo: TẮT", 0.026, -0.212, 0.164, 0.028, 666)' in ub and '"Nút Kho Unit: TẮT", 0.196, -0.212, 0.136, 0.028, 665)' in ub
+    assert 'ExecuteFunc("wc3bp_BtnToggleReq")' in fn(mm, "wc3mm_UtilClick") and "function wc3bp_BtnToggleReq takes nothing returns nothing" in bp
+    assert not re.search(r"\bwc3bp_\w+", re.sub(r'"[^"\n]*"', '""', nocom(mm)))
+    # 4) Auto-Cast
+    assert "ABILITY_BF_ITEM_ABILITY" not in nocom(ac)
+    sp = fn(ac, "wc3ac_OnSpell")
+    assert "if cur != 0 and not wc3ac_IsBasicOrder(cur) then" in sp and "wc3ac_ORD_TTL" in sp and "call wc3ac_Bind(tid, abilId, slot)" in sp
+    assert "EVENT_PLAYER_UNIT_SPELL_CHANNEL, null)" in fn(ac, "wc3ac_Init").split("call TriggerRegisterPlayerUnitEvent(sp, Player(i), EVENT_PLAYER_UNIT_SPELL_EFFECT, null)")[1].split("\n")[2]
+    assert "call UnitDropItemSlot(null, null, 7794)" in fn(ac, "wc3ac_DllPoll") and 'SubString(d, 0, 1) == "L"' in fn(ac, "wc3ac_OnSync")
+    assert "LoadInteger(wc3ac_tht, tid, slot)" in fn(ac, "wc3ac_AbilAtSlot") and "hashtable wc3ac_tht = null" in acg
+    assert "StringHash(base)" in fn(ac, "wc3ac_AddNativeOrd")
+    assert "s >= 7790 && s <= 7794" in csrc and "static u32 lcard_poll(void)" in csrc and "#define BR_LCARD  6" in csrc
+    lc = re.search(r"static u32 lcard_poll\(void\) \{.*?\n\}", csrc, re.S).group(0)
+    for bad in ("WriteProcessMemory", "VirtualProtect", "fopen", "g_prev_lbtn", "g_prev_rcard"):
+        assert bad not in lc, bad
+    assert "call BlzFrameSetLevel" not in ac + bp + uv + mm

@@ -2,7 +2,6 @@
     constant integer wc3ac_KEY_ORDER = 0
     constant integer wc3ac_KEY_TYPE = 1
     constant integer wc3ac_KEY_SIDE = 2
-    constant integer wc3ac_KEY_SLOT = 3
     constant integer wc3ac_KEY_NATIVE = 4
     constant integer wc3ac_KEY_LEARNED = 5
     constant integer wc3ac_U_LASTORD = 0
@@ -19,8 +18,6 @@
     group wc3ac_ActiveGroup = null
     integer wc3ac_LearnedN = 0
     integer array wc3ac_LearnedAbils
-    integer wc3ac_NativeN = 0
-    string array wc3ac_NativeOrd
     real wc3ac_clock = 0.0
     integer array wc3ac_HoverSlot
     unit array wc3ac_SelUnit
@@ -46,4 +43,30 @@
     unit array wc3ac_TickU
     unit wc3ac_curU = null
     boolean wc3ac_curKeep = false
+    // wc3ac v8.12: hoc dung skill + dung o ky nang
+    //   wc3ac_tht: parent = unit type id; child 0..11 = abilId gan o do (hoc tu CHUOT TRAI qua DLL 7794); child abilId = o + 1
+    //   wc3ac_nht: parent = unit type id; child StringHash(lenh goc) = true neu lenh do la auto-cast goc (thay "...on"/"...off" cua chinh loai unit nay)
+    constant integer wc3ac_U_LASTSLOT = 7
+    constant integer wc3ac_U_LASTSLOTT = 8
+    constant integer wc3ac_U_LASTSLOTORD = 9
+    constant integer wc3ac_U_ACORD = 10
+    constant integer wc3ac_U_ACTIME = 11
+    constant real wc3ac_ORD_TTL = 25.0
+    constant real wc3ac_LCLICK_TTL = 5.0
+    hashtable wc3ac_tht = null
+    hashtable wc3ac_nht = null
+    timer wc3ac_nowTmr = null
+    boolean wc3ac_issuing = false
+    boolean wc3ac_guessed = false
+    boolean wc3ac_dllL = false
+    integer array wc3ac_LcSlot
+    real array wc3ac_LcTime
+    real array wc3ac_BasicT
+    unit array wc3ac_LoUnit
+    integer array wc3ac_LoOrd
+    real array wc3ac_LoTime
+    unit array wc3ac_LsUnit
+    integer array wc3ac_LsAbil
+    real array wc3ac_LsTime
+    group array wc3ac_SelGrp
     // ===== end wc3ac =====

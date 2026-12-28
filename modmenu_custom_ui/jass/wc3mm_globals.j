@@ -201,4 +201,10 @@
     boolean array wc3mm_uvBtnOff
     integer wc3mm_uvReqPid = -1
     boolean wc3mm_uvReady = false
+    // ---- wc3mm_ v8.12: nut nho "Balo X/90" (thay phim F6 - trung Quick Save) tren minimap, bat/tat o F7 > Tien ich (act 666), mac dinh TAT.
+    //      wc3mm_bpBtnOff[pid] = true -> an (wc3bp_Init dat true cho moi nguoi choi); wc3mm_uvBtnOff (Kho Unit) cung mac dinh true tu v8.12.
+    framehandle wc3mm_utilBaloBtn = null
+    boolean array wc3mm_bpBtnOff
+    integer wc3mm_bpReqPid = -1
+    boolean wc3mm_bpReady = false
     // ===== end wc3mm =====
