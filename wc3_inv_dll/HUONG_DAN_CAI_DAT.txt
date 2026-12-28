@@ -1,3 +1,28 @@
+THAY ĐỔI Ở BẢN v8.8 (trên nền v8.7: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
+1) KHO UNIT 90 Ô (3 trang x 30 ô) - NÚT NHỎ "Kho X/90" TRÊN GÓC PHẢI KHUNG KỸ NĂNG
+- Một nút nhỏ viền vàng "Kho 0/90" nằm ngay trên góc trên-phải khung kỹ năng (command card), giống viên thuốc "2.5h".
+  Số trên nút tự cập nhật theo số unit đang cất. Rê chuột vào nút: "Kho Unit (X/90) - Bấm để mở/đóng".
+  Bấm nút = mở / đóng cửa sổ Kho Unit. Không dùng thêm phím tắt (F6 / F7 / F8 giữ nguyên). Phím ESC đóng Kho Unit.
+- Cửa sổ "KHO UNIT (X/90)" cùng kiểu giao diện Warcraft Classic với Balo F6: nút Trang 1 / Trang 2 / Trang 3, nút X.
+  Lưới 6 cột x 5 hàng. Ô có unit hiện avatar của loại unit đó (kèm cấp ở góc ô).
+- Rê chuột vào ô có unit: bảng bên phải hiện Tên, Cấp, HP, Mana (nếu có), Công (nhỏ nhất - lớn nhất), Tốc đánh,
+  Tầm đánh, Giáp, Tốc chạy và các món đồ unit đang mang.
+- Bấm vào ô có unit = gọi unit đó ra gần Hero của bạn (có hiệu ứng dịch chuyển). Unit giữ nguyên cấp, máu, mana,
+  đồ đang mang và trạng thái vì chính unit đó được cất (ẩn + tạm dừng + bất tử), không phải tạo bản sao.
+
+2) CẤT UNIT VÀO KHO
+- "Cất đang chọn": cất mọi unit phe mình đang được chọn.
+- "Cất tất cả": cất mọi unit phe mình trên bản đồ.
+- Được cất: unit còn sống thuộc phe mình, TRỪ Hero, công trình, unit ảo (Locust), shop tạm 'ngme', và unit đã ở trong kho.
+- "Tự cất (-rev): TẮT/BẬT" (mặc định TẮT): khi BẬT, unit vừa được -rev hồi sinh cho bạn sẽ tự cất vào kho.
+  Nếu kho đầy, unit hồi sinh vẫn xuất hiện ngoài bản đồ và có thông báo "Kho Unit đầy, unit hồi sinh xuất hiện ngoài bản đồ".
+- Mở Kho Unit sẽ đóng Balo F6 / Mod Menu F7 / Ghép đồ F8 đang mở (và ngược lại) để các cửa sổ không chồng lên nhau.
+- Nếu map giết hoặc xóa một unit đang nằm trong kho, ô đó tự được dọn (kiểm tra mỗi 0,25 giây).
+
+3) CÀI ĐẶT
+- Chép đè cả gói như các bản trước (chỉ Scripts\blizzard.j thay đổi; wc3_inv18.dll giống hệt v8.5 / v8.6 / v8.7).
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.7 (trên nền v8.6: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
 1) KHUNG GHIM KÉO TỰ DO TRÊN TOÀN MÀN HÌNH (cả màn hình rộng 16:9, 16:10, 21:9...)
 - Giữ chuột trái trên thanh tiêu đề "Ghim công thức" rồi kéo: khung giờ đi được tới sát cả mép TRÁI và mép PHẢI

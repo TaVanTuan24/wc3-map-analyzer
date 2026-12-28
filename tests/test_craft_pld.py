@@ -729,6 +729,28 @@ def test_v87_pin_fullscreen_and_no_pinned_find():
 
 
 
+def test_v88_unit_vault_sources():
+    jd = os.path.join(CUI, "jass")
+    uv = open(os.path.join(jd, "wc3uv_unit_vault.j"), encoding="utf-8").read()
+    g = open(os.path.join(jd, "wc3uv_globals.j"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    assert "constant integer wc3uv_SLOTS = 90" in g and "constant integer wc3uv_PER_PAGE = 30" in g and "boolean array wc3uv_autoRev" in g
+    el = fn(uv, "wc3uv_IsEligible")
+    for s in ("GetOwningPlayer(u) != p", "UNIT_TYPE_STRUCTURE", "UNIT_TYPE_HERO", "'Aloc'", "'ngme'", "wc3uv_IsStored(u)"):
+        assert s in el, s
+    st = fn(uv, "wc3uv_StoreUnit")
+    assert "ShowUnit(u, false)" in st and "PauseUnit(u, true)" in st and "SetUnitInvulnerable(u, true)" in st
+    rl = fn(uv, "wc3uv_ReleaseSlot")
+    assert "ShowUnit(u, true)" in rl and "PauseUnit(u, false)" in rl and "SetUnitPosition(u" in rl and "MassTeleportTarget.mdl" in rl
+    assert "GroupEnumUnitsSelected(g, p, null)" in fn(uv, "wc3uv_StoreMany") and "GroupEnumUnitsOfPlayer(g, p, null)" in fn(uv, "wc3uv_StoreMany")
+    assert "wc3uv_autoRev[pid]" in fn(uv, "wc3uv_OnRevived")
+    assert "FRAMEPOINT_BOTTOMRIGHT, 0.793, 0.1665" in fn(uv, "wc3uv_MkToggle")
+    assert uv.index("function wc3uv_Render takes") < uv.index("function wc3uv_OnRevived takes")
+    assert "call BlzFrameSetLevel" not in uv
+    for k in ("OSKEY_F6", "OSKEY_F7", "OSKEY_F8"):
+        assert k not in uv
+
+
 # ---------------------------------------------------------------- v8.9
 _V89_SIG = """function fw takes integer i1,integer i2,integer i3,integer i4,integer i5,integer i6,integer FS,string hS,boolean gw returns integer
 local integer i=jP()
