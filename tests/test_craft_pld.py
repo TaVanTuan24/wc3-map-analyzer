@@ -1121,7 +1121,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.17 ' in csrc
+    assert 'L("wc3_inv18 v8.18 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1166,3 +1166,31 @@ def test_v817_modal_hud_zorder():
     # bat/tat nut trong F7 > Tien ich chi doi co; nut van an khi modal
     assert "BlzFrameSetVisible(wc3bp_toggle, (not wc3mm_bpBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))" in nocom(fn(bp, "wc3bp_ApplyBtnLocal"))
     assert "BlzFrameSetVisible(wc3uv_toggle, (not wc3mm_uvBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))" in nocom(fn(uv, "wc3uv_ApplyBtnLocal"))
+
+
+def test_v818_auto_attach_and_rehook():
+    """v8.18: tu dong nap DLL (--launch / --watch, Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat)
+    va DLL tu theo doi / hook lai bang native JASS moi khi vao tran Custom Game (khong can F9)."""
+    d = os.path.join(ROOT, "wc3_inv_dll")
+    rd = lambda *a: open(os.path.join(d, *a), encoding="utf-8").read()
+    att = rd("src", "wc3_inv18_attach.c")
+    assert '"--launch"' in att and '"--watch"' in att
+    assert "launch_mode(dll_path)" in att and "watch_mode(dll_path)" in att and "manual_attach(dll_path)" in att
+    assert 'L"wc3_inv18.dll"' in att
+    play = open(os.path.join(d, "Play_WC3_Inv18.bat"), "rb").read()
+    auto = open(os.path.join(d, "AutoAttach_WC3_Inv18.bat"), "rb").read()
+    assert b"--launch" in play and b"wc3_inv18\\wc3_inv18_attach.exe" in play
+    assert b"--watch" in auto and b"wc3_inv18\\wc3_inv18_attach.exe" in auto
+    ins = rd("install_inv18.bat")
+    assert "v8.18" in ins and "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in ins
+    assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
+    csrc = rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.18 ' in csrc
+    it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
+    assert "native table not ready yet" in it and "if (found == N_REQUIRED)" in it
+    mon = it[it.index("---- monitor"):]
+    assert "static int hooks_still_valid(void)" in csrc and "static int same_records(" in csrc
+    assert "hooks_still_valid()" in mon and "scan_rebuild_hooks(cand)" in mon and "same_records(cand, g_rec)" in mon
+    assert "Sleep(500);" in mon and "Sleep(250);" in mon
+    assert "native table detected -> hooking automatically" in mon and "install_hooks();" in mon
+    assert "VK_F9" in mon

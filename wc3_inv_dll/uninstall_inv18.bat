@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   GO CAI DAT WC3 INV14 v8.13 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
+echo   GO CAI DAT WC3 INV14 v8.18 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
 echo ============================================================
 echo.
 set "ROOT="
@@ -24,6 +24,9 @@ if exist "%ROOT%\x86\ClientSdk_orig.dll" (
   copy /y "%ROOT%\x86\ClientSdk_orig.dll" "%ROOT%\x86\ClientSdk.dll" >nul && del /f /q "%ROOT%\x86\ClientSdk_orig.dll" && echo [OK] Da khoi phuc x86\ClientSdk.dll goc
 )
 if exist "%ROOT%\wc3_inv18\wc3_hotkeys.ini" copy /y "%ROOT%\wc3_inv18\wc3_hotkeys.ini" "%ROOT%\wc3_hotkeys_backup.ini" >nul && echo [OK] Da sao luu phim tat -^> wc3_hotkeys_backup.ini
+for %%F in (Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat) do (
+  if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" && echo [OK] Da xoa %%F
+)
 if exist "%ROOT%\wc3_inv18" rd /s /q "%ROOT%\wc3_inv18" && echo [OK] Da xoa thu muc wc3_inv18\
 if exist "%ROOT%\x86\wc3_inv18.log" del /f /q "%ROOT%\x86\wc3_inv18.log"
 if exist "%ROOT%\Scripts\blizzard_backup_truoc_inv18.j" (

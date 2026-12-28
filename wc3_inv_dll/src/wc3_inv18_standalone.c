@@ -1,4 +1,4 @@
-// wc3_inv18 v8.17 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.18 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -8,6 +8,7 @@
 // v8.15: CSimpleFontString ctor show=1 (region enters the draw list -> HP numbers drawn); cooldown glue-frame parent (live test: still not drawn).
 // v8.16: cooldown text child of a plain CSimpleFrame overlay (parent = CCommandButton, created after the cooldown glue frame).
 #include <windows.h>
+// v8.18: auto-attach safe at Main Menu - initial scan retries until the native table exists; monitor re-hooks every new match table automatically (no F9).
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -1855,6 +1856,29 @@ static void install_hooks(void) {
     if (g_rebuilds > 0 && (ok + already) == N_HOOKS_END) g_pending_reset = 1;  /* applied on the game thread at the next hook call */
 }
 
+/* v8.18: are all hooked records still alive and still pointing at our hooks? */
+static int hooks_still_valid(void) {
+    for (int k = 0; k < N_HOOKS_END; k++) {
+        if (!verify_record(k, g_rec[k], 1)) return 0;
+        u32 cur = 0;
+        if (!rd(g_rec[k] + 4, &cur, 4) || cur != (u32)(uintptr_t)HOOKS[k]) return 0;
+    }
+    return 1;
+}
+static int same_records(const uintptr_t *a, const uintptr_t *b) {
+    for (int k = 0; k < N_HOOKS_END; k++) if (a[k] != b[k]) return 0;
+    return 1;
+}
+
+/* v8.18 auto-attach: the DLL may be injected at the Main Menu, before any map.
+   Live test 1.31.1.12164: the menu already has a complete JASS native table, so the first scan hooks THAT table;
+   when a match starts (Custom Game / Campaign) WC3 builds a NEW native table and the menu hooks are no longer used
+   -> before v8.18 the user had to press F9 in every match. Now a monitor re-hooks automatically:
+   - initial scan retries until the native table exists (early injection during game start),
+   - after activation, every ~500 ms check the hooked records; if they were freed / restored, or a different
+     complete table appeared (new match), rescan, debounce (stable 250 ms) and install the hooks on the new table.
+   The scan only reads heap data and writes the 12 native-record function pointers (data-only), so the
+   Main Menu / Custom Game map browser is not affected. F9 still forces a manual re-activation. */
 static DWORD WINAPI init_thread(LPVOID unused) {
     (void)unused;
     g_proc = GetCurrentProcess();
@@ -1864,7 +1888,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.17 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.18 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -1882,61 +1906,80 @@ static DWORD WINAPI init_thread(LPVOID unused) {
         IMAGE_SECTION_HEADER sh; rd(sec + i * sizeof sh, &sh, sizeof sh);
         if (!memcmp(sh.Name, ".text", 5)) { g_text_lo = g_base + sh.VirtualAddress; g_text_hi = g_text_lo + sh.Misc.VirtualSize; }
     }
-    L("[attach] injected into live match -> scanning & activating immediately (press F9 in future matches to re-activate)...");
-    int first_run = 1;
+    L("[attach] v8.18 auto-attach: waiting for the JASS native table (menu or match), then monitoring for new match tables (F9 = manual re-activate)...");
+
+    /* ---- initial activation: retry until the native table exists ---- */
+    int polls = 0; DWORD t0 = GetTickCount();
     for (;;) {
-        if (!first_run) {
-            while (!(GetAsyncKeyState(VK_F9) & 0x8000)) Sleep(100);
+        for (int k = 0; k < N_COUNT; k++) { g_rec[k] = 0; g_orig[k] = 0; }
+        int found = scan_natives();
+        polls++;
+        if (found == N_REQUIRED) {
+            L("[attach] initial scan: %d/%d records found (%lu ms, %d poll%s)", found, N_COUNT, GetTickCount() - t0, polls, polls == 1 ? "" : "s");
+            break;
+        }
+        if (polls == 1 || polls % 20 == 0) L("[attach] native table not ready yet (%d/%d records) -> waiting", found, N_REQUIRED);
+        Sleep(500);
+    }
+    g_stats_ok = 1;
+    for (int k = N_REQUIRED; k < N_STATS_END; k++) if (!g_rec[k] || !g_orig[k]) { g_stats_ok = 0; L("  optional native %-28s not found", NAT_NAME[k]); }
+    for (int k = N_STATS_END; k < N_COUNT; k++) if (!g_rec[k] || !g_orig[k]) L("  optional native %-28s not found", NAT_NAME[k]);
+#define HAVE(k) (g_rec[k] && g_orig[k])
+    g_perm_ok = HAVE(N_UnitMakeAbilityPermanent);
+    g_rfield_ok = HAVE(N_BlzGetAbilityRealLevelField);
+    g_ufield_ok = HAVE(N_BlzGetUnitRealField) && HAVE(N_BlzSetUnitRealField);
+    g_as_ok = g_rfield_ok && HAVE(N_BlzGetUnitAttackCooldown) && HAVE(N_BlzSetUnitAttackCooldown);
+    L("v6 features: permanent-abils=%d real-fields=%d hp-regen-stack=%d attack-speed-stack=%d", g_perm_ok, g_rfield_ok, g_ufield_ok, g_as_ok);
+    L("duplicate-item stat stacking: %s", g_stats_ok ? "enabled" : "DISABLED (optional natives missing)");
+    resolve_internals();
+    install_hooks();
+    reset_state("attach activate");
+    nat_resolve();   /* v8.14 */
+    MessageBeep(MB_OK);
+
+    /* ---- monitor: follow native-table rebuilds (menu -> match, match -> menu -> next match) ---- */
+    int lost_logged = 0;
+    for (;;) {
+        Sleep(500);
+        int manual = 0;
+        if (GetAsyncKeyState(VK_F9) & 0x8000) {
+            manual = 1;
             while (GetAsyncKeyState(VK_F9) & 0x8000) Sleep(50);
         }
-        first_run = 0;
-
-        DWORD t0 = GetTickCount();
-        int found = 0;
-        if (!g_orig[0]) {
+        int valid = hooks_still_valid();
+        uintptr_t cand[N_HOOKS_END]; memset(cand, 0, sizeof cand);
+        int found = scan_rebuild_hooks(cand);
+        int newer = (found == N_HOOKS_END && !same_records(cand, g_rec));
+        if (!manual && valid && !newer) { lost_logged = 0; continue; }
+        if (!manual && !valid && !lost_logged) { L("[monitor] hooked native table gone/restored -> waiting for the next native table"); lost_logged = 1; }
+        if (found != N_HOOKS_END) {
+            if (!manual) continue;          /* table being rebuilt (loading screen) -> check again later */
+            /* manual F9 fallback: full scan */
+            uintptr_t old[N_COUNT]; memcpy(old, g_rec, sizeof old);
             for (int k = 0; k < N_COUNT; k++) g_rec[k] = 0;
-            found = scan_natives();
-            L("[F9] initial scan: %d/%d records found (%lu ms)", found, N_COUNT, GetTickCount() - t0);
-            g_stats_ok = 1;
-            for (int k = N_REQUIRED; k < N_STATS_END; k++) if (!g_rec[k] || !g_orig[k]) { g_stats_ok = 0; L("  optional native %-28s not found", NAT_NAME[k]); }
-            for (int k = N_STATS_END; k < N_COUNT; k++) if (!g_rec[k] || !g_orig[k]) L("  optional native %-28s not found", NAT_NAME[k]);
-#define HAVE(k) (g_rec[k] && g_orig[k])
-            g_perm_ok = HAVE(N_UnitMakeAbilityPermanent);
-            g_rfield_ok = HAVE(N_BlzGetAbilityRealLevelField);
-            g_ufield_ok = HAVE(N_BlzGetUnitRealField) && HAVE(N_BlzSetUnitRealField);
-            g_as_ok = g_rfield_ok && HAVE(N_BlzGetUnitAttackCooldown) && HAVE(N_BlzSetUnitAttackCooldown);
-            L("v6 features: permanent-abils=%d real-fields=%d hp-regen-stack=%d attack-speed-stack=%d", g_perm_ok, g_rfield_ok, g_ufield_ok, g_as_ok);
-            L("duplicate-item stat stacking: %s", g_stats_ok ? "enabled" : "DISABLED (optional natives missing)");
-            if (found != N_REQUIRED) {
-                L("[F9] not all natives found -> NO hooks installed");
-                continue;
-            }
-            resolve_internals();
-            install_hooks();
-            reset_state("F9 activate");
-            nat_resolve();   /* v8.14 */
-            MessageBeep(MB_OK);
-        } else {
-            uintptr_t cand[N_HOOKS_END]; memset(cand, 0, sizeof cand);
-            found = scan_rebuild_hooks(cand);
-            L("[F9] rebuild scan: %d/%d hooks found (%lu ms)", found, N_HOOKS_END, GetTickCount() - t0);
-            if (found != N_HOOKS_END) {
-                /* Fallback full scan if needed */
-                for (int k = 0; k < N_COUNT; k++) g_rec[k] = 0;
-                if (scan_natives() == N_REQUIRED) {
-                    g_rebuilds++;
-                    install_hooks();
-                    reset_state("F9 full reactivate");
-                    MessageBeep(MB_OK);
-                }
-                continue;
-            }
-            memcpy(g_rec, cand, sizeof cand);
-            g_rebuilds++;
-            install_hooks();
-            reset_state("F9 reactivate");
-            MessageBeep(MB_OK);
+            if (scan_natives() == N_REQUIRED) {
+                g_rebuilds++;
+                install_hooks();
+                reset_state("F9 full reactivate");
+                MessageBeep(MB_OK);
+            } else memcpy(g_rec, old, sizeof old);
+            continue;
         }
+        /* Stability debounce: the candidate must still be alive and unmodified 250 ms later. */
+        Sleep(250);
+        int stable = 1;
+        for (int k = 0; k < N_HOOKS_END; k++) {
+            u32 cur = 0;
+            if (!verify_record(k, cand[k], 1)) { stable = 0; break; }
+            if (!rd(cand[k] + 4, &cur, 4) || (cur != g_orig[k] && cur != (u32)(uintptr_t)HOOKS[k])) { stable = 0; break; }
+        }
+        if (!stable) { T("[monitor] transient native table vanished during stability check"); continue; }
+        if (!manual && same_records(cand, g_rec) && hooks_still_valid()) continue;
+        memcpy(g_rec, cand, sizeof cand);
+        g_rebuilds++;
+        L("[rebuild #%d] %s native table detected -> hooking automatically", g_rebuilds, manual ? "F9" : "new");
+        install_hooks();
+        lost_logged = 0;
     }
     return 0;
 }

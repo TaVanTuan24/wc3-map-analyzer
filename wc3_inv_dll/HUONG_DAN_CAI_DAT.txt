@@ -1,3 +1,21 @@
+THAY ĐỔI Ở BẢN v8.18 (trên nền v8.17: F7/F8 đè lên kho phụ + nút Balo/Kho)
+- TỰ ĐỘNG NẠP DLL, KHÔNG CẦN MỞ THỦ CÔNG KHI VÀO MAP:
+  + Play_WC3_Inv18.bat (trong thư mục gốc game): một cú bấm mở Warcraft III.exe (x86) và tự nạp
+    wc3_inv18.dll ngay từ Main Menu (wc3_inv18_attach.exe --launch).
+  + AutoAttach_WC3_Inv18.bat: chạy nền theo dõi; khi bạn mở Warcraft III.exe như bình thường, DLL tự được
+    nạp (wc3_inv18_attach.exe --watch). Để cửa sổ này chạy trong lúc chơi; đóng cửa sổ để dừng theo dõi.
+  + Cách thủ công cũ vẫn dùng được: vào trận rồi chạy wc3_inv18\wc3_inv18_attach.exe.
+- TỰ KÍCH HOẠT LẠI KHI VÀO TRẬN: nạp từ Main Menu thì DLL hook bảng native của menu; khi vào trận từ
+  Custom Game, game tạo bảng native JASS mới. v8.18 tự theo dõi mỗi ~0.5 giây và tự hook lại bảng mới,
+  KHÔNG cần bấm F9 (F9 vẫn dùng được để kích hoạt lại thủ công). Nếu nạp lúc game chưa tạo bảng native,
+  DLL tự chờ và thử lại.
+- KHÔNG đặt DLL nào vào x86\ nên danh sách Custom Map vẫn hiện và chọn được bình thường;
+  các tính năng kho phụ, Balo, F7, F8, Kho Unit, Auto-Cast, số máu / cooldown / click native giữ nguyên v8.17.
+- install_inv18.bat tự chép Play_WC3_Inv18.bat và AutoAttach_WC3_Inv18.bat ra thư mục gốc game;
+  uninstall_inv18.bat xóa hai file này.
+- Log khởi động ghi "wc3_inv18 v8.18" và "[attach] v8.18 auto-attach: ..."; khi vào trận mới log ghi
+  "[rebuild #N] new native table detected -> hooking automatically".
+
 THAY ĐỔI Ở BẢN v8.17 (trên nền v8.16: native máu / cooldown / click)
 - KHI MỞ F7 (Mod Menu) HOẶC F8 (Sổ Tay Ghép Đồ): thanh kho phụ 8 ô (kèm tooltip) và hai nút nhỏ
   "Balo X/90", "Kho X/90" tự ẩn, nên không còn đè lên bảng F7 / F8 và không ăn click.
