@@ -1,4 +1,4 @@
-// wc3_inv18 v8.18 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.19 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -9,6 +9,7 @@
 // v8.16: cooldown text child of a plain CSimpleFrame overlay (parent = CCommandButton, created after the cooldown glue frame).
 #include <windows.h>
 // v8.18: auto-attach safe at Main Menu - initial scan retries until the native table exists; monitor re-hooks every new match table automatically (no F9).
+// v8.19: passive at Main Menu / Custom Game (no heap scan, no hooks); activation gated by the decoded static CGameUI pointer.
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -140,6 +141,7 @@ static int g_session;
 static int g_ext_stats_on = 1;
 static int g_ilog;
 static volatile LONG g_pending_reset;
+static volatile LONG g_match_active;       /* v8.19: 1 while a match is hooked; hk_thread stays idle while 0 */
 static volatile LONG g_nat_forget_req; /* v8.14 */
 
 static void reset_state(const char *why) {
@@ -1504,6 +1506,10 @@ static DWORD WINAPI hk_thread(LPVOID unused) {
     hk_load("start");
     for (;;) {
         WaitForSingleObject(g_hk_ev, 200);
+        if (!g_match_active) {           /* v8.19: Main Menu / Custom Game -> hotkey thread stays idle */
+            while (g_hkq_h != g_hkq_t) { MemoryBarrier(); g_hkq_h = (g_hkq_h + 1) % HKQ; }
+            continue;
+        }
         hk_try_subclass();
         while (g_hkq_h != g_hkq_t) {
             int i = (int)g_hkq[g_hkq_h];
@@ -1856,29 +1862,94 @@ static void install_hooks(void) {
     if (g_rebuilds > 0 && (ok + already) == N_HOOKS_END) g_pending_reset = 1;  /* applied on the game thread at the next hook call */
 }
 
-/* v8.18: are all hooked records still alive and still pointing at our hooks? */
-static int hooks_still_valid(void) {
-    for (int k = 0; k < N_HOOKS_END; k++) {
-        if (!verify_record(k, g_rec[k], 1)) return 0;
-        u32 cur = 0;
-        if (!rd(g_rec[k] + 4, &cur, 4) || cur != (u32)(uintptr_t)HOOKS[k]) return 0;
+/* ------------------------------------------------------------------ v8.19: CGameUI-gated activation
+   v8.18 crash (user, 1.31.1.12164): opening Custom Game from the Main Menu crashed the game.
+   Cause: the DLL hooked the Main Menu native table and then, every 500 ms from a background thread,
+   walked the whole process heap (VirtualQuery + read every RW private page) looking for new tables,
+   exactly while WC3 was loading / parsing the Custom Game map list.
+   v8.19: the DLL is completely passive at the Main Menu / Custom Game browser.
+   GetGameUI (AOB "GameUI_Get") keeps the CGameUI pointer obfuscated in two static .data globals:
+       mov edx, [enc] ; mov eax, [key] ; lea ecx, [edx + K] ; xor ecx, eax   -> CGameUI = (enc + K) ^ key
+   All three constants are read from the GetGameUI instruction bytes (no hardcoded address).
+   CGameUI == 0 at the Main Menu / Single Player / Custom Game browser, != 0 only while a match exists.
+   The monitor reads those 2 static dwords every 250 ms (ReadProcessMemory, no VirtualQuery) and only
+   scans the heap / writes the 12 native records once, after a match has started and CGameUI is stable. */
+static uintptr_t g_gui_enc, g_gui_key; static u32 g_gui_add; static int g_gui_ok;
+static volatile uintptr_t g_hooked_ui;      /* CGameUI of the match whose native table is hooked (0 = idle) */
+static int g_optional_logged;
+
+static int in_data_img(uintptr_t a) { return in_img(a) && !in_text(a); }
+static void gameui_locate(void) {
+    g_gui_ok = 0;
+    if (!AOK(A_GAMEUI)) { L("[monitor] GetGameUI AOB not unique -> cannot detect matches, DLL stays idle"); return; }
+    uintptr_t f = g_aob[A_GAMEUI]; unsigned char b[23];
+    if (!rd(f, b, sizeof b) || b[3] != 0x8B || b[4] != 0x15 || b[12] != 0xA1 || b[17] != 0x8D || b[18] != 0x8A) {
+        L("[monitor] GetGameUI bytes unexpected -> cannot detect matches, DLL stays idle"); return;
     }
-    return 1;
+    u32 enc, key, add; memcpy(&enc, b + 5, 4); memcpy(&key, b + 13, 4); memcpy(&add, b + 19, 4);
+    if (!in_data_img(enc) || !in_data_img(key)) { L("[monitor] GetGameUI globals %08X / %08X not in the exe image -> DLL stays idle", enc, key); return; }
+    g_gui_enc = enc; g_gui_key = key; g_gui_add = add; g_gui_ok = 1;
+    L("[monitor] CGameUI globals from GetGameUI %08X: encoded %08X (RVA %07X), key %08X (RVA %07X), add %08X -> CGameUI = (encoded + add) ^ key",
+      (unsigned)f, enc, (unsigned)(enc - g_base), key, (unsigned)(key - g_base), add);
 }
-static int same_records(const uintptr_t *a, const uintptr_t *b) {
-    for (int k = 0; k < N_HOOKS_END; k++) if (a[k] != b[k]) return 0;
+/* decoded CGameUI pointer; 0 = no match (or unreadable) */
+static uintptr_t gameui_read(void) {
+    u32 enc = 0, key = 0;
+    if (!g_gui_ok || !rd(g_gui_enc, &enc, 4) || !rd(g_gui_key, &key, 4)) return 0;
+    return (uintptr_t)((enc + g_gui_add) ^ key);
+}
+
+static void log_optional_once(void) {
+    if (g_optional_logged) return;
+    g_optional_logged = 1;
+    g_stats_ok = 1;
+    for (int k = N_REQUIRED; k < N_STATS_END; k++) if (!g_rec[k] || !g_orig[k]) { g_stats_ok = 0; L("  optional native %-28s not found", NAT_NAME[k]); }
+    for (int k = N_STATS_END; k < N_COUNT; k++) if (!g_rec[k] || !g_orig[k]) L("  optional native %-28s not found", NAT_NAME[k]);
+#define HAVE(k) (g_rec[k] && g_orig[k])
+    g_perm_ok = HAVE(N_UnitMakeAbilityPermanent);
+    g_rfield_ok = HAVE(N_BlzGetAbilityRealLevelField);
+    g_ufield_ok = HAVE(N_BlzGetUnitRealField) && HAVE(N_BlzSetUnitRealField);
+    g_as_ok = g_rfield_ok && HAVE(N_BlzGetUnitAttackCooldown) && HAVE(N_BlzSetUnitAttackCooldown);
+    L("v6 features: permanent-abils=%d real-fields=%d hp-regen-stack=%d attack-speed-stack=%d", g_perm_ok, g_rfield_ok, g_ufield_ok, g_as_ok);
+    L("duplicate-item stat stacking: %s", g_stats_ok ? "enabled" : "DISABLED (optional natives missing)");
+    resolve_internals();
+}
+
+/* one activation for match CGameUI=ui. full=1: scan_natives (first match, learns g_orig + optional natives). */
+static int activate_match(uintptr_t ui, int full, const char *why) {
+    uintptr_t cand[N_HOOKS_END]; memset(cand, 0, sizeof cand);
+    int found;
+    if (full) {
+        for (int k = 0; k < N_COUNT; k++) { g_rec[k] = 0; g_orig[k] = 0; }
+        found = scan_natives();
+        if (found != N_REQUIRED) { L("[match] CGameUI=%08X native table not ready (%d/%d records)", (unsigned)ui, found, N_REQUIRED); return 0; }
+        log_optional_once();
+    } else {
+        found = scan_rebuild_hooks(cand);
+        if (found != N_HOOKS_END) {
+            uintptr_t oldr[N_COUNT];
+            memcpy(oldr, g_rec, sizeof oldr);
+            u32 oldo[N_COUNT]; memcpy(oldo, g_orig, sizeof oldo);
+            for (int k = 0; k < N_COUNT; k++) g_rec[k] = 0;
+            if (scan_natives() != N_REQUIRED) { memcpy(g_rec, oldr, sizeof oldr); memcpy(g_orig, oldo, sizeof oldo);
+                L("[match] CGameUI=%08X native table not ready", (unsigned)ui); return 0; }
+        } else memcpy(g_rec, cand, sizeof cand);
+    }
+    if (gameui_read() != ui) { L("[match] CGameUI changed during scan -> not hooking"); return 0; }
+    g_rebuilds++;
+    L("[match] CGameUI=%08X -> hooking native table (%s)", (unsigned)ui, why);
+    install_hooks();
+    int n = 0;
+    for (int k = 0; k < N_HOOKS_END; k++) { u32 cur = 0; if (g_rec[k] && rd(g_rec[k] + 4, &cur, 4) && cur == (u32)(uintptr_t)HOOKS[k]) n++; }
+    L("[match] CGameUI=%08X -> hooks installed: %d/%d", (unsigned)ui, n, N_HOOKS_END);
+    if (n != N_HOOKS_END) return 0;
+    g_pending_reset = 1;          /* applied on the game thread at the next hook call */
+    g_hooked_ui = ui;
+    MemoryBarrier();
+    g_match_active = 1;
     return 1;
 }
 
-/* v8.18 auto-attach: the DLL may be injected at the Main Menu, before any map.
-   Live test 1.31.1.12164: the menu already has a complete JASS native table, so the first scan hooks THAT table;
-   when a match starts (Custom Game / Campaign) WC3 builds a NEW native table and the menu hooks are no longer used
-   -> before v8.18 the user had to press F9 in every match. Now a monitor re-hooks automatically:
-   - initial scan retries until the native table exists (early injection during game start),
-   - after activation, every ~500 ms check the hooked records; if they were freed / restored, or a different
-     complete table appeared (new match), rescan, debounce (stable 250 ms) and install the hooks on the new table.
-   The scan only reads heap data and writes the 12 native-record function pointers (data-only), so the
-   Main Menu / Custom Game map browser is not affected. F9 still forces a manual re-activation. */
 static DWORD WINAPI init_thread(LPVOID unused) {
     (void)unused;
     g_proc = GetCurrentProcess();
@@ -1888,7 +1959,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.18 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.19 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -1906,80 +1977,54 @@ static DWORD WINAPI init_thread(LPVOID unused) {
         IMAGE_SECTION_HEADER sh; rd(sec + i * sizeof sh, &sh, sizeof sh);
         if (!memcmp(sh.Name, ".text", 5)) { g_text_lo = g_base + sh.VirtualAddress; g_text_hi = g_text_lo + sh.Misc.VirtualSize; }
     }
-    L("[attach] v8.18 auto-attach: waiting for the JASS native table (menu or match), then monitoring for new match tables (F9 = manual re-activate)...");
+    /* resolve static AOBs / RTTI once: read-only inside the exe image, no heap access, no native-table writes */
+    nat_resolve();
+    gameui_locate();
+    L("[attach] v8.19 passive mode: no heap scan and no hooks at the Main Menu / Custom Game; hooks are installed only after a match starts (CGameUI != 0). F9 = manual re-activate in a match.");
 
-    /* ---- initial activation: retry until the native table exists ---- */
-    int polls = 0; DWORD t0 = GetTickCount();
+    int matches = 0, idle_logged = 0, tries = 0; uintptr_t tried_ui = 0, gaveup_ui = 0;
+    uintptr_t hooked_seen = 0;
     for (;;) {
-        for (int k = 0; k < N_COUNT; k++) { g_rec[k] = 0; g_orig[k] = 0; }
-        int found = scan_natives();
-        polls++;
-        if (found == N_REQUIRED) {
-            L("[attach] initial scan: %d/%d records found (%lu ms, %d poll%s)", found, N_COUNT, GetTickCount() - t0, polls, polls == 1 ? "" : "s");
-            break;
-        }
-        if (polls == 1 || polls % 20 == 0) L("[attach] native table not ready yet (%d/%d records) -> waiting", found, N_REQUIRED);
-        Sleep(500);
-    }
-    g_stats_ok = 1;
-    for (int k = N_REQUIRED; k < N_STATS_END; k++) if (!g_rec[k] || !g_orig[k]) { g_stats_ok = 0; L("  optional native %-28s not found", NAT_NAME[k]); }
-    for (int k = N_STATS_END; k < N_COUNT; k++) if (!g_rec[k] || !g_orig[k]) L("  optional native %-28s not found", NAT_NAME[k]);
-#define HAVE(k) (g_rec[k] && g_orig[k])
-    g_perm_ok = HAVE(N_UnitMakeAbilityPermanent);
-    g_rfield_ok = HAVE(N_BlzGetAbilityRealLevelField);
-    g_ufield_ok = HAVE(N_BlzGetUnitRealField) && HAVE(N_BlzSetUnitRealField);
-    g_as_ok = g_rfield_ok && HAVE(N_BlzGetUnitAttackCooldown) && HAVE(N_BlzSetUnitAttackCooldown);
-    L("v6 features: permanent-abils=%d real-fields=%d hp-regen-stack=%d attack-speed-stack=%d", g_perm_ok, g_rfield_ok, g_ufield_ok, g_as_ok);
-    L("duplicate-item stat stacking: %s", g_stats_ok ? "enabled" : "DISABLED (optional natives missing)");
-    resolve_internals();
-    install_hooks();
-    reset_state("attach activate");
-    nat_resolve();   /* v8.14 */
-    MessageBeep(MB_OK);
-
-    /* ---- monitor: follow native-table rebuilds (menu -> match, match -> menu -> next match) ---- */
-    int lost_logged = 0;
-    for (;;) {
-        Sleep(500);
+        Sleep(250);
+        uintptr_t ui = gameui_read();
         int manual = 0;
         if (GetAsyncKeyState(VK_F9) & 0x8000) {
             manual = 1;
             while (GetAsyncKeyState(VK_F9) & 0x8000) Sleep(50);
         }
-        int valid = hooks_still_valid();
-        uintptr_t cand[N_HOOKS_END]; memset(cand, 0, sizeof cand);
-        int found = scan_rebuild_hooks(cand);
-        int newer = (found == N_HOOKS_END && !same_records(cand, g_rec));
-        if (!manual && valid && !newer) { lost_logged = 0; continue; }
-        if (!manual && !valid && !lost_logged) { L("[monitor] hooked native table gone/restored -> waiting for the next native table"); lost_logged = 1; }
-        if (found != N_HOOKS_END) {
-            if (!manual) continue;          /* table being rebuilt (loading screen) -> check again later */
-            /* manual F9 fallback: full scan */
-            uintptr_t old[N_COUNT]; memcpy(old, g_rec, sizeof old);
-            for (int k = 0; k < N_COUNT; k++) g_rec[k] = 0;
-            if (scan_natives() == N_REQUIRED) {
-                g_rebuilds++;
-                install_hooks();
-                reset_state("F9 full reactivate");
-                MessageBeep(MB_OK);
-            } else memcpy(g_rec, old, sizeof old);
+        if (!ui) {
+            if (g_hooked_ui || hooked_seen) {
+                L("[monitor] match ended (CGameUI=0) -> idle until next match");
+                g_match_active = 0;
+                g_hooked_ui = 0; hooked_seen = 0;
+                /* forget the freed table without touching it */
+                for (int k = 0; k < N_HOOKS_END; k++) g_rec[k] = 0;
+            }
+            if (!idle_logged) { L("[monitor] waiting for match (CGameUI=0): idle, no heap scan, no hooks"); idle_logged = 1; }
+            tries = 0; tried_ui = 0; gaveup_ui = 0;
             continue;
         }
-        /* Stability debounce: the candidate must still be alive and unmodified 250 ms later. */
-        Sleep(250);
-        int stable = 1;
-        for (int k = 0; k < N_HOOKS_END; k++) {
-            u32 cur = 0;
-            if (!verify_record(k, cand[k], 1)) { stable = 0; break; }
-            if (!rd(cand[k] + 4, &cur, 4) || (cur != g_orig[k] && cur != (u32)(uintptr_t)HOOKS[k])) { stable = 0; break; }
+        idle_logged = 0;
+        if (ui == g_hooked_ui && !manual) continue;          /* same match: nothing to do, zero heap scanning */
+        if (ui == g_hooked_ui && manual) {
+            L("[monitor] F9 -> manual re-activate in match CGameUI=%08X", (unsigned)ui);
+            g_match_active = 0; g_hooked_ui = 0;
+            if (activate_match(ui, !g_optional_logged, "F9")) { hooked_seen = ui; MessageBeep(MB_OK); }
+            continue;
         }
-        if (!stable) { T("[monitor] transient native table vanished during stability check"); continue; }
-        if (!manual && same_records(cand, g_rec) && hooks_still_valid()) continue;
-        memcpy(g_rec, cand, sizeof cand);
-        g_rebuilds++;
-        L("[rebuild #%d] %s native table detected -> hooking automatically", g_rebuilds, manual ? "F9" : "new");
-        install_hooks();
-        lost_logged = 0;
+        if (!manual && ui == gaveup_ui) continue;
+        /* new match (or CGameUI re-created): confirm it is stable for ~400 ms */
+        Sleep(400);
+        if (gameui_read() != ui) continue;
+        if (tried_ui != ui) { tried_ui = ui; tries = 0; }
+        tries++;
+        int full = !g_optional_logged;
+        if (activate_match(ui, full, matches ? "new match" : "first match")) {
+            matches++; hooked_seen = ui; tries = 0;
+            if (matches == 1) MessageBeep(MB_OK);
+            continue;
+        }
+        if (tries >= 12) { L("[match] CGameUI=%08X -> native table not found after %d tries, giving up for this match (F9 = retry)", (unsigned)ui, tries); gaveup_ui = ui; }
     }
     return 0;
 }

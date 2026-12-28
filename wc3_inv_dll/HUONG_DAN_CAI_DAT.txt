@@ -1,3 +1,19 @@
+THAY ĐỔI Ở BẢN v8.19 (sửa lỗi v8.18: mở Custom Game bị crash khi chạy Play_WC3_Inv18.bat)
+- Nguyên nhân ở v8.18: DLL nạp từ Main Menu đã hook bảng native của menu, rồi cứ ~0.5 giây lại quét toàn bộ
+  bộ nhớ heap của game từ luồng nền để tìm bảng native mới, đúng lúc game đang mở / đọc danh sách Custom Game.
+- v8.19: ở Main Menu, Single Player và màn hình chọn Custom Game, DLL HOÀN TOÀN ĐỨNG YÊN: không quét heap,
+  không ghi hook nào. DLL chỉ đọc con trỏ tĩnh CGameUI (lấy từ mã máy của GetGameUI) mỗi 250 ms.
+  CGameUI = 0 nghĩa là chưa vào trận.
+- Khi trận thật sự bắt đầu (CGameUI khác 0 và ổn định ~400 ms), DLL quét bảng native MỘT lần và cài 12 hook,
+  tự động, KHÔNG cần bấm F9. Trong trận DLL không quét heap nữa. Khi thoát trận về menu (CGameUI = 0),
+  DLL quay lại trạng thái đứng yên cho trận sau.
+- Luồng phím tắt cũng đứng yên khi chưa vào trận.
+- Play_WC3_Inv18.bat (--launch) chờ cửa sổ chính của Warcraft III xuất hiện rồi chờ thêm ~1.5 giây mới nạp DLL.
+- Log: khi ở menu ghi "[monitor] waiting for match (CGameUI=0): idle, no heap scan, no hooks";
+  khi vào trận ghi "[match] CGameUI=... -> hooks installed: 12/12"; khi thoát trận ghi
+  "[monitor] match ended (CGameUI=0) -> idle until next match".
+- Giữ nguyên sửa lỗi v8.17 (F7/F8 đè lên kho phụ + nút Balo/Kho) và cách tự động nạp của v8.18.
+
 THAY ĐỔI Ở BẢN v8.18 (trên nền v8.17: F7/F8 đè lên kho phụ + nút Balo/Kho)
 - TỰ ĐỘNG NẠP DLL, KHÔNG CẦN MỞ THỦ CÔNG KHI VÀO MAP:
   + Play_WC3_Inv18.bat (trong thư mục gốc game): một cú bấm mở Warcraft III.exe (x86) và tự nạp

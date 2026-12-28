@@ -1,6 +1,6 @@
 /* wc3_inv18_attach.exe (x86) - Attach wc3_inv18.dll into Warcraft III.exe (1.31.1 x86)
    Default (no args): manual attach into a running game (unchanged behaviour).
-   v8.18:
+   v8.19:
      --launch [extra args...] : start x86\Warcraft III.exe (extra args forwarded), wait until it is initialised,
                                 inject wc3_inv18.dll once, exit 0. The DLL hooks the menu table and re-hooks
                                 every new match table automatically (no F9).
@@ -160,7 +160,7 @@ static int manual_attach(const wchar_t *dll_path) {
     if (!pid) {
         printf("[LOI] Khong thay Warcraft III.exe dang chay.\n");
         printf("      Hay mo game, vao han ben trong tran Custom Game, roi chay lai file nay.\n");
-        printf("      (v8.18: dung Play_WC3_Inv18.bat hoac AutoAttach_WC3_Inv18.bat de tu dong nap tu Main Menu.)\n");
+        printf("      (v8.19: dung Play_WC3_Inv18.bat hoac AutoAttach_WC3_Inv18.bat de tu dong nap tu Main Menu.)\n");
         system("pause");
         return 1;
     }
@@ -168,7 +168,7 @@ static int manual_attach(const wchar_t *dll_path) {
 
     if (is_already_loaded(pid, L"wc3_inv18.dll")) {
         printf("[OK] wc3_inv18.dll da duoc nap san trong game roi!\n");
-        printf("     v8.18 tu dong kich hoat lai khi vao tran moi (khong can bam F9).\n");
+        printf("     v8.19 tu dong kich hoat lai khi vao tran moi (khong can bam F9).\n");
         Sleep(2500);
         return 0;
     }
@@ -228,7 +228,7 @@ static int manual_attach(const wchar_t *dll_path) {
     printf("[OK] Da nap wc3_inv18.dll thanh cong! (module base 0x%08lX)\n", (unsigned long)exit_code);
     printf("     Tui do 18 o dang tu dong kich hoat (nghe tieng bip la xong).\n");
     printf("     Trong game: bam F6 / go -bag / bam nut 'Tui +12' de mo 12 o mo rong.\n");
-    printf("     (v8.18: sang tran moi khong can bam F9, DLL tu kich hoat lai.)\n");
+    printf("     (v8.19: sang tran moi khong can bam F9, DLL tu kich hoat lai.)\n");
     Sleep(2500);
     return 0;
 }
@@ -292,19 +292,26 @@ static int has_main_window(DWORD pid) {
     return wf.found;
 }
 
-/* wait until the process is initialised: main module loaded + main window, at least ~2.5 s, max ~30 s */
+/* v8.19: wait until the visible Warcraft III main window exists (module list readable), then let the
+   game settle ~1.5 s before CreateRemoteThread(LoadLibraryA), so injection never races early
+   CRT / Direct3D / Battle.net DLL initialisation. Max ~90 s; never injects without the main window. */
 static int wait_initialized(HANDLE proc, DWORD pid, DWORD min_ms) {
     DWORD t0 = GetTickCount();
+    (void)min_ms;
     for (;;) {
         if (WaitForSingleObject(proc, 0) == WAIT_OBJECT_0) return 0;
         DWORD el = GetTickCount() - t0;
         int found = 0;
-        int mods = module_loaded(pid, L"Game.dll", &found);
-        if (el >= min_ms && mods && (has_main_window(pid) || el >= 15000)) {
-            Sleep(500);
-            return 1;
+        int mods = module_loaded(pid, L"Game.dll", &found);   /* 1.31.1 x86 has no Game.dll: only checks the module list is readable */
+        (void)found;
+        if (mods && has_main_window(pid)) {
+            for (int i = 0; i < 15; i++) {
+                if (WaitForSingleObject(proc, 100) == WAIT_OBJECT_0) return 0;
+            }
+            if (has_main_window(pid)) return 1;
+            continue;
         }
-        if (el >= 30000) return mods ? 1 : 0;
+        if (el >= 90000) return 0;
         Sleep(250);
     }
 }
@@ -319,7 +326,7 @@ static const char *skip_arg0(const char *cl) {
 
 static int launch_mode(const wchar_t *dll_path) {
     wchar_t exe[MAX_PATH], x86dir[MAX_PATH];
-    printf("[v8.18 --launch] WC3 INV18 tu dong mo game va nap wc3_inv18.dll\n");
+    printf("[v8.19 --launch] WC3 INV18 tu dong mo game va nap wc3_inv18.dll\n");
     if (!locate_wc3_exe(exe, x86dir)) {
         printf("[LOI] Khong thay x86\\Warcraft III.exe. Hay dat wc3_inv18\\ trong thu muc goc Warcraft III.\n");
         return 1;
@@ -373,7 +380,7 @@ static ULONGLONG proc_ctime(HANDLE h) {
 
 static int watch_mode(const wchar_t *dll_path) {
     watch_t w[MAX_PIDS]; int nw = 0;
-    printf("[v8.18 --watch] Dang theo doi Warcraft III.exe (x86) de tu dong nap wc3_inv18.dll. Dong cua so nay de dung.\n");
+    printf("[v8.19 --watch] Dang theo doi Warcraft III.exe (x86) de tu dong nap wc3_inv18.dll. Dong cua so nay de dung.\n");
     fflush(stdout);
     for (;;) {
         DWORD pids[MAX_PIDS];

@@ -1,5 +1,5 @@
 @echo off
-rem WC3 INV18 v8.18 - theo doi Warcraft III.exe va TU DONG nap wc3_inv18.dll khi ban mo game truc tiep.
+rem WC3 INV18 v8.19 - theo doi Warcraft III.exe va TU DONG nap wc3_inv18.dll khi ban mo game truc tiep.
 rem De cua so nay chay trong luc choi. Dong cua so nay de dung theo doi.
 chcp 65001 >nul
 cd /d "%~dp0"

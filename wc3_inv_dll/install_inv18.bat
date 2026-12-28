@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.18 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.19 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
 echo   DLL nap tu ben ngoai (attach), KHONG dat DLL nao vao x86\
 echo ============================================================
 echo.
@@ -138,7 +138,7 @@ if exist "%ROOT%\pld_probe\" rd /s /q "%ROOT%\pld_probe" >nul 2>nul && set "PCLE
 for %%F in (PLDTEST_HUONG_DAN.txt PLDTEST2_HUONG_DAN.txt) do if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" >nul 2>nul && set "PCLEAN=1"
 if "%PCLEAN%"=="1" echo [OK] Da don cac file tham do Preloader cu - pldtest v1/v2
 
-rem --- v8.18: chep 2 file khoi dong tu dong nap DLL ra thu muc goc game ---
+rem --- v8.19: chep 2 file khoi dong tu dong nap DLL ra thu muc goc game ---
 for %%F in (Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat) do (
   if exist "%~dp0%%F" (
     for %%I in ("%~dp0%%F") do set "SRC_B=%%~fI"
@@ -159,13 +159,13 @@ if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 
 
 echo.
 echo ============================================================
-echo   CAI DAT XONG (v8.18 - tu dong nap DLL).
+echo   CAI DAT XONG (v8.19 - tu dong nap DLL).
 echo   Cach 1: mo game bang Play_WC3_Inv18.bat trong thu muc goc game.
 echo           Game tu mo va tu nap wc3_inv18.dll ngay tu Main Menu.
 echo   Cach 2: chay AutoAttach_WC3_Inv18.bat, roi mo Warcraft III.exe nhu binh thuong.
 echo           De cua so AutoAttach chay trong luc choi.
 echo   Cach 3 (thu cong, nhu ban cu): vao tran roi chay wc3_inv18\wc3_inv18_attach.exe.
-echo   v8.18 tu kich hoat lai khi vao tran tu Custom Game, KHONG can bam F9.
+echo   v8.19 tu kich hoat lai khi vao tran tu Custom Game, KHONG can bam F9.
 echo   Danh sach Custom Map van hien binh thuong vi khong co DLL nao trong x86\.
 echo   Chon Hero: 8 o kho do phu hien ngang phia tren thong tin Hero.
 echo   Phim tat / QuickCast: sua wc3_inv18\wc3_hotkeys.ini, F7 ^> Tien ich ^> Nap lai INI.
