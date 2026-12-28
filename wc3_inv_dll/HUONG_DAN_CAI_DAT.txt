@@ -1,3 +1,18 @@
+THAY ĐỔI Ở BẢN v8.15 (trên nền v8.14: native máu / cooldown / click kiểu Project_ts)
+- Sửa lỗi chữ không được vẽ của v8.14: CSimpleFontString được tạo với show=1 để chữ được đưa ngay
+  vào danh sách vẽ của frame cha (v8.14 tạo với show=0 nên chữ tồn tại nhưng không bao giờ được vẽ).
+- SỐ MÁU: đã kiểm tra trực tiếp trong trận WC3 1.31.1.12164 (Wine). Số máu HIỆN TẠI (không có máu tối đa)
+  hiện rõ, nằm giữa thanh máu gốc của unit (giữ Alt nếu thanh máu không tự hiện).
+- SỐ COOLDOWN: v8.15 thử gắn chữ cooldown vào CSimpleGlueFrame của vệt tối cooldown (CCommandButton+0x1A0)
+  để chữ nằm trên vệt tối. Kiểm tra trực tiếp trong trận: số cooldown VẪN CHƯA HIỆN. Đọc bộ nhớ và
+  disassembly cho thấy CSimpleGlueFrame không vẽ các region con của nó, nên chữ gắn vào đó không được vẽ.
+  Phần này cần sửa tiếp ở bản sau.
+- HpFontSize mặc định tăng từ 0.0085 lên 0.0095 (chữ máu to hơn một chút). CdFontSize giữ 0.0155.
+  Nếu file wc3_hotkeys.ini cũ của bạn đã có HpFontSize=0.0085 thì tự sửa thành 0.0095 nếu muốn.
+- Log khởi động ghi "wc3_inv18 v8.15"; vẫn giữ dòng "[native] resolve done ... HP=ON COOLDOWN=ON CLICK=ON".
+- Không sửa file game, không vá mã lệnh (.text) của game.
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.14 (trên nền v8.13: số cooldown, số máu unit, wc3_hotkeys.ini + QuickCast, F7 Tiện ích)
 Bản v8.14 làm 3 tính năng theo cách của tool Project_ts: wc3_inv18.dll đọc thẳng bộ nhớ Warcraft III 1.31.1 x86 (bản 12164)
 khi game đang chạy. KHÔNG sửa file game, KHÔNG vá mã lệnh của game. Nếu một phần native không nhận diện được đúng bản game,

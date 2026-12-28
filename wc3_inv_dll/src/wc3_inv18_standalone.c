@@ -1,10 +1,11 @@
-// wc3_inv18 v8.14 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.15 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
 // We swap record->func to our __cdecl hooks (all JASS natives are __cdecl, verified: plain 'ret').
 // Zero writes to .text. No hardcoded build RVAs: everything is found at runtime.
 // v8.14: native HP numbers / command-card cooldown / native click via unique AOB + RTTI, main-thread only (JASS 7801).
+// v8.15: CSimpleFontString ctor show=1 (region enters the draw list -> HP numbers drawn); cooldown glue-frame parent (live test: still not drawn).
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -653,7 +654,7 @@ static PVOID g_veh; static LONG CALLBACK nat_veh(EXCEPTION_POINTERS *ep);
 typedef void *(CD *ngameui_t)(int, int);
 typedef void *(__attribute__((stdcall)) *nalloc_t)(u32, const char *, int, int);
 typedef void *(__attribute__((thiscall)) *nfsctor_t)(void *, void *, int, int);
-typedef void (__attribute__((thiscall)) *nsetfont_t)(void *, const char *, float, int);
+typedef unsigned char (__attribute__((thiscall)) *nsetfont_t)(void *, const char *, float, int);
 typedef const char *(CD *nmasterfont_t)(const char *, int);
 typedef void (__attribute__((thiscall)) *nsetcolor_t)(void *, const u32 *);
 typedef void (__attribute__((thiscall)) *nsetpoint_t)(void *, int, void *, int, float, float, int);
@@ -692,8 +693,8 @@ static const aobdef AOB[A_N] = {
 #define AOB_MAXLEN 128
 static unsigned char g_pb[A_N][AOB_MAXLEN], g_pmk[A_N][AOB_MAXLEN]; static int g_pl[A_N];
 static uintptr_t g_aob[A_N]; static int g_aobn[A_N];
-enum { R_FS, R_STATBAR, R_PRESEL, R_CMDBTN, R_N };
-static const char *RTTI_NAME[R_N] = { ".?AVCSimpleFontString@@", ".?AVCStatBar@@", ".?AVCPreselectUI@@", ".?AVCCommandButton@@" };
+enum { R_FS, R_STATBAR, R_PRESEL, R_CMDBTN, R_GLUE, R_SPRITE, R_N };
+static const char *RTTI_NAME[R_N] = { ".?AVCSimpleFontString@@", ".?AVCStatBar@@", ".?AVCPreselectUI@@", ".?AVCCommandButton@@", ".?AVCSimpleGlueFrame@@", ".?AVCSpriteFrame@@" };
 static uintptr_t g_vt[R_N]; static int g_vtn[R_N];
 
 /* resolved engine entry points / offsets */
@@ -708,7 +709,7 @@ static volatile LONG g_nat_hp_jass = 1, g_nat_cd_jass = 1;  /* F7 toggles (JASS 
 static int g_nat_hp_dead, g_nat_cd_dead, g_nat_click_dead;  /* disabled after a guarded fault */
 /* [Native] INI settings (wc3_hotkeys.ini) */
 static int g_ni_hp = 1, g_ni_cd = 1, g_ni_hp_above = 0, g_click_native = 1;
-static float g_ni_hp_h = 0.0085f, g_ni_hp_y = 0.0f, g_ni_cd_h = 0.0155f;
+static float g_ni_hp_h = 0.0095f, g_ni_hp_y = 0.0f, g_ni_cd_h = 0.0155f;
 static u32 g_ni_hp_col = 0xFFFFFFFFu, g_ni_cd_col = 0xFFFFE040u;
 static volatile LONG g_nat_restyle = 0, g_nat_forget = 0;
 static char g_fontpath[260];
@@ -915,13 +916,26 @@ static void fs_style(uintptr_t fs, uintptr_t parent, float h, u32 col, int pt, i
     if (n_shadow) { u32 sc = 0xEE000000u; float off[2] = { 0.0008f, -0.0008f }; n_shadow((void *)fs, &sc, off); }
     n_setpoint((void *)fs, pt, (void *)parent, relpt, x, y, 1);
 }
-static uintptr_t fs_new(uintptr_t parent, float h, u32 col, int pt, int relpt, float x, float y) {
-    void *mem = n_alloc(0xD0, "wc3_inv18_v814", 0, 0);
+/* v8.15 ROOT CAUSE FIX: CSimpleFontString::ctor(parent, layer, show). With show = 0 (v8.14) the region is only linked into
+   the parent's region list (+0xD0) but NOT into the parent's per-layer DRAW list ([frame + layer*12 + 0xDC], done by
+   CSimpleFrame 0x11FF440 = what CSimpleRegion::Show 0x11FCE70 calls, flag region+0x88 bit0). The game only creates
+   fontstrings that way while building a frame that is shown later; our parents (health bar / command button) are
+   already visible, so v8.14 texts existed (SetText OK, 0 faults) but were never drawn. show = 1 registers the region
+   in the draw list immediately (ctor -> 0x11FCD30 -> 0x11FF440, region+0x88 |= 1), exactly like Show(). */
+static unsigned g_fs_diag;
+static uintptr_t fs_new(uintptr_t parent, float h, u32 col, int pt, int relpt, float x, float y, int layer) {
+    void *mem = n_alloc(0xD0, "wc3_inv18_v815", 0, 0);
     if (!mem) return 0;
-    uintptr_t fs = (uintptr_t)n_fsctor(mem, (void *)parent, 3, 0);
+    uintptr_t fs = (uintptr_t)n_fsctor(mem, (void *)parent, layer, 1);
     if (!fs) return 0;
     fs_style(fs, parent, h, col, pt, relpt, x, y);
     n_settext((void *)fs, "");
+    if (g_fs_diag < 6) {
+        g_fs_diag++;
+        L("[native] fs#%u %08X parent %08X vt %08X layer %u drawflag %u font %08X h %.4f scale %.3f color %02X%02X%02X%02X",
+          g_fs_diag, (unsigned)fs, (unsigned)parent, (unsigned)RD(fs), (unsigned)RD(fs + 0x84), (unsigned)(RD(fs + 0x88) & 1), (unsigned)RD(fs + 0x98),
+          (double)*(volatile float *)(fs + 0x9C), (double)*(volatile float *)(fs + 0x60), RB(fs + 0x74), RB(fs + 0x77), RB(fs + 0x76), RB(fs + 0x75));
+    }
     return fs;
 }
 static void fmt_hp(int v, char *o) {
@@ -940,7 +954,7 @@ static void fmt_cd(float r, char *o) {
 /* ---------------- 1) HP numbers on every visible native health bar */
 #define NHP 1536
 typedef struct { uintptr_t bar, fs; int last; } hpent;
-static hpent g_hp[NHP]; static int g_nhp; static int g_hp_blank;
+static hpent g_hp[NHP]; static int g_nhp; static int g_hp_blank; static unsigned g_hp_diag, g_cd_diag;
 static hpent *hp_find(uintptr_t bar) { for (int i = 0; i < g_nhp; i++) if (g_hp[i].bar == bar) return &g_hp[i]; return NULL; }
 static void hp_style(hpent *e) {
     if (g_ni_hp_above) fs_style(e->fs, e->bar, g_ni_hp_h, g_ni_hp_col, 7, 1, 0.0f, 0.0004f + g_ni_hp_y);   /* BOTTOM of text -> TOP of bar */
@@ -962,7 +976,7 @@ static void hp_tick(void) {
         if (!e || !e->fs) {
             if (made >= 48) continue;                                    /* spread creation spikes over ticks */
             if (!e) { if (g_nhp >= NHP) continue; e = &g_hp[g_nhp++]; e->bar = bar; }
-            e->fs = fs_new(bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y); e->last = -2; made++; g_nat_hp_created++;
+            e->fs = fs_new(bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y, 3); e->last = -2; made++; g_nat_hp_created++;
             if (!e->fs) continue;
             if (g_ni_hp_above) hp_style(e);
         }
@@ -973,6 +987,7 @@ static void hp_tick(void) {
         e->last = v;
         if (v < 0) s[0] = 0; else fmt_hp(v, s);
         n_settext((void *)e->fs, s);
+        if (g_hp_diag < 8) { g_hp_diag++; L("[native] hp#%u bar %08X fs %08X life %.1f text '%s' drawflag %u font %08X", g_hp_diag, (unsigned)bar, (unsigned)e->fs, pl ? (double)*pl : -1.0, s, (unsigned)(RD(e->fs + 0x88) & 1), (unsigned)RD(e->fs + 0x98)); }
     }
 }
 static void hp_blank(void) {
@@ -980,8 +995,22 @@ static void hp_blank(void) {
 }
 
 /* ---------------- 2) cooldown numbers on the 12 command buttons */
-typedef struct { uintptr_t btn, fs; char last[16]; } cdent;
-static cdent g_cd[12]; static int g_cd_blank;
+typedef struct { uintptr_t btn, fs, par; char last[16]; } cdent;
+/* v8.15: the dark radial cooldown sweep is a CSpriteFrame (CCommandButton+0x19C) drawn through its own CSimpleGlueFrame
+   (CCommandButton+0x1A0, child of the button = one frame level ABOVE the button, created lazily on the first cooldown).
+   A text region of the button itself is therefore always drawn UNDER the sweep (v8.14: number dimmed ~60 %).
+   v8.15 parents the cooldown text to that glue frame (HIGHLIGHT layer 4) as soon as it exists -> drawn ON TOP of the sweep.
+   Checked every tick: glue vtable == RTTI CSimpleGlueFrame, sprite vtable == RTTI CSpriteFrame, glue+0x120 == sprite. */
+#define O_CDSPRITE 0x19C
+#define O_CDGLUE   0x1A0
+static uintptr_t cd_glue(uintptr_t btn) {
+    uintptr_t sp, gl;
+    if (!g_vt[R_GLUE] || !g_vt[R_SPRITE]) return 0;
+    sp = RD(btn + O_CDSPRITE); gl = RD(btn + O_CDGLUE);
+    if (!pok(sp) || !pok(gl) || RD(sp) != g_vt[R_SPRITE] || RD(gl) != g_vt[R_GLUE] || RD(gl + 0x120) != sp) return 0;
+    return gl;
+}
+static cdent g_cd[12]; static int g_cd_blank; static unsigned g_cd_glue_log;
 static uintptr_t cmd_button(uintptr_t ui, int s) {
     uintptr_t bar = RD(ui + o_cmdbar), grid, row, btn;
     if (!pok(bar)) return 0;
@@ -994,11 +1023,15 @@ static void cd_tick(void) {
     int restyle = g_nat_restyle & 2;
     for (int s = 0; s < 12; s++) {
         cdent *e = &g_cd[s]; uintptr_t btn = cmd_button(g_nat_ui, s), data, abil; float rem = 0.0f, tmp, *pr; char t[16];
+        uintptr_t gl, par;
         if (!btn) continue;
-        if (e->btn != btn || !e->fs || !fs_ok(e->fs, btn)) {
-            e->btn = btn; e->fs = fs_new(btn, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f); e->last[0] = 1; e->last[1] = 0; g_nat_cd_created++;
+        gl = cd_glue(btn); par = gl ? gl : btn;
+        if (e->btn != btn || e->par != par || !e->fs || !fs_ok(e->fs, e->par)) {
+            if (e->fs && e->btn == btn && e->par && fs_ok(e->fs, e->par)) n_settext((void *)e->fs, "");   /* old text on the button: blank it */
+            e->btn = btn; e->par = par; e->fs = fs_new(par, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f, gl ? 4 : 3); e->last[0] = 1; e->last[1] = 0; g_nat_cd_created++;
+            if (gl && g_cd_glue_log < 12) { g_cd_glue_log++; L("[native] cd slot %d: text on cooldown glue frame %08X (sprite %08X) layer 4 -> above the sweep", s, (unsigned)gl, (unsigned)RD(btn + O_CDSPRITE)); }
             if (!e->fs) continue;
-        } else if (restyle) fs_style(e->fs, btn, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f);
+        } else if (restyle) fs_style(e->fs, par, g_ni_cd_h, g_ni_cd_col, 4, 4, 0.0f, 0.0f);
         if (!RB(btn + 0x9D)) continue;
         data = RD(btn + o_btndata);
         abil = pok(data) ? RD(data + o_abil) : 0;
@@ -1007,11 +1040,12 @@ static void cd_tick(void) {
             if (pr) rem = *pr;
         }
         if (rem > 0.05f && rem < 100000.0f) fmt_cd(rem, t); else t[0] = 0;
-        if (strcmp(t, e->last)) { strcpy(e->last, t); n_settext((void *)e->fs, t); }
+        if (strcmp(t, e->last)) { strcpy(e->last, t); n_settext((void *)e->fs, t);
+            if (t[0] && g_cd_diag < 6) { g_cd_diag++; L("[native] cd#%u slot %d btn %08X fs %08X rem %.2f text '%s' drawflag %u font %08X", g_cd_diag, s, (unsigned)btn, (unsigned)e->fs, (double)rem, t, (unsigned)(RD(e->fs + 0x88) & 1), (unsigned)RD(e->fs + 0x98)); } }
     }
 }
 static void cd_blank(void) {
-    for (int s = 0; s < 12; s++) if (g_cd[s].fs && g_cd[s].btn && g_cd[s].last[0] && fs_ok(g_cd[s].fs, g_cd[s].btn)) { n_settext((void *)g_cd[s].fs, ""); g_cd[s].last[0] = 0; }
+    for (int s = 0; s < 12; s++) if (g_cd[s].fs && g_cd[s].par && g_cd[s].last[0] && fs_ok(g_cd[s].fs, g_cd[s].par)) { n_settext((void *)g_cd[s].fs, ""); g_cd[s].last[0] = 0; }
 }
 
 /* ---------------- 3) native click queue (filled by the hotkey thread, executed here on the main thread) */
@@ -1157,7 +1191,7 @@ static void hk_trim(char **s) {
 static int hk_load(const char *why) {
     wchar_t path[MAX_PATH]; char *buf, *line, *next; FILE *f; long n;
     hkbind nb[HK_NSLOT]; int on = 1, qc = 1, cms = 30, qms = 35, mv = 1, si = 1, cn = 1, cnt = 0, sec = 0, i;
-    int ihp = 1, icd = 1, iab = 0; float ihh = 0.0085f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFE040u;
+    int ihp = 1, icd = 1, iab = 0; float ihh = 0.0095f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFE040u;
     memset(nb, 0, sizeof nb);
     for (i = 8; i < 12; i++) nb[i].qc = 1;          /* [QuickCast] defaults: Slot8..Slot11 = 1, others 0 */
     if (!GetModuleFileNameW(g_self, path, MAX_PATH)) return -1;
@@ -1782,7 +1816,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.14 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.15 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

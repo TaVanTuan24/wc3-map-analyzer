@@ -1106,3 +1106,21 @@ def test_v814_native_sources():
     assert "set wc3qol_TagS[i] = wc3qol_Fmt(hp)" in dr
     assert '"/" + wc3qol_Fmt' not in q and "wc3qol_Fmt(mx)" not in q and "GetUnitState(u, UNIT_STATE_MAX_LIFE)" not in dr
     assert "|nNative: " in fn(mm, "wc3mm_UtilRender")
+
+
+def test_v815_native_show_and_defaults():
+    """v8.15: CSimpleFontString ctor show=1, RTTI CSimpleGlueFrame/CSpriteFrame, HpFontSize mac dinh 0.0095, chuoi v8.15."""
+    csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    ini = open(os.path.join(ROOT, "wc3_inv_dll", "wc3_hotkeys.ini"), "rb").read().decode("utf-8-sig")
+    assert "n_fsctor(mem, (void *)parent, layer, 1)" in csrc
+    assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
+    assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
+    assert "g_ni_cd_h = 0.0155f" in csrc
+    assert 'L("wc3_inv18 v8.15 ' in csrc
+    assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
+    assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
+    vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
+    p = subprocess.run([sys.executable, vp], capture_output=True, text=True)
+    assert p.returncode == 0 and "verify_offsets_v815: PASS" in p.stdout, p.stdout + p.stderr
+    assert "RTTI .?AVCSimpleGlueFrame@@" in p.stdout and "RTTI .?AVCSpriteFrame@@" in p.stdout
+    assert "[FAIL]" not in p.stdout

@@ -167,7 +167,7 @@ if errorlevel 1 (
   >>"%DST_D%\wc3_hotkeys.ini" echo ; ===== v8.14: tinh nang native kieu Project_ts - tu dong them boi install_inv18.bat =====
   >>"%DST_D%\wc3_hotkeys.ini" echo HpText=1
   >>"%DST_D%\wc3_hotkeys.ini" echo CooldownText=1
-  >>"%DST_D%\wc3_hotkeys.ini" echo HpFontSize=0.0085
+  >>"%DST_D%\wc3_hotkeys.ini" echo HpFontSize=0.0095
   >>"%DST_D%\wc3_hotkeys.ini" echo HpOffsetY=0.0
   >>"%DST_D%\wc3_hotkeys.ini" echo HpPosition=center
   >>"%DST_D%\wc3_hotkeys.ini" echo HpColor=0xFFFFFFFF
