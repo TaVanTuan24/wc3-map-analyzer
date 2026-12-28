@@ -1,5 +1,5 @@
 //===========================================================================
-// wc3ac Auto-Cast moi skill - v8.9
+// wc3ac Auto-Cast moi skill - v8.9 (v8.10: chuot phai doc qua wc3_inv18.dll 7793)
 //  - Tu hoc lenh skill: bat lenh nguoi choi vua ra (issued order / point / target) cho tung unit,
 //    khi skill duoc cast (SPELL_CAST / SPELL_EFFECT) thi luu theo abilId: orderId, kieu cast
 //    (1 = kich hoat ngay, 2 = chon diem, 3 = chon unit), phe muc tieu (0 = dich, 1 = dong minh), o tren khung ky nang.
@@ -311,10 +311,10 @@ function wc3ac_UpdateGlow takes integer pid returns nothing
     set u = null
 endfunction
 
-function wc3ac_ToggleSlot takes integer pid returns nothing
-    local player p = Player(pid)
+// v8.10: bat / tat Auto-Cast skill o o slot (0..11) cua unit dang chon cua nguoi choi p (goi trong luong dong bo).
+function wc3ac_ToggleSlotForPlayer takes player p, integer slot returns nothing
+    local integer pid = GetPlayerId(p)
     local unit u = wc3ac_SelUnit[pid]
-    local integer slot = wc3ac_HoverSlot[pid]
     local integer a
     local integer hid
     if slot < 0 or slot > 11 then
@@ -361,6 +361,54 @@ function wc3ac_ToggleSlot takes integer pid returns nothing
     set p = null
 endfunction
 
+function wc3ac_ToggleSlot takes integer pid returns nothing
+    call wc3ac_ToggleSlotForPlayer(Player(pid), wc3ac_HoverSlot[pid])
+endfunction
+
+// v8.10: 0.03s, doc chuot phai tren khung ky nang tu wc3_inv18.dll (cuc bo tung may).
+function wc3ac_DllPoll takes nothing returns nothing
+    local integer pid = GetPlayerId(GetLocalPlayer())
+    local integer v
+    local integer slot
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    call UnitDropItemSlot(null, null, 7793)
+    set v = UnitInventorySize(null)
+    if v <= 0 then
+        return
+    endif
+    set wc3ac_dllOn = true
+    if v >= 100 and v <= 111 then
+        set slot = v - 100
+        if wc3ac_syncOk[pid] then
+            call BlzSendSyncData(wc3ac_SYNC, I2S(slot))
+        else
+            call wc3ac_ToggleSlotForPlayer(Player(pid), slot)
+        endif
+    endif
+endfunction
+
+function wc3ac_OnSync takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    local string d = BlzGetTriggerSyncData()
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        set d = null
+        return
+    endif
+    if d == "ping" then
+        set wc3ac_syncOk[pid] = true
+    elseif wc3ac_syncOk[pid] then
+        call wc3ac_ToggleSlotForPlayer(Player(pid), S2I(d))
+    endif
+    set d = null
+endfunction
+
+function wc3ac_SyncPing takes nothing returns nothing
+    call DestroyTimer(GetExpiredTimer())
+    call BlzSendSyncData(wc3ac_SYNC, "ping")
+endfunction
+
 function wc3ac_OnHover takes nothing returns nothing
     local framehandle f = BlzGetTriggerFrame()
     local integer pid = GetPlayerId(GetTriggerPlayer())
@@ -383,6 +431,7 @@ endfunction
 
 function wc3ac_OnMouseDown takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    // v8.10: duong du phong. Tren 1.31.1 su kien nay khong toi o ky nang (SIMPLEBUTTON nuot chuot phai); khong dua vao bien cuc bo de tranh lech.
     if BlzGetTriggerPlayerMouseButton() == MOUSE_BUTTON_TYPE_RIGHT and wc3ac_HoverSlot[pid] >= 0 then
         call wc3ac_ToggleSlot(pid)
     endif
@@ -623,6 +672,7 @@ function wc3ac_Init takes nothing returns nothing
     local trigger s = CreateTrigger()
     local trigger md = CreateTrigger()
     local trigger c = CreateTrigger()
+    local trigger sy = CreateTrigger()
     local integer i = 0
     if wc3ac_ht == null then
         set wc3ac_ht = InitHashtable()
@@ -650,6 +700,8 @@ function wc3ac_Init takes nothing returns nothing
         call TriggerRegisterPlayerUnitEvent(s, Player(i), EVENT_PLAYER_UNIT_DESELECTED, null)
         call TriggerRegisterPlayerEvent(md, Player(i), EVENT_PLAYER_MOUSE_DOWN)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-ac", true)
+        call BlzTriggerRegisterPlayerSyncEvent(sy, Player(i), wc3ac_SYNC, false)
+        set wc3ac_syncOk[i] = false
         set wc3ac_HoverSlot[i] = -1
         set wc3ac_SelUnit[i] = null
         set i = i + 1
@@ -662,7 +714,11 @@ function wc3ac_Init takes nothing returns nothing
     call TriggerAddAction(s, function wc3ac_OnSelect)
     call TriggerAddAction(md, function wc3ac_OnMouseDown)
     call TriggerAddAction(c, function wc3ac_OnChat)
+    call TriggerAddAction(sy, function wc3ac_OnSync)
     call TimerStart(CreateTimer(), 0.25, true, function wc3ac_Tick)
+    // v8.10: chuot phai tren khung ky nang qua DLL 7793 (0.03s, giong bo doc chuot 7771 cua kho phu)
+    call TimerStart(CreateTimer(), 0.03, true, function wc3ac_DllPoll)
+    call TimerStart(CreateTimer(), 0.50, false, function wc3ac_SyncPing)
     // UI sau khi cac module khac da nap TOC
     call TimerStart(CreateTimer(), 0.30, false, function wc3ac_BuildUI)
     set o = null
@@ -673,4 +729,5 @@ function wc3ac_Init takes nothing returns nothing
     set s = null
     set md = null
     set c = null
+    set sy = null
 endfunction

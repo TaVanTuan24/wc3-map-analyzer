@@ -22,4 +22,10 @@
     unit array wc3ac_SelUnit
     framehandle array wc3ac_glow
     trigger wc3ac_hoverTrig = null
+    // wc3ac v8.10: chuot phai len o ky nang doc qua wc3_inv18.dll (7793): UnitDropItemSlot(null, null, 7793) -> UnitInventorySize(null)
+    //   0 = khong co DLL, 1 = khong co chuot phai moi tren khung ky nang, 100 + slot = chuot phai vua bam len o slot (0..11).
+    //   Su kien cuc bo -> gui qua BlzSendSyncData("wc3acrc") de moi may cung bat / tat (khong lech khi choi mang).
+    constant string wc3ac_SYNC = "wc3acrc"
+    boolean array wc3ac_syncOk
+    boolean wc3ac_dllOn = false
     // ===== end wc3ac =====

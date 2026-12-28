@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   GO CAI DAT WC3 INV14 v8.9 - Kho phu + Balo F6 + Ghep Do F8 + Ghim + Kho Unit 90 o + Auto-Cast moi skill
+echo   GO CAI DAT WC3 INV14 v8.10 - Kho phu + Balo F6 + Ghep Do F8 + Ghim + Kho Unit 90 o + Auto-Cast moi skill
 echo ============================================================
 echo.
 set "ROOT="

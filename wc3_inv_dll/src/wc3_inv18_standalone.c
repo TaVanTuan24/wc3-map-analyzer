@@ -541,6 +541,7 @@ static u32 mouse_poll(void) {
 #define BR_CURSOR 2
 #define BR_ASPECT 3
 #define BR_PING   4
+#define BR_RCARD  5
 #define BR_FLAG   0x40000000u
 static int game_client(POINT *pt, int *W, int *H) {
     HWND hwnd = GetForegroundWindow(); DWORD pid = 0; RECT rc;
@@ -554,9 +555,55 @@ static int game_client(POINT *pt, int *W, int *H) {
     return 1;
 }
 static u32 clamp_q(double v) { long q = (long)(v + 0.5); if (v < 0) q = 0; if (q < 0) q = 0; if (q > 16383) q = 16383; return (u32)q; }
+/* ------------------------------------------------------------------ v8.10: right-click on the 4x3 command card (Auto-Cast toggle)
+   WC3 1.31.1 command buttons are SIMPLEBUTTONs that swallow EVENT_PLAYER_MOUSE_DOWN, so JASS never sees the right-click.
+   Same proven channel (no new hooks, no game memory, no disk I/O), polled by JASS every 0.03 s, local player only:
+     UnitDropItemSlot(null, null, 7793) ; UnitInventorySize(null) ->
+         0          = DLL absent (unhooked native)
+         1          = DLL present, no right-click edge on a command button (or game window not in foreground)
+         100 + slot = right mouse button was pressed since the previous 7793 poll, cursor over command button slot (0..11)
+                      slot = row * 4 + col, row 0 = top row, col 0 = left column (same numbering as ORIGIN_FRAME_COMMAND_BUTTON
+                      and BlzGetAbilityPosY * 4 + BlzGetAbilityPosX; CmdMove Buttonpos 0,0 = top-left)
+   The click itself is NOT swallowed (we only read GetAsyncKeyState), so WC3 keeps its normal right-click behaviour.
+   Own edge state g_prev_rcard: does not touch g_prev_rbtn / g_prev_lbtn of the 7771 poller.
+   Command card geometry measured on the user's 1920x1080 (16:9) screenshot of WC3 1.31.1: the classic console stays centered
+   in the 4:3 box. Buttons outer borders: x px 1350..1657, y px 840..1068 -> UI (4:3-centered coordinates, which equal
+   ui_x = 0.4 + ((px - W/2)/H)*0.6 on every aspect) x 0.6169..0.7875, y 0.0067..0.1333. Hit area includes half of the gaps. */
+static int g_prev_rcard = 0;
+#define CC_X0    0.6169
+#define CC_X1    0.7875
+#define CC_YB    0.0067
+#define CC_YT    0.1333
+static int command_slot_at(double ux, double uy) {
+    int col, row;
+    if (ux < CC_X0 || ux > CC_X1 || uy < CC_YB || uy > CC_YT) return -1;
+    col = (int)((ux - CC_X0) / ((CC_X1 - CC_X0) / 4.0));
+    row = (int)((CC_YT - uy) / ((CC_YT - CC_YB) / 3.0));
+    if (col < 0) col = 0;
+    if (col > 3) col = 3;
+    if (row < 0) row = 0;
+    if (row > 2) row = 2;
+    return row * 4 + col;
+}
+static u32 rcard_poll(void) {
+    POINT pt; int W = 0, H = 0; int rnow, edge, slot;
+    double ux, uy;
+    if (!game_client(&pt, &W, &H)) { g_prev_rcard = 0; return 1; }
+    rnow = (GetAsyncKeyState(VK_RBUTTON) & 0x8000) ? 1 : 0;
+    edge = rnow && !g_prev_rcard;
+    g_prev_rcard = rnow;
+    if (!edge) return 1;
+    ux = 0.4 + (((double)pt.x - (double)W * 0.5) / (double)H) * 0.6;
+    uy = 0.6 * (1.0 - (double)pt.y / (double)H);
+    slot = command_slot_at(ux, uy);
+    if (slot < 0) return 1;
+    return (u32)(100 + slot);
+}
+
 static u32 bridge_query(LONG mode) {
     POINT pt; int W = 0, H = 0;
     if (mode == BR_PING) return 8500;
+    if (mode == BR_RCARD) return rcard_poll();
     if (mode == BR_ASPECT) {
         if (!game_client(NULL, &W, &H)) return 0;
         double a = (double)W / (double)H * 10000.0;
@@ -667,7 +714,7 @@ static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
 }
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     if (!u && !it && s == 7771) { g_mouse_poll_armed = 1; return 0; }
-    if (!u && !it && s >= 7790 && s <= 7792) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge */
+    if (!u && !it && s >= 7790 && s <= 7793) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge; v8.10 7793 = right-click on command card */
     int vs; ventry *o = vowner(it, &vs);
     int to_virtual = (s >= 6 && s < 6 + EXT);
     if (!u && !it && s >= 7780 && s <= 7785) return (u32)send_numpad((int)s - 7780);
@@ -898,7 +945,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     g_log = _wfopen(logp, L"w");
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

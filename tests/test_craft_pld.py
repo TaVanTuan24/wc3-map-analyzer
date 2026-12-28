@@ -624,7 +624,9 @@ def test_v85_pin_drag_cursor_bridge():
     g = open(os.path.join(CUI, "jass", "wc3cg_globals.j"), encoding="utf-8").read()
     csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
     # DLL: chi nhanh moi trong 2 hook da co, khong dung bo nho game, khong ghi file
-    assert "if (!u && !it && s >= 7790 && s <= 7792) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc
+    # v8.10: cung nhanh nay nhan them 7793 (chuot phai tren khung ky nang)
+    assert ("if (!u && !it && s >= 7790 && s <= 7792) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc
+            or "if (!u && !it && s >= 7790 && s <= 7793) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }" in csrc)
     bq = re.search(r"static u32 bridge_query\(LONG mode\) \{.*?\n\}", csrc, re.S).group(0)
     gc = re.search(r"static int game_client\(.*?\n\}", csrc, re.S).group(0)
     for bad in ("rd(", "safe_write", "WriteProcessMemory", "VirtualProtect", "fopen", "g_prev_lbtn", "g_prev_rbtn"):
@@ -884,3 +886,26 @@ def test_v89_records_include_drop_shop_items_outside_recipes():
     assert any("D:n001" in r for r in recs if r.startswith("I|")) and any("S:n00S" in r for r in recs if r.startswith("I|"))
     assert len(ids) == len(set(ids))
 
+
+def test_v810_rightclick_bridge_and_widescreen_edges():
+    """v8.10: chuot phai tren khung ky nang qua DLL 7793; nut Kho + khung ghim ra sat mep man hinh rong."""
+    jd = os.path.join(CUI, "jass")
+    ac = open(os.path.join(jd, "wc3ac_autocast.j"), encoding="utf-8").read()
+    uv = open(os.path.join(jd, "wc3uv_unit_vault.j"), encoding="utf-8").read()
+    cg = open(os.path.join(jd, "wc3cg_craft_ui.j"), encoding="utf-8").read()
+    csrc = open(os.path.join(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    assert "s <= 7793" in csrc and "static u32 rcard_poll(void)" in csrc and "g_prev_rcard" in csrc
+    rc = re.search(r"static u32 rcard_poll\(void\) \{.*?\n\}", csrc, re.S).group(0)
+    for bad in ("rd(", "WriteProcessMemory", "VirtualProtect", "fopen", "g_prev_rbtn", "g_prev_lbtn"):
+        assert bad not in rc, bad
+    assert "function wc3ac_ToggleSlotForPlayer takes player p, integer slot returns nothing" in ac
+    dp = fn(ac, "wc3ac_DllPoll")
+    assert "call UnitDropItemSlot(null, null, 7793)" in dp and "BlzSendSyncData(wc3ac_SYNC" in dp
+    assert "call TimerStart(CreateTimer(), 0.03, true, function wc3ac_DllPoll)" in fn(ac, "wc3ac_Init")
+    pt = fn(uv, "wc3uv_PlaceToggle")
+    assert "BlzFrameSetPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMRIGHT, g, FRAMEPOINT_BOTTOMRIGHT, off, 0.1665)" in pt
+    assert "wc3cg_pinWide" in pt and "0.4 + 0.3 * I2R(w) / I2R(h)" in fn(uv, "wc3uv_RightEdge")
+    pp = fn(cg, "wc3cg_PinPlace")
+    assert "BlzFrameSetPoint(wc3cg_pinPanel, FRAMEPOINT_TOPLEFT, g, FRAMEPOINT_TOPLEFT, x, y - 0.6)" in pp
+    assert "BlzFrameSetAbsPoint(wc3cg_pinPanel" not in cg

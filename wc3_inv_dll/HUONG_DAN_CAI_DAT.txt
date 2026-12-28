@@ -1,3 +1,26 @@
+THAY ĐỔI Ở BẢN v8.10 (trên nền v8.9: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô, Auto-Cast mọi skill)
+1) CHUỘT PHẢI LÊN Ô KỸ NĂNG ĐỂ BẬT / TẮT AUTO-CAST - ĐÃ SỬA
+- Ở bản v8.9, chuột phải lên ô kỹ năng không có tác dụng vì Warcraft III 1.31.1 không báo sự kiện chuột phải
+  trên các ô kỹ năng cho script của bản đồ.
+- Bản v8.10: wc3_inv18.dll (bản mới, thay bản v8.5) tự đọc chuột phải và vị trí con trỏ trên khung 12 ô kỹ năng
+  (đo theo ảnh chụp 16:9 thực tế: khung kỹ năng vẫn nằm giữa vùng 4:3), rồi báo ô 0..11 cho bản đồ.
+  Chuột phải vẫn được chuyển tiếp cho game như bình thường (skill có Auto-Cast gốc vẫn dùng như cũ).
+- Vì vậy phải cài CẢ wc3_inv18.dll mới trong gói này (chạy install_inv18.bat như các bản trước).
+- Nếu không có DLL: vẫn dùng được lệnh chat -ac khi đang rê chuột vào ô kỹ năng (như v8.9).
+
+2) NÚT "Kho X/90" CHUYỂN SÁT MÉP PHẢI MÀN HÌNH
+- Nút Kho nằm sát mép phải thật của màn hình (16:9: x ≈ 0.933), ngay phía trên khung kỹ năng, cùng độ cao như trước.
+- Khi đổi kích thước / độ phân giải cửa sổ, nút tự đặt lại. Màn hình 4:3 giữ nguyên vị trí như cũ.
+
+3) KHUNG GHIM CÔNG THỨC (F8) KÉO ĐƯỢC TỚI 2 MÉP MÀN HÌNH RỘNG
+- Trước đây khung ghim bị dừng ở mép vùng 4:3 (x = 0.0 bên trái, 0.8 bên phải).
+- Nay khung ghim kéo được tới sát mép trái và mép phải thật của cửa sổ (16:9: khoảng -0.133 .. 0.933).
+- Cần wc3_inv18.dll (đã có sẵn từ v8.5) để kéo bằng chuột.
+
+4) CÀI ĐẶT
+- Chép đè cả gói như các bản trước: Scripts\blizzard.j và wc3_inv18\wc3_inv18.dll đều thay đổi.
+================================================================================================
+
 THAY ĐỔI Ở BẢN v8.9 (trên nền v8.8: kho phụ, F6 Balo + Bán đồ, F7, F8 Ghép đồ + khung ghim, Kho Unit 90 ô giữ nguyên; wc3_inv18.dll giữ nguyên bản v8.5)
 1) AUTO-CAST MỌI SKILL - CHUỘT PHẢI LÊN Ô KỸ NĂNG
 - Áp dụng cho mọi unit thuộc người chơi (Hero và lính, kể cả unit hồi sinh từ -rev).

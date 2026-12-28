@@ -32,4 +32,7 @@
     framehandle array wc3uv_sLvl
     trigger wc3uv_clickTrig = null
     trigger wc3uv_hoverTrig = null
+    // wc3uv v8.10: nut Kho sat mep phai man hinh rong. Kich thuoc cua so lan dat nut gan nhat (phat hien doi kich thuoc / DLL gan giua tran).
+    integer wc3uv_cliW = -1
+    integer wc3uv_cliH = -1
     // ===== end wc3uv =====

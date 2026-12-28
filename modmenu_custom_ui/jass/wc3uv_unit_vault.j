@@ -543,6 +543,42 @@ function wc3uv_OnEsc takes nothing returns nothing
     endif
 endfunction
 
+// v8.10: mep phai that cua man hinh = 0.4 + 0.3 * rong / cao cua so (4:3 = 0.8, 16:9 = 0.9333, 16:10 = 0.88).
+function wc3uv_RightEdge takes nothing returns real
+    local integer w = BlzGetLocalClientWidth()
+    local integer h = BlzGetLocalClientHeight()
+    if w <= 0 or h <= 0 then
+        return 0.8
+    endif
+    return 0.4 + 0.3 * I2R(w) / I2R(h)
+endfunction
+
+// v8.10: dat nut "Kho X/90" sat mep phai man hinh, ngay tren khung ky nang (goc duoi-phai nut o y 0.1665).
+// WC3 1.31.1: BlzFrameSetAbsPoint kep x trong 0..0.8 -> dung BlzFrameSetPoint tuong doi voi GAME_UI BOTTOMRIGHT (0.8, 0.0),
+// do lech (rightEdge - 0.8 - 0.006) cho phep x > 0.8.
+// Frame con cua GAME_UI bi cat trong 4:3, nen nut (va tooltip) la con cua Leaderboard rieng vo hinh cua khung ghim F8
+// (wc3cg_pinLbF, cach v8.7) khi bang do tao duoc (wc3cg_pinWide). Khong duoc -> giu vi tri cu trong 4:3 (0.793).
+// Chi goi trong khoi GetLocalPlayer() (kich thuoc cua so la cuc bo).
+function wc3uv_PlaceToggle takes nothing returns nothing
+    local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
+    local real off = 0.793 - 0.8
+    if wc3uv_toggle == null then
+        set g = null
+        return
+    endif
+    if wc3cg_pinWide and wc3cg_pinLbF != null then
+        set off = wc3uv_RightEdge() - 0.8 - 0.006
+        if off < 0.793 - 0.8 then
+            set off = 0.793 - 0.8
+        endif
+    endif
+    call BlzFrameClearAllPoints(wc3uv_toggle)
+    call BlzFrameSetPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMRIGHT, g, FRAMEPOINT_BOTTOMRIGHT, off, 0.1665)
+    set wc3uv_cliW = BlzGetLocalClientWidth()
+    set wc3uv_cliH = BlzGetLocalClientHeight()
+    set g = null
+endfunction
+
 // 0.25s: don unit chet / bi xoa trong kho, cap nhat nut nho; neu F6 / F7 / F8 vua mo thi dong Kho Unit (khong chong cua so)
 function wc3uv_Tick takes nothing returns nothing
     local integer i = 0
@@ -554,6 +590,17 @@ function wc3uv_Tick takes nothing returns nothing
         set i = i + 1
     endloop
     call wc3uv_RefreshAll()
+    // v8.10: dat lai nut Kho khi cua so doi kich thuoc; giu Leaderboard cha (nut Kho) hien khi map hien bang diem cua no
+    if wc3uv_toggle != null and GetLocalPlayer() == Player(GetPlayerId(GetLocalPlayer())) then
+        if BlzGetLocalClientWidth() != wc3uv_cliW or BlzGetLocalClientHeight() != wc3uv_cliH then
+            call wc3uv_PlaceToggle()
+        endif
+        if wc3cg_pinWide and wc3cg_pinLbF != null and not bj_cineModeAlreadyIn then
+            if not BlzFrameIsVisible(wc3cg_pinLbF) then
+                call BlzFrameSetVisible(wc3cg_pinLbF, true)
+            endif
+        endif
+    endif
 endfunction
 
 // ---------------------------------------------------------------- tao UI (1 lan, khong doi frame level - crash 1.31.1)
@@ -636,13 +683,17 @@ function wc3uv_MkSlot takes integer k, real x, real y, real sz, integer act retu
     call BlzFrameSetText(wc3uv_sLvl[k], "")
 endfunction
 
-// Nut nho "Kho X/90": goc duoi-phai cua nut dat tai (0.793, 0.1665) = ngay tren goc phai khung ky nang (giong vien thuoc "2.5h").
+// Nut nho "Kho X/90": v8.8/v8.9 o (0.793, 0.1665) = goc phai vung 4:3; v8.10 sat mep phai man hinh rong (wc3uv_PlaceToggle).
 // Tooltip rieng hien phia tren nut khi re chuot.
 function wc3uv_MkToggle takes framehandle g returns nothing
+    local framehandle par = g
+    if wc3cg_pinWide and wc3cg_pinLbF != null then
+        set par = wc3cg_pinLbF
+    endif
     if wc3mm_custom then
-        set wc3uv_toggle = BlzCreateFrame("WC3MM_ActionButton", g, 0, 0)
+        set wc3uv_toggle = BlzCreateFrame("WC3MM_ActionButton", par, 0, 0)
     else
-        set wc3uv_toggle = BlzCreateFrameByType("GLUETEXTBUTTON", "wc3uvToggle", g, "ScriptDialogButton", 0)
+        set wc3uv_toggle = BlzCreateFrameByType("GLUETEXTBUTTON", "wc3uvToggle", par, "ScriptDialogButton", 0)
     endif
     call BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMRIGHT, 0.793, 0.1665)
     call BlzFrameSetSize(wc3uv_toggle, 0.064, 0.022)
@@ -652,10 +703,10 @@ function wc3uv_MkToggle takes framehandle g returns nothing
     call BlzTriggerRegisterFrameEvent(wc3uv_hoverTrig, wc3uv_toggle, FRAMEEVENT_MOUSE_LEAVE)
     call SaveInteger(wc3mm_ht, GetHandleId(wc3uv_toggle), 30, 2)
     if wc3mm_custom then
-        set wc3uv_tip = BlzCreateFrame("WC3MM_TooltipPanel", g, 0, 0)
+        set wc3uv_tip = BlzCreateFrame("WC3MM_TooltipPanel", par, 0, 0)
         set wc3uv_tipTxt = BlzCreateFrame("WC3MM_LabelCenter", wc3uv_tip, 0, 0)
     else
-        set wc3uv_tip = BlzCreateFrameByType("BACKDROP", "wc3uvTip", g, "EscMenuBackdrop", 0)
+        set wc3uv_tip = BlzCreateFrameByType("BACKDROP", "wc3uvTip", par, "EscMenuBackdrop", 0)
         set wc3uv_tipTxt = BlzCreateFrameByType("TEXT", "wc3uvTipTxt", wc3uv_tip, "", 0)
         call BlzFrameSetTextAlignment(wc3uv_tipTxt, TEXT_JUSTIFY_MIDDLE, TEXT_JUSTIFY_CENTER)
     endif
@@ -667,6 +718,7 @@ function wc3uv_MkToggle takes framehandle g returns nothing
     call BlzFrameSetEnable(wc3uv_tipTxt, false)
     call BlzFrameSetText(wc3uv_tipTxt, "Kho Unit (0/90) - Bấm để mở/đóng")
     call BlzFrameSetVisible(wc3uv_tip, false)
+    set par = null
 endfunction
 
 // Cua so 0.62 x 0.40 (x = 0.09..0.71, y = 0.185..0.585): cung vung voi Balo F6 / F7 / F8, nam tren thanh 8 o phu.
@@ -740,6 +792,9 @@ function wc3uv_BuildUI takes nothing returns nothing
         endif
         set k = k + 1
     endloop
+    if GetLocalPlayer() == Player(GetPlayerId(GetLocalPlayer())) then
+        call wc3uv_PlaceToggle()
+    endif
     set g = null
     set h = null
 endfunction
