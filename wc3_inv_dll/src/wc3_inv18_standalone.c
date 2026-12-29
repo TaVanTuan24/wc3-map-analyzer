@@ -1,4 +1,4 @@
-// wc3_inv18 v8.19 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.20 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -10,6 +10,10 @@
 #include <windows.h>
 // v8.18: auto-attach safe at Main Menu - initial scan retries until the native table exists; monitor re-hooks every new match table automatically (no F9).
 // v8.19: passive at Main Menu / Custom Game (no heap scan, no hooks); activation gated by the decoded static CGameUI pointer.
+// v8.20: the DLL lives ONLY inside a running match. wc3_inv18_attach.exe injects it after our JASS writes the match marker
+//        (CustomMapData\wc3inv18_match.pld, 2 s after the match started). At match end every hooked record is restored,
+//        the window subclass and the vectored handler are removed, the hotkey thread exits and the DLL unloads itself.
+//        Native-table scan: single bounded pass, no 8-copies string cap, chunk overlap, LARGE_ADDRESS_AWARE address range.
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -38,6 +42,7 @@ static void L(const char *fmt, ...) {
     if (!g_log) return;
     EnterCriticalSection(&g_lcs);
     if (g_lines >= LOG_MAX) { g_suppressed++; LeaveCriticalSection(&g_lcs); return; }
+    { SYSTEMTIME lt; GetLocalTime(&lt); fprintf(g_log, "[%02d:%02d:%02d.%03d] ", lt.wHour, lt.wMinute, lt.wSecond, lt.wMilliseconds); }
     va_list ap; va_start(ap, fmt); vfprintf(g_log, fmt, ap); va_end(ap);
     fputc('\n', g_log); fflush(g_log); g_lines++;
     LeaveCriticalSection(&g_lcs);
@@ -47,6 +52,7 @@ static int g_trace = 250; /* first N hook events are traced, then silent */
 
 /* ------------------------------------------------------------------ module info */
 static HANDLE g_proc; static uintptr_t g_base, g_text_lo, g_text_hi; static size_t g_imgsz;
+static uintptr_t g_addr_hi = 0x7FFF0000;   /* v8.20: = lpMaximumApplicationAddress (0xFFFEFFFF for the LAA exe on 64-bit Windows) */
 static int rd(uintptr_t a, void *b, size_t n) { SIZE_T got = 0; return ReadProcessMemory(g_proc, (LPCVOID)a, b, n, &got) && got == n; }
 
 /* ------------------------------------------------------------------ natives */
@@ -880,7 +886,7 @@ static void nat_resolve(void) {
     { u32 slot = g_vt[R_CMDBTN] ? rdu(g_vt[R_CMDBTN] + 0x70) : 0;
       L("[native] CLICK: CCommandButton vtable[0x70] = %08X, AOB ButtonClick = %08X -> %s", (unsigned)slot, (unsigned)(uintptr_t)n_click, (slot && slot == (u32)(uintptr_t)n_click) ? "MATCH" : "MISMATCH");
       g_nat_click_ok = AOK(A_GAMEUI) && AOK(A_CMDGRID) && n_click && slot == (u32)(uintptr_t)n_click && o_cmdbar && o_grid; }
-    if (g_nat_hp_ok || g_nat_cd_ok || g_nat_click_ok) { MemoryBarrier(); g_veh = AddVectoredExceptionHandler(1, nat_veh); if (!g_veh) { g_nat_hp_ok = g_nat_cd_ok = g_nat_click_ok = 0; L("[native] AddVectoredExceptionHandler failed -> native features OFF"); } }
+    /* v8.20: the vectored handler is armed by activate_match() and removed at match end (never armed outside a match) */
     L("[native] resolve done in %lu ms: HP=%s  COOLDOWN=%s  CLICK=%s%s", GetTickCount() - t0, g_nat_hp_ok ? "ON" : "OFF(JASS fallback)", g_nat_cd_ok ? "ON" : "OFF(JASS fallback)",
       g_nat_click_ok ? "ON" : "OFF(mouse fallback)", n_invbtn ? "" : " [inventory click via numpad]");
 }
@@ -914,7 +920,7 @@ static int __attribute__((noinline)) guarded(void (*fn)(void), const char *what)
     g_guard_tid = 0;
     return 1;
 }
-static int pok(uintptr_t p) { return p >= 0x10000 && p < 0x7FFF0000 && !(p & 3); }
+static int pok(uintptr_t p) { return p >= 0x10000 && p < g_addr_hi && !(p & 3); }
 #define RD(a) (*(volatile u32 *)(uintptr_t)(a))
 #define RB(a) (*(volatile unsigned char *)(uintptr_t)(a))
 
@@ -1395,6 +1401,7 @@ static void hk_push(int i) {
     if (g_hk_ev) SetEvent(g_hk_ev);
 }
 static LRESULT CALLBACK hk_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (!g_match_active) return CallWindowProcW(g_hk_oldproc, h, msg, wp, lp);   /* v8.20: inert outside a match */
     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
         WORD vk = (WORD)(wp & 0xFF);
         if (!(lp & HK_MARK)) {
@@ -1501,11 +1508,13 @@ static void hk_try_subclass(void) {
     g_hk_oldproc = (WNDPROC)SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)hk_wndproc);
     if (g_hk_oldproc) { g_hk_hwnd = h; L("[hotkeys] window %p subclassed (client %ldx%ld)", (void *)h, rc.right, rc.bottom); }
 }
+static volatile LONG g_quit;   /* v8.20: 1 = hotkey thread must exit (match ended / unloading) */
 static DWORD WINAPI hk_thread(LPVOID unused) {
     (void)unused;
     hk_load("start");
     for (;;) {
         WaitForSingleObject(g_hk_ev, 200);
+        if (g_quit) return 0;
         if (!g_match_active) {           /* v8.19: Main Menu / Custom Game -> hotkey thread stays idle */
             while (g_hkq_h != g_hkq_t) { MemoryBarrier(); g_hkq_h = (g_hkq_h + 1) % HKQ; }
             continue;
@@ -1702,50 +1711,70 @@ static void *HOOKS[N_HOOKS_END] = {
 
 /* ------------------------------------------------------------------ native table scan */
 static int read_cstr(uintptr_t a, char *out, size_t n) {
-    if (!rd(a, out, n)) { if (!rd(a, out, 16)) return 0; out[15] = 0; }
+    size_t first = 0x1000 - (a & 0xFFF);           /* bytes up to the page end */
+    if (first >= n) { if (!rd(a, out, n)) return 0; out[n - 1] = 0; return 1; }
+    if (!rd(a, out, first)) return 0;
+    if (memchr(out, 0, first)) return 1;
+    if (!rd(a + first, out + first, n - first)) { out[first < n ? first : n - 1] = 0; return 0; }
     out[n - 1] = 0; return 1;
 }
+/* v8.20: single bounded pass. Every 16-byte record { name*, fn, argc, sig* } with fn inside .text, argc <= 32, whose name
+   is one of ours and whose signature matches, is collected - in EVERY table found (no 8-copies string cap, chunks overlap by
+   12 bytes so records straddling a 64 KB boundary are kept, whole LAA address range, only plain PAGE_READWRITE private memory,
+   15 s time limit). The 12 hooks are written into every live record of the hooked natives and restored at match end. */
+#define MAXHREC 64
+static uintptr_t g_hrec[MAXHREC]; static int g_hrec_k[MAXHREC]; static int g_nhrec;
+static int nat_index(const char *nm) {
+    for (int k = 0; k < N_COUNT; k++) if (nm[0] == NAT_NAME[k][0] && !strcmp(nm, NAT_NAME[k])) return k;
+    return -1;
+}
 static int scan_natives(void) {
-    static unsigned char buf[0x10000];
-    MEMORY_BASIC_INFORMATION mbi; uintptr_t a;
-    uintptr_t strs[N_COUNT][8]; int ns[N_COUNT]; memset(ns, 0, sizeof ns);
-    size_t nl[N_COUNT]; for (int k = 0; k < N_COUNT; k++) nl[k] = strlen(NAT_NAME[k]) + 1;
-    for (int pass = 0; pass < 2; pass++) {
-        a = 0x10000;
-        while (a < 0x7FFE0000 && VirtualQuery((LPCVOID)a, &mbi, sizeof mbi)) {
-            uintptr_t rb = (uintptr_t)mbi.BaseAddress, re = rb + mbi.RegionSize;
-            if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE && (mbi.Protect & PAGE_READWRITE) && !(mbi.Protect & PAGE_GUARD)) {
-                for (uintptr_t p = rb; p < re; p += sizeof buf) {
-                    size_t n = (re - p) < sizeof buf ? (re - p) : sizeof buf;
-                    if (!rd(p, buf, n)) continue;
-                    if (pass == 0) {
-                        for (size_t i = 1; i + 40 < n; i++) {
-                            if (buf[i - 1] != 0 || buf[i] < 'B' || buf[i] > 'U') continue;
-                            for (int k = 0; k < N_COUNT; k++)
-                                if (ns[k] < 8 && buf[i] == (unsigned char)NAT_NAME[k][0] && !memcmp(buf + i, NAT_NAME[k], nl[k])) strs[k][ns[k]++] = p + i;
-                        }
-                    } else {
-                        for (size_t i = 0; i + 16 <= n; i += 4) {
-                            u32 v = *(u32*)(buf + i);
-                            for (int k = 0; k < N_COUNT; k++) {
-                                if (g_rec[k]) continue;
-                                for (int s = 0; s < ns[k]; s++) if (v == strs[k][s]) {
-                                    u32 fn = *(u32*)(buf + i + 4), argc = *(u32*)(buf + i + 8), sp = *(u32*)(buf + i + 12);
-                                    char sig[48];
-                                    int mine = (k < N_HOOKS_END && fn == (u32)(uintptr_t)HOOKS[k]);
-                                    if ((mine || (fn >= g_text_lo && fn < g_text_hi)) && argc <= 32 && read_cstr(sp, sig, sizeof sig) && !strcmp(sig, NAT_SIG[k])) {
-                                        g_rec[k] = p + i; if (!mine) g_orig[k] = fn;
-                                    }
-                                }
-                            }
-                        }
+    static unsigned char buf[0x10000 + 16];
+    MEMORY_BASIC_INFORMATION mbi; uintptr_t a = 0x10000;
+    DWORD t0 = GetTickCount(); unsigned long regions = 0, cands = 0, hits = 0; unsigned long long bytes = 0; int timeout = 0;
+    int nrec[N_COUNT]; memset(nrec, 0, sizeof nrec);
+    for (int k = 0; k < N_COUNT; k++) { g_rec[k] = 0; g_orig[k] = 0; }
+    g_nhrec = 0;
+    while (a < g_addr_hi && VirtualQuery((LPCVOID)a, &mbi, sizeof mbi)) {
+        uintptr_t rb = (uintptr_t)mbi.BaseAddress, re = rb + mbi.RegionSize;
+        if (re <= a) break;
+        if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE && (mbi.Protect & 0xFF) == PAGE_READWRITE && !(mbi.Protect & (PAGE_GUARD | PAGE_NOCACHE))) {
+            regions++;
+            for (uintptr_t p = rb; p < re; p += 0x10000) {
+                size_t n = (re - p) < 0x10000 + 12 ? (size_t)(re - p) : (size_t)0x10000 + 12;
+                size_t lim = n < 0x10000 ? n : 0x10000;        /* record starts owned by this chunk */
+                if (!rd(p, buf, n)) continue;
+                bytes += lim;
+                for (size_t i = 0; i < lim && i + 16 <= n; i += 4) {
+                    u32 fn = *(u32*)(buf + i + 4);
+                    int mine_k = -1;
+                    if (fn < g_text_lo || fn >= g_text_hi) {
+                        for (int k = 0; k < N_HOOKS_END; k++) if (fn == (u32)(uintptr_t)HOOKS[k]) { mine_k = k; break; }
+                        if (mine_k < 0) continue;
                     }
+                    u32 argc = *(u32*)(buf + i + 8), np = *(u32*)(buf + i), sp = *(u32*)(buf + i + 12);
+                    if (argc > 32 || np < 0x10000 || np >= g_addr_hi || sp < 0x10000 || sp >= g_addr_hi) continue;
+                    cands++;
+                    char nm[40], sig[48];
+                    if (!read_cstr(np, nm, sizeof nm) || nm[0] < 'B' || nm[0] > 'U') continue;
+                    int k = nat_index(nm);
+                    if (k < 0 || (mine_k >= 0 && mine_k != k)) continue;
+                    if (!read_cstr(sp, sig, sizeof sig) || strcmp(sig, NAT_SIG[k])) continue;
+                    hits++; nrec[k]++;
+                    if (!g_rec[k]) g_rec[k] = p + i;
+                    if (mine_k < 0 && !g_orig[k]) g_orig[k] = fn;
+                    if (k < N_HOOKS_END && g_nhrec < MAXHREC) { g_hrec[g_nhrec] = p + i; g_hrec_k[g_nhrec] = k; g_nhrec++; }
                 }
             }
-            a = re;
+            if (GetTickCount() - t0 > 15000) { timeout = 1; break; }
         }
+        a = re;
     }
-    int c = 0; for (int k = 0; k < N_REQUIRED; k++) if (g_rec[k]) c++;
+    int c = 0; for (int k = 0; k < N_REQUIRED; k++) if (g_orig[k]) c++;
+    L("[scan] %lu RW regions, %llu MB, %lu candidates, %lu records of our natives, %d hook records, %lu ms%s (address limit %08X)",
+      regions, bytes >> 20, cands, hits, g_nhrec, GetTickCount() - t0, timeout ? " [TIME LIMIT]" : "", (unsigned)g_addr_hi);
+    for (int k = 0; k < N_REQUIRED; k++) if (!g_orig[k]) L("[scan] required native %s NOT found (%d record(s), none with a .text function)", NAT_NAME[k], nrec[k]);
+    for (int k = 0; k < N_HOOKS_END; k++) if (nrec[k] > 1) T("[scan] %s: %d records (one per native table)", NAT_NAME[k], nrec[k]);
     return c;
 }
 
@@ -1800,66 +1829,40 @@ static int safe_write_u32(uintptr_t addr, u32 val) {
     return WriteProcessMemory(g_proc, (LPVOID)addr, &val, 4, &wr) && wr == 4;
 }
 
-/* Fast single-pass rebuild scan using already-known g_orig[0..N_HOOKS_END-1].
-   Requires all 12 hook records to live in one contiguous native table (within 64 KB). */
-static int scan_rebuild_hooks(uintptr_t out[N_HOOKS_END]) {
-    static unsigned char buf[0x10000];
-    typedef struct { uintptr_t rec[N_HOOKS_END]; int cnt; uintptr_t anchor; } cand_t;
-    cand_t cands[8]; int nc = 0; memset(cands, 0, sizeof cands);
-    MEMORY_BASIC_INFORMATION mbi; uintptr_t a = 0x10000;
-    while (a < 0x7FFE0000 && VirtualQuery((LPCVOID)a, &mbi, sizeof mbi)) {
-        uintptr_t rb = (uintptr_t)mbi.BaseAddress, re = rb + mbi.RegionSize;
-        if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE && (mbi.Protect & PAGE_READWRITE) && !(mbi.Protect & PAGE_GUARD)) {
-            for (uintptr_t p = rb; p < re; p += sizeof buf) {
-                size_t n = (re - p) < sizeof buf ? (re - p) : sizeof buf;
-                if (!rd(p, buf, n)) continue;
-                for (size_t i = 0; i + 16 <= n; i += 4) {
-                    u32 fn = *(u32*)(buf + i + 4);
-                    if (fn < g_text_lo || fn >= g_text_hi) continue;
-                    int hit = -1;
-                    for (int k = 0; k < N_HOOKS_END; k++) if (fn == g_orig[k]) { hit = k; break; }
-                    if (hit < 0) continue;
-                    u32 argc = *(u32*)(buf + i + 8);
-                    if (argc > 32) continue;
-                    char nm[36], sig[48];
-                    if (!read_cstr(*(u32*)(buf + i), nm, sizeof nm) || strcmp(nm, NAT_NAME[hit])) continue;
-                    if (!read_cstr(*(u32*)(buf + i + 12), sig, sizeof sig) || strcmp(sig, NAT_SIG[hit])) continue;
-                    uintptr_t raddr = p + i;
-                    int ci = -1;
-                    for (int c = 0; c < nc; c++) {
-                        uintptr_t diff = raddr > cands[c].anchor ? (raddr - cands[c].anchor) : (cands[c].anchor - raddr);
-                        if (diff < 0x10000) { ci = c; break; }
-                    }
-                    if (ci < 0 && nc < 8) { ci = nc++; cands[ci].anchor = raddr; }
-                    if (ci >= 0 && !cands[ci].rec[hit]) { cands[ci].rec[hit] = raddr; cands[ci].cnt++; }
-                }
-            }
-        }
-        a = re;
-    }
-    /* Pick the last (highest-address / newest) complete contiguous table */
-    int best = -1;
-    for (int c = 0; c < nc; c++) if (cands[c].cnt == N_HOOKS_END) best = c;
-    if (best < 0) return 0;
-    memcpy(out, cands[best].rec, sizeof(uintptr_t) * N_HOOKS_END);
-    return N_HOOKS_END;
-}
-
 static int g_rebuilds;
-static void install_hooks(void) {
-    int ok = 0, already = 0;
-    for (int k = 0; k < N_HOOKS_END; k++) {
-        if (!g_rec[k]) { L("  hook %-24s FAILED (record not found)", NAT_NAME[k]); continue; }
-        if (!verify_record(k, g_rec[k], 1)) { L("  hook %-24s SKIPPED (record changed/unmapped)", NAT_NAME[k]); continue; }
-        u32 cur = 0; rd(g_rec[k] + 4, &cur, 4);
+/* v8.20: hook every live record of the 12 natives (all tables); returns the number of the 12 natives with >= 1 hooked record */
+static int install_hooks(void) {
+    int have[N_HOOKS_END]; memset(have, 0, sizeof have);
+    int wrote = 0, already = 0, bad = 0;
+    for (int r = 0; r < g_nhrec; r++) {
+        int k = g_hrec_k[r]; uintptr_t rec = g_hrec[r];
+        if (!g_orig[k] || !verify_record(k, rec, 1)) { bad++; continue; }
+        u32 cur = 0; rd(rec + 4, &cur, 4);
         u32 want = (u32)(uintptr_t)HOOKS[k];
-        if (cur == want) { already++; }
-        else if (cur == g_orig[k] && safe_write_u32(g_rec[k] + 4, want)) { ok++; }
-        else { L("  hook %-24s FAILED (record holds %08X)", NAT_NAME[k], (unsigned)cur); }
-        if (g_rebuilds == 0) L("  hook %-24s %08X -> %08X  %s", NAT_NAME[k], (unsigned)g_orig[k], (unsigned)want, (cur == g_orig[k] || cur == want) ? "OK" : "FAIL");
+        if (cur == want) { already++; have[k] = 1; }
+        else if (cur == g_orig[k] && safe_write_u32(rec + 4, want)) { wrote++; have[k] = 1; }
+        else bad++;
     }
-    L("hooks installed: %d/%d (already %d), errors: %d. Hero 6-slot inventories report %d slots.", ok + already, N_HOOKS_END, already, N_HOOKS_END - ok - already, 6 + EXT);
-    if (g_rebuilds > 0 && (ok + already) == N_HOOKS_END) g_pending_reset = 1;  /* applied on the game thread at the next hook call */
+    int n = 0;
+    for (int k = 0; k < N_HOOKS_END; k++) {
+        if (have[k]) n++;
+        if (g_rebuilds <= 1) L("  hook %-24s %08X -> %08X  %s", NAT_NAME[k], (unsigned)g_orig[k], (unsigned)(uintptr_t)HOOKS[k], have[k] ? "OK" : "FAIL (no live record)");
+    }
+    L("hooks installed: %d/%d natives (%d record writes, %d already, %d skipped). Hero 6-slot inventories report %d slots.", n, N_HOOKS_END, wrote, already, bad, 6 + EXT);
+    return n;
+}
+/* v8.20: put the original function back into every record we hooked (only where the record still holds our hook and
+   still carries the same name / signature, so freed or reused memory is never touched blindly) */
+static void restore_hooks(void) {
+    int restored = 0, gone = 0;
+    for (int r = 0; r < g_nhrec; r++) {
+        int k = g_hrec_k[r]; uintptr_t rec = g_hrec[r];
+        u32 cur = 0;
+        if (g_orig[k] && rd(rec + 4, &cur, 4) && cur == (u32)(uintptr_t)HOOKS[k] && verify_record(k, rec, 1) && safe_write_u32(rec + 4, g_orig[k])) restored++;
+        else gone++;
+    }
+    L("[unhook] %d record(s) restored to the original natives, %d already gone / not ours", restored, gone);
+    g_nhrec = 0;
 }
 
 /* ------------------------------------------------------------------ v8.19: CGameUI-gated activation
@@ -1915,51 +1918,136 @@ static void log_optional_once(void) {
     resolve_internals();
 }
 
-/* one activation for match CGameUI=ui. full=1: scan_natives (first match, learns g_orig + optional natives). */
-static int activate_match(uintptr_t ui, int full, const char *why) {
-    uintptr_t cand[N_HOOKS_END]; memset(cand, 0, sizeof cand);
-    int found;
-    if (full) {
-        for (int k = 0; k < N_COUNT; k++) { g_rec[k] = 0; g_orig[k] = 0; }
-        found = scan_natives();
-        if (found != N_REQUIRED) { L("[match] CGameUI=%08X native table not ready (%d/%d records)", (unsigned)ui, found, N_REQUIRED); return 0; }
-        log_optional_once();
-    } else {
-        found = scan_rebuild_hooks(cand);
-        if (found != N_HOOKS_END) {
-            uintptr_t oldr[N_COUNT];
-            memcpy(oldr, g_rec, sizeof oldr);
-            u32 oldo[N_COUNT]; memcpy(oldo, g_orig, sizeof oldo);
-            for (int k = 0; k < N_COUNT; k++) g_rec[k] = 0;
-            if (scan_natives() != N_REQUIRED) { memcpy(g_rec, oldr, sizeof oldr); memcpy(g_orig, oldo, sizeof oldo);
-                L("[match] CGameUI=%08X native table not ready", (unsigned)ui); return 0; }
-        } else memcpy(g_rec, cand, sizeof cand);
-    }
+/* ------------------------------------------------------------------ v8.20: match-scoped life cycle
+   User log (1.31.1.12164, base 00570000) with v8.19 auto-attach from the Main Menu: the game crashed while opening Custom Game
+   although the DLL was "idle" - resident code (vectored handler, threads) must not exist there at all. v8.20:
+     * wc3_inv18_attach.exe injects only after our JASS wrote CustomMapData\wc3inv18_match.pld (2 s into a running match);
+     * at load the DLL requires a decoded CGameUI that stays stable for 1 s, otherwise it unloads at once;
+     * one activation per match: bounded scan, at most 3 attempts 1.5 s apart, then give up (F9 = manual retry);
+     * match end (CGameUI 0 / changed for 1 s): records restored, window subclass removed, VEH removed, hotkey thread
+       stopped, log closed, FreeLibraryAndExitThread. If the window procedure cannot be restored safely (another subclass
+       on top of ours) the DLL stays loaded but fully disarmed and re-activates only on a NEW match marker. */
+static HANDLE g_hk_th;
+static int veh_arm(void) {
+    if (g_veh) return 1;
+    if (!(g_nat_hp_ok || g_nat_cd_ok || g_nat_click_ok)) return 0;
+    MemoryBarrier(); g_veh = AddVectoredExceptionHandler(1, nat_veh);
+    if (!g_veh) { g_nat_hp_ok = g_nat_cd_ok = g_nat_click_ok = 0; L("[native] AddVectoredExceptionHandler failed -> native features OFF"); return 0; }
+    return 1;
+}
+static void veh_disarm(void) { if (g_veh) { PVOID v = g_veh; g_veh = NULL; MemoryBarrier(); RemoveVectoredExceptionHandler(v); L("[native] vectored handler removed"); } }
+
+static int activate_match(uintptr_t ui, const char *why) {
+    int found = scan_natives();
+    if (found != N_REQUIRED) { L("[match] CGameUI=%08X native table not ready (%d/%d required natives)", (unsigned)ui, found, N_REQUIRED); return 0; }
+    log_optional_once();
     if (gameui_read() != ui) { L("[match] CGameUI changed during scan -> not hooking"); return 0; }
     g_rebuilds++;
     L("[match] CGameUI=%08X -> hooking native table (%s)", (unsigned)ui, why);
-    install_hooks();
-    int n = 0;
-    for (int k = 0; k < N_HOOKS_END; k++) { u32 cur = 0; if (g_rec[k] && rd(g_rec[k] + 4, &cur, 4) && cur == (u32)(uintptr_t)HOOKS[k]) n++; }
+    int n = install_hooks();
     L("[match] CGameUI=%08X -> hooks installed: %d/%d", (unsigned)ui, n, N_HOOKS_END);
-    if (n != N_HOOKS_END) return 0;
+    if (n != N_HOOKS_END) { restore_hooks(); return 0; }
+    veh_arm();
+    if (!g_hk_th) { g_quit = 0; g_hk_th = CreateThread(NULL, 0, hk_thread, NULL, 0, NULL); }
     g_pending_reset = 1;          /* applied on the game thread at the next hook call */
     g_hooked_ui = ui;
     MemoryBarrier();
     g_match_active = 1;
     return 1;
 }
+/* one match: up to 3 attempts, 1.5 s apart */
+static int activate_with_retries(uintptr_t ui, const char *why) {
+    for (int t = 1; t <= 3; t++) {
+        L("[match] activation attempt %d/3 (%s)", t, why);
+        if (activate_match(ui, why)) return 1;
+        if (t < 3) { Sleep(1500); if (gameui_read() != ui) return 0; }
+    }
+    L("[match] CGameUI=%08X -> giving up for this match after 3 attempts (F9 in the match = manual retry)", (unsigned)ui);
+    return 0;
+}
+/* CGameUI non-zero and unchanged for ms milliseconds; 0 if that never happened within limit_ms */
+static uintptr_t wait_stable_ui(DWORD ms, DWORD limit_ms) {
+    DWORD t0 = GetTickCount(), since = 0; uintptr_t last = 0;
+    while (GetTickCount() - t0 < limit_ms) {
+        uintptr_t ui = gameui_read();
+        if (ui && ui == last) { if (GetTickCount() - since >= ms) return ui; }
+        else { last = ui; since = GetTickCount(); }
+        Sleep(100);
+    }
+    return 0;
+}
+/* window subclass: 1 = removed (or there is none / window gone), 0 = cannot be removed safely */
+static int unsubclass(void) {
+    HWND h = g_hk_hwnd;
+    if (!h || !g_hk_oldproc) return 1;
+    if (!IsWindow(h)) { g_hk_hwnd = NULL; return 1; }
+    if ((WNDPROC)GetWindowLongPtrW(h, GWLP_WNDPROC) != hk_wndproc) { L("[unhook] window procedure was subclassed again by someone else -> cannot restore safely"); return 0; }
+    SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)g_hk_oldproc);
+    g_hk_hwnd = NULL;
+    L("[unhook] window %p: original window procedure restored", (void *)h);
+    return 1;
+}
+/* full deactivation; returns 1 when the DLL may unload */
+static int deactivate(const char *why) {
+    L("[match] end (%s): deactivating", why);
+    g_match_active = 0; g_hooked_ui = 0; MemoryBarrier();
+    Sleep(300);
+    restore_hooks();
+    int ok = unsubclass();
+    g_quit = 1; if (g_hk_ev) SetEvent(g_hk_ev);
+    if (g_hk_th) { if (WaitForSingleObject(g_hk_th, 3000) == WAIT_OBJECT_0) { CloseHandle(g_hk_th); g_hk_th = NULL; } else { L("[unhook] hotkey thread did not stop"); ok = 0; } }
+    veh_disarm();
+    return ok;
+}
+
+/* ---- match marker written by our JASS (wc3qol_MatchMarker): <Documents>\Warcraft III\CustomMapData\wc3inv18_match.pld */
+typedef HRESULT (WINAPI *sgkfp_t)(const GUID *, DWORD, HANDLE, PWSTR *);
+static unsigned long long file_mtime(const wchar_t *p) {
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(p, GetFileExInfoStandard, &fa)) return 0;
+    return ((unsigned long long)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
+}
+static unsigned long long marker_mtime(void) {
+    static wchar_t docs[MAX_PATH]; static int init;
+    if (!init) {
+        init = 1;
+        static const GUID FID_Docs = { 0xFDD39AD0, 0x238F, 0x46AF, { 0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7 } };
+        HMODULE sh = GetModuleHandleW(L"shell32.dll"); HMODULE ole = GetModuleHandleW(L"ole32.dll");
+        sgkfp_t f = sh ? (sgkfp_t)(void *)GetProcAddress(sh, "SHGetKnownFolderPath") : NULL;
+        typedef void (WINAPI *ctf_t)(LPVOID);
+        ctf_t fr = ole ? (ctf_t)(void *)GetProcAddress(ole, "CoTaskMemFree") : NULL;
+        PWSTR p = NULL;
+        if (f && f(&FID_Docs, 0, NULL, &p) == S_OK && p) { wcsncpy(docs, p, MAX_PATH - 1); if (fr) fr(p); }
+    }
+    unsigned long long best = 0, t; wchar_t path[MAX_PATH * 2];
+    if (docs[0]) { _snwprintf(path, MAX_PATH * 2 - 1, L"%ls\\Warcraft III\\CustomMapData\\wc3inv18_match.pld", docs); path[MAX_PATH * 2 - 1] = 0; t = file_mtime(path); if (t > best) best = t; }
+    wchar_t exe[MAX_PATH]; GetModuleFileNameW(NULL, exe, MAX_PATH);
+    wchar_t *sl = wcsrchr(exe, L'\\');
+    if (sl) { *sl = 0; _snwprintf(path, MAX_PATH * 2 - 1, L"%ls\\CustomMapData\\wc3inv18_match.pld", exe); path[MAX_PATH * 2 - 1] = 0; t = file_mtime(path); if (t > best) best = t;
+              sl = wcsrchr(exe, L'\\'); if (sl) { *sl = 0; _snwprintf(path, MAX_PATH * 2 - 1, L"%ls\\CustomMapData\\wc3inv18_match.pld", exe); path[MAX_PATH * 2 - 1] = 0; t = file_mtime(path); if (t > best) best = t; } }
+    return best;
+}
+
+static void unload_self(const char *why) {
+    L("[unload] %s -> FreeLibraryAndExitThread (nothing of wc3_inv18 stays in the game until the next match marker)", why);
+    EnterCriticalSection(&g_lcs); if (g_log) { fclose(g_log); g_log = NULL; } LeaveCriticalSection(&g_lcs);
+    FreeLibraryAndExitThread(g_self, 0);
+}
 
 static DWORD WINAPI init_thread(LPVOID unused) {
     (void)unused;
     g_proc = GetCurrentProcess();
+    { SYSTEM_INFO si; GetSystemInfo(&si); uintptr_t hi = (uintptr_t)si.lpMaximumApplicationAddress; if (hi > 0x10000) g_addr_hi = hi; }
     wchar_t exe[MAX_PATH], logp[MAX_PATH];
     GetModuleFileNameW(NULL, exe, MAX_PATH);
     wcscpy(logp, exe); wchar_t *sl = wcsrchr(logp, L'\\'); if (sl) sl[1] = 0; wcscat(logp, L"wc3_inv18.log");
-    g_log = _wfopen(logp, L"w");
-    if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"w"); }
+    /* v8.20: append (one DLL load per match); start a fresh file when it grows past 1 MB */
+    { unsigned long long sz = 0; WIN32_FILE_ATTRIBUTE_DATA fa; if (GetFileAttributesExW(logp, GetFileExInfoStandard, &fa)) sz = fa.nFileSizeLow;
+      g_log = _wfopen(logp, sz > (1u << 20) ? L"w" : L"a"); }
+    if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
-    L("wc3_inv18 v8.19 (native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("============================================================");
+    L("wc3_inv18 v8.20 (match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -1970,61 +2058,45 @@ static DWORD WINAPI init_thread(LPVOID unused) {
         if (MY_GetFileVersionInfoW(exe, 0, sz, vb) && MY_VerQueryValueW(vb, L"\\", (void**)&fi, &fl))
           snprintf(build, sizeof build, "%u.%u.%u.%u", HIWORD(fi->dwFileVersionMS), LOWORD(fi->dwFileVersionMS), HIWORD(fi->dwFileVersionLS), LOWORD(fi->dwFileVersionLS));
         free(vb); } }
-    L("exe build %s  base %08X  SizeOfImage %08X  TimeDateStamp %08X", build, (unsigned)g_base, (unsigned)g_imgsz, (unsigned)nt.FileHeader.TimeDateStamp);
+    L("exe build %s  base %08X  SizeOfImage %08X  TimeDateStamp %08X  LAA=%d  user address limit %08X", build, (unsigned)g_base, (unsigned)g_imgsz,
+      (unsigned)nt.FileHeader.TimeDateStamp, (nt.FileHeader.Characteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE) ? 1 : 0, (unsigned)g_addr_hi);
     if (nt.FileHeader.Machine != 0x14C || strncmp(build, "1.31.", 5)) L("[warn] not a 1.31.x x86 exe - hooks will only install if every native signature matches");
     uintptr_t sec = g_base + dos.e_lfanew + sizeof(DWORD) + sizeof(IMAGE_FILE_HEADER) + nt.FileHeader.SizeOfOptionalHeader;
     for (int i = 0; i < nt.FileHeader.NumberOfSections; i++) {
         IMAGE_SECTION_HEADER sh; rd(sec + i * sizeof sh, &sh, sizeof sh);
         if (!memcmp(sh.Name, ".text", 5)) { g_text_lo = g_base + sh.VirtualAddress; g_text_hi = g_text_lo + sh.Misc.VirtualSize; }
     }
-    /* resolve static AOBs / RTTI once: read-only inside the exe image, no heap access, no native-table writes */
+    /* resolve static AOBs / RTTI: read-only inside the exe image (no heap access, no writes) */
     nat_resolve();
     gameui_locate();
-    L("[attach] v8.19 passive mode: no heap scan and no hooks at the Main Menu / Custom Game; hooks are installed only after a match starts (CGameUI != 0). F9 = manual re-activate in a match.");
-
-    int matches = 0, idle_logged = 0, tries = 0; uintptr_t tried_ui = 0, gaveup_ui = 0;
-    uintptr_t hooked_seen = 0;
+    /* the DLL is only meant to live inside a running match */
+    uintptr_t ui = wait_stable_ui(1000, 8000);
+    if (!ui) { L("[attach] not inside a running match (CGameUI 0 / unstable for 8 s) -> nothing armed"); unload_self("not in a match"); }
+    L("[attach] v8.20: match running (CGameUI=%08X stable 1 s) -> resolving and activating once for this match", (unsigned)ui);
+    unsigned long long last_marker = marker_mtime();
     for (;;) {
-        Sleep(250);
-        uintptr_t ui = gameui_read();
-        int manual = 0;
-        if (GetAsyncKeyState(VK_F9) & 0x8000) {
-            manual = 1;
-            while (GetAsyncKeyState(VK_F9) & 0x8000) Sleep(50);
-        }
-        if (!ui) {
-            if (g_hooked_ui || hooked_seen) {
-                L("[monitor] match ended (CGameUI=0) -> idle until next match");
-                g_match_active = 0;
-                g_hooked_ui = 0; hooked_seen = 0;
-                /* forget the freed table without touching it */
-                for (int k = 0; k < N_HOOKS_END; k++) g_rec[k] = 0;
+        int active = activate_with_retries(ui, g_rebuilds ? "new match marker (resident)" : "match marker / manual attach");
+        if (active) MessageBeep(MB_OK);
+        /* in-match loop: F9 = manual retry; end = CGameUI 0 / changed for 1 s */
+        int off = 0;
+        for (;;) {
+            Sleep(250);
+            if (GetAsyncKeyState(VK_F9) & 0x8000) {
+                while (GetAsyncKeyState(VK_F9) & 0x8000) Sleep(50);
+                if (!g_match_active && gameui_read() == ui) { L("[monitor] F9 -> manual activation in match CGameUI=%08X", (unsigned)ui); if (activate_match(ui, "F9")) MessageBeep(MB_OK); }
             }
-            if (!idle_logged) { L("[monitor] waiting for match (CGameUI=0): idle, no heap scan, no hooks"); idle_logged = 1; }
-            tries = 0; tried_ui = 0; gaveup_ui = 0;
-            continue;
+            if (gameui_read() != ui) { if (++off >= 4) break; } else off = 0;
         }
-        idle_logged = 0;
-        if (ui == g_hooked_ui && !manual) continue;          /* same match: nothing to do, zero heap scanning */
-        if (ui == g_hooked_ui && manual) {
-            L("[monitor] F9 -> manual re-activate in match CGameUI=%08X", (unsigned)ui);
-            g_match_active = 0; g_hooked_ui = 0;
-            if (activate_match(ui, !g_optional_logged, "F9")) { hooked_seen = ui; MessageBeep(MB_OK); }
-            continue;
+        int ok = deactivate(gameui_read() ? "CGameUI changed" : "CGameUI=0");
+        if (ok) unload_self("match ended");
+        /* resident fallback (window procedure could not be restored): disarmed; wait for a NEW match marker */
+        L("[monitor] staying loaded but disarmed (no hooks, no VEH, no hotkey thread); waiting for a new match marker");
+        for (;;) {
+            Sleep(1000);
+            unsigned long long m = marker_mtime();
+            if (m > last_marker && gameui_read()) { last_marker = m; ui = wait_stable_ui(1000, 8000); if (ui) break; }
         }
-        if (!manual && ui == gaveup_ui) continue;
-        /* new match (or CGameUI re-created): confirm it is stable for ~400 ms */
-        Sleep(400);
-        if (gameui_read() != ui) continue;
-        if (tried_ui != ui) { tried_ui = ui; tries = 0; }
-        tries++;
-        int full = !g_optional_logged;
-        if (activate_match(ui, full, matches ? "new match" : "first match")) {
-            matches++; hooked_seen = ui; tries = 0;
-            if (matches == 1) MessageBeep(MB_OK);
-            continue;
-        }
-        if (tries >= 12) { L("[match] CGameUI=%08X -> native table not found after %d tries, giving up for this match (F9 = retry)", (unsigned)ui, tries); gaveup_ui = ui; }
+        L("[monitor] new match marker -> CGameUI=%08X", (unsigned)ui);
     }
     return 0;
 }
@@ -2042,8 +2114,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
         g_hk_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
         HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);
         if (th) CloseHandle(th);
-        th = CreateThread(NULL, 0, hk_thread, NULL, 0, NULL);   /* v8.13: wc3_hotkeys.ini + QuickCast */
-        if (th) CloseHandle(th);
+        /* v8.20: the hotkey thread (wc3_hotkeys.ini + QuickCast) is started by activate_match() and stopped at match end */
     }
     return TRUE;
 }

@@ -1,3 +1,31 @@
+THAY ĐỔI Ở BẢN v8.20 (sửa lỗi v8.19: dùng Play_WC3_Inv18.bat, mở Custom Game vẫn bị crash)
+- Log của bạn (bản 1.31.1.12164, game nạp ở địa chỉ 00570000 do ASLR) dừng ở dòng
+  "[monitor] waiting for match (CGameUI=0): idle..." tức là game crash khi DLL đang nằm trong game ở Main Menu /
+  Custom Game (dù không quét heap). Vì vậy v8.20 KHÔNG để DLL ở trong game ngoài trận nữa:
+  + Play_WC3_Inv18.bat mở x86\Warcraft III.exe với thư mục làm việc là x86\ (bản cũ để game chạy từ thư mục gốc)
+    rồi chạy nền, KHÔNG nạp DLL ở Main Menu / Single Player / Custom Game / màn hình loading.
+  + Khi trận thật sự bắt đầu được ~2 giây, JASS trong Scripts\blizzard.j ghi file đánh dấu
+    Documents\Warcraft III\CustomMapData\wc3inv18_match.pld (với OneDrive là
+    C:\Users\<tên>\OneDrive\Documents\Warcraft III\CustomMapData). Launcher thấy file này được ghi MỚI trong
+    lần chạy game hiện tại thì mới nạp wc3_inv18.dll, đúng như cách nạp thủ công trong trận vốn chạy tốt.
+  + Trong trận: DLL quét bảng native 1 lần (tối đa 3 lần, cách nhau 1.5 giây, rồi bỏ; F9 = thử lại thủ công),
+    cài 12 hook, số máu / cooldown / click native, phím tắt hoạt động như v8.19.
+  + Hết trận (thoát về menu / màn hình điểm): DLL trả lại 12 native gốc, gỡ subclass cửa sổ, gỡ vectored
+    exception handler, dừng luồng phím tắt rồi TỰ GỠ KHỎI GAME (FreeLibrary). Trận sau JASS ghi lại file đánh dấu,
+    launcher nạp DLL lại. Nên ở menu / Custom Game không còn gì của wc3_inv18 trong game.
+  + Bảng native: quét 1 lượt có giới hạn thời gian (15 giây), không còn giới hạn 8 bản sao chuỗi tên native,
+    không bỏ sót bản ghi nằm vắt qua ranh giới 64 KB, và quét cả vùng nhớ trên 2 GB (Warcraft III.exe 1.31 là
+    LARGE_ADDRESS_AWARE: trên Windows 64-bit heap có thể nằm trên 2 GB - nguyên nhân có thể của lỗi "28/29").
+    Nếu thiếu native, log ghi rõ tên native thiếu.
+  + Mọi dòng log có giờ. Log DLL: x86\wc3_inv18.log (cạnh Warcraft III.exe, ghi nối tiếp mỗi trận).
+    Log launcher: wc3_inv18\wc3_inv18_attach.log.
+- AutoAttach_WC3_Inv18.bat (--watch) cũng dùng cùng quy tắc: chỉ nạp khi có file đánh dấu trận mới.
+- Cách thủ công vẫn dùng được: VÀO TRẬN rồi chạy wc3_inv18\wc3_inv18_attach.exe (nếu chạy khi chưa vào trận,
+  DLL tự gỡ ra sau ~8 giây). Hết trận DLL tự gỡ; trận sau chạy lại (hoặc dùng Play_WC3_Inv18.bat).
+- Log khi vào trận: "[attach] v8.20: match running ..." -> "[match] ... hooks installed: 12/12";
+  khi hết trận: "[unload] match ended -> FreeLibraryAndExitThread".
+- Giữ nguyên các tính năng và sửa lỗi của v8.17 - v8.19. Không đặt DLL vào x86\, không vá .text, không BlzFrameSetLevel.
+
 THAY ĐỔI Ở BẢN v8.19 (sửa lỗi v8.18: mở Custom Game bị crash khi chạy Play_WC3_Inv18.bat)
 - Nguyên nhân ở v8.18: DLL nạp từ Main Menu đã hook bảng native của menu, rồi cứ ~0.5 giây lại quét toàn bộ
   bộ nhớ heap của game từ luồng nền để tìm bảng native mới, đúng lúc game đang mở / đọc danh sách Custom Game.
@@ -110,7 +138,7 @@ riêng phần đó tự tắt và bản JASS (như v8.13) tự thay thế, khôn
 
 6) KIỂM TRA
 - Chạy lại install_inv18.bat, vào trận, chạy wc3_inv18\wc3_inv18_attach.exe.
-- Mở wc3_inv18\wc3_inv18.log: dòng "[native] resolve done ... HP=ON  COOLDOWN=ON  CLICK=ON" nghĩa là cả 3 phần native đã chạy.
+- Mở x86\wc3_inv18.log (cạnh Warcraft III.exe): dòng "[native] resolve done ... HP=ON  COOLDOWN=ON  CLICK=ON" nghĩa là cả 3 phần native đã chạy.
   Phần nào ghi OFF thì phần đó đang dùng cách cũ (JASS hoặc mouse).
 ================================================================================================
 

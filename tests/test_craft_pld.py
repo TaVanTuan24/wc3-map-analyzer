@@ -1121,7 +1121,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.19 ' in csrc
+    assert 'L("wc3_inv18 v8.20 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1183,18 +1183,17 @@ def test_v818_auto_attach_and_rehook():
     assert b"--launch" in play and b"wc3_inv18\\wc3_inv18_attach.exe" in play
     assert b"--watch" in auto and b"wc3_inv18\\wc3_inv18_attach.exe" in auto
     ins = rd("install_inv18.bat")
-    assert "v8.19" in ins and "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in ins
+    assert "v8.20" in ins and "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.19 ' in csrc
+    assert 'L("wc3_inv18 v8.20 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
         assert old not in csrc, old
-    # thay bang monitor chan boi CGameUI: chi doc 2 dword tinh, hook khi tran bat dau
-    assert "uintptr_t ui = gameui_read();" in it and "Sleep(250);" in it
-    assert "idle, no heap scan, no hooks" in it
-    assert "activate_match(ui," in it and "hooks installed: %d/%d" in csrc
+    # v8.20: DLL chi song trong tran (CGameUI on dinh 1 s), kich hoat 1 lan, F9 = thu lai thu cong
+    assert "wait_stable_ui(1000, 8000)" in it and "Sleep(250);" in it
+    assert "activate_with_retries(ui," in it and "hooks installed: %d/%d" in csrc
     assert "VK_F9" in it
 
 
@@ -1212,26 +1211,67 @@ def test_v819_cgameui_gated_idle():
     assert "in_data_img(enc)" in gl and "in_data_img(key)" in gl
     gr = csrc[csrc.index("static uintptr_t gameui_read(void)"):csrc.index("static void log_optional_once")]
     assert "(enc + g_gui_add) ^ key" in gr and "VirtualQuery" not in gr
-    # 2) khong quet heap nen: init_thread chi doc CGameUI; quet chi nam trong activate_match (khi tran bat dau)
+    # 2) (v8.20 thay the vong cho o menu cua v8.19) init_thread khong tu quet heap; quet chi trong activate_match
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
-    assert "scan_natives" not in it and "scan_rebuild_hooks" not in it and "VirtualQuery" not in it
-    idle = it[it.index("if (!ui) {"):it.index("idle_logged = 0;")]
-    assert "continue;" in idle and "install_hooks" not in idle
-    assert "[monitor] waiting for match (CGameUI=0): idle, no heap scan, no hooks" in idle
-    assert "if (ui == g_hooked_ui && !manual) continue;" in it          # dang trong tran: khong lam gi, khong quet
-    am = csrc[csrc.index("static int activate_match("):csrc.index("static DWORD WINAPI init_thread")]
+    assert "scan_natives" not in it and "VirtualQuery" not in it
+    am = csrc[csrc.index("static int activate_match("):csrc.index("static int activate_with_retries(")]
     assert "scan_natives()" in am and "install_hooks();" in am
     assert "if (gameui_read() != ui)" in am                              # tran ket thuc giua luc quet -> khong hook
     assert "[match] CGameUI=%08X -> hooks installed: %d/%d" in am
-    assert "if (!g_match_active) {" in csrc                              # luong phim tat dung yen khi chua vao tran
-    # 3) --launch cho cua so chinh cua game xuat hien (+ ~1.5 s) roi moi nap; khong nap neu khong co cua so
-    wi = att[att.index("static int wait_initialized("):att.index("static const char *skip_arg0")]
-    assert "if (mods && has_main_window(pid)) {" in wi and "for (int i = 0; i < 15; i++)" in wi
-    assert "if (has_main_window(pid)) return 1;" in wi and "el >= 15000" not in wi
-    assert "if (el >= 90000) return 0;" in wi
-    lm = att[att.index("static int launch_mode("):]
-    assert lm.index("wait_initialized(") < lm.index("inject_dll(")
     # 4) offset: GetGameUI + giai ma CGameUI khop tren 12164 / 12173
     p = subprocess.run([sys.executable, os.path.join(d, "checks", "verify_offsets_v819.py")], capture_output=True, text=True)
     assert p.returncode == 0 and "verify_offsets_v819: PASS" in p.stdout and "[FAIL]" not in p.stdout, p.stdout + p.stderr
     assert p.stdout.count("CGameUI decode:") == 2
+
+
+def test_v820_match_scoped_dll():
+    """v8.20: sua crash Custom Game (log nguoi dung dung o 'waiting for match' khi DLL nam trong game o menu).
+    DLL chi duoc nap khi JASS ghi marker CustomMapData\\wc3inv18_match.pld (~2 s sau khi tran bat dau), DLL tu go
+    (FreeLibraryAndExitThread) khi het tran sau khi tra 12 native goc, go subclass, go VEH, dung luong phim tat.
+    Quet bang native 1 luot co gioi han, khong gioi han 8 chuoi, chong lan ranh gioi 64 KB, dia chi LAA."""
+    d = os.path.join(ROOT, "wc3_inv_dll")
+    csrc = open(os.path.join(d, "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    att = open(os.path.join(d, "src", "wc3_inv18_attach.c"), encoding="utf-8").read()
+    qol = open(os.path.join(CUI, "jass", "wc3qol_qol.j"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    # JASS marker: 2 s sau khi tran bat dau, ghi file cuc bo
+    mk = fn(qol, "wc3qol_MatchMarker")
+    assert "PreloadGenClear()" in mk and "PreloadGenStart()" in mk and 'PreloadGenEnd("wc3inv18_match.pld")' in mk
+    assert "call TimerStart(CreateTimer(), 2.00, false, function wc3qol_MatchMarker)" in fn(qol, "wc3qol_Init")
+    # launcher: thu muc lam viec x86, khong nap luc khoi dong, chi nap khi marker moi hon process
+    lm = att[att.index("static int launch_mode("):att.index("static int watch_mode(")]
+    assert "CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, x86dir, &si, &pi)" in lm
+    assert "inject_dll(" not in lm and "poll_game(&g, marker_mtime(), dll_path)" in lm
+    assert "g.handled = marker_mtime();" in lm and "FreeConsole();" in lm
+    pg = att[att.index("static void poll_game("):att.index("static int launch_mode(")]
+    assert "m <= g->ctime || m <= g->handled" in pg and "inject_dll(g->pid, dll_path, 0)" in pg
+    assert "SHGetKnownFolderPath(&FID_Docs" in att and "wc3inv18_match.pld" in att and "wc3_inv18_attach.log" in att
+    assert "poll_game(&w[idx], m, dll_path)" in att[att.index("static int watch_mode("):]
+    assert "manual_attach(dll_path)" in att
+    # DLL: chi song trong tran
+    it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
+    assert it.index("wait_stable_ui(1000, 8000)") < it.index("activate_with_retries(")
+    assert 'unload_self("not in a match")' in it and 'unload_self("match ended")' in it
+    de = csrc[csrc.index("static int deactivate("):csrc.index("typedef HRESULT (WINAPI *sgkfp_t)")]
+    assert "restore_hooks();" in de and "unsubclass()" in de and "veh_disarm();" in de and "g_quit = 1;" in de
+    assert "FreeLibraryAndExitThread(g_self, 0);" in csrc
+    assert "AddVectoredExceptionHandler(1, nat_veh)" in csrc[csrc.index("static int veh_arm("):csrc.index("static void veh_disarm(")]
+    assert csrc.count("AddVectoredExceptionHandler(") == 1                  # VEH chi gan trong tran (veh_arm)
+    assert "if (!g_match_active) return CallWindowProcW(g_hk_oldproc, h, msg, wp, lp);" in csrc
+    assert "if (g_quit) return 0;" in csrc
+    dm = csrc[csrc.index("BOOL WINAPI DllMain("):]
+    assert "hk_thread" not in dm.split("/*")[0] or "CreateThread(NULL, 0, hk_thread" not in dm
+    # toi da 3 lan / tran, cach 1.5 s
+    ar = csrc[csrc.index("static int activate_with_retries("):csrc.index("static uintptr_t wait_stable_ui(")]
+    assert "t <= 3" in ar and "Sleep(1500);" in ar and "giving up for this match" in ar
+    # quet bang native: khong gioi han 8, overlap, LAA, gioi han thoi gian, log native thieu
+    sc = csrc[csrc.index("static int scan_natives(void)"):csrc.index("static int g_rebuilds;")]
+    assert "ns[k] < 8" not in sc and "strs[" not in sc
+    assert "0x10000 + 12" in sc and "g_addr_hi" in sc and "15000" in sc and "NOT found" in sc
+    assert "(mbi.Protect & 0xFF) == PAGE_READWRITE" in sc
+    assert "static int pok(uintptr_t p) { return p >= 0x10000 && p < g_addr_hi && !(p & 3); }" in csrc
+    assert "0x7FFE0000" not in csrc and "0x7FFF0000" not in csrc.replace("g_addr_hi = 0x7FFF0000", "")
+    assert "lpMaximumApplicationAddress" in csrc
+    assert not re.search(r"0x0?0400000", csrc)                           # khong gia dinh base 0x400000
+    # log co gio
+    assert "lt.wHour, lt.wMinute, lt.wSecond, lt.wMilliseconds" in csrc

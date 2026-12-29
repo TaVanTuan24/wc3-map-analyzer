@@ -603,6 +603,16 @@ function wc3qol_OnHkReload takes nothing returns nothing
     call wc3qol_UtilReq()
 endfunction
 
+// v8.20: marker cho wc3_inv18_attach.exe - tran da that su bat dau ~2 giay -> ghi CustomMapData\wc3inv18_match.pld
+// (file cuc bo cua tung may, khong dong bo mang). attach.exe chi nap wc3_inv18.dll khi thay marker moi nay.
+function wc3qol_MatchMarker takes nothing returns nothing
+    call DestroyTimer(GetExpiredTimer())
+    call PreloadGenClear()
+    call PreloadGenStart()
+    call Preload("wc3inv18 match running")
+    call PreloadGenEnd("wc3inv18_match.pld")
+endfunction
+
 function wc3qol_Init takes nothing returns nothing
     local trigger c = CreateTrigger()
     local trigger z = CreateTrigger()
@@ -637,6 +647,7 @@ function wc3qol_Init takes nothing returns nothing
     set wc3qol_natCdOn = false
     set wc3mm_nativeMask = -1
     call TimerStart(CreateTimer(), 0.03, true, function wc3qol_NativeTick)
+    call TimerStart(CreateTimer(), 2.00, false, function wc3qol_MatchMarker)
     call TimerStart(CreateTimer(), 0.40, false, function wc3qol_BuildCd)
     call TimerStart(CreateTimer(), 0.50, false, function wc3qol_BuildTags)
     call TimerStart(CreateTimer(), wc3qol_CD_TICK, true, function wc3qol_CdTick)
