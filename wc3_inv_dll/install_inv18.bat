@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.22 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.23 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
 echo   DLL nap tu ben ngoai (attach), KHONG dat DLL nao vao x86\
 echo ============================================================
 echo.
@@ -159,7 +159,7 @@ if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 
 
 echo.
 echo ============================================================
-echo   CAI DAT XONG (v8.22 - tu dong nap DLL khi tran bat dau).
+echo   CAI DAT XONG (v8.23 - tu dong nap DLL khi tran bat dau).
 echo   Cach 1: mo game bang Play_WC3_Inv18.bat trong thu muc goc game.
 echo           Main Menu / Custom Game: KHONG co DLL. DLL tu nap ~2 giay sau khi tran bat dau, het tran tu go ra.
 echo   Cach 2: chay AutoAttach_WC3_Inv18.bat, roi mo Warcraft III.exe nhu binh thuong.

@@ -4772,6 +4772,28 @@ function wc3mm_InvHealTick takes nothing returns nothing
     call UnitItemInSlot(null, -18019)
 endfunction
 
+// Tim dong bo cac kho native cua hero trong save vua nap.
+function wc3mm_InvRecoverTick takes nothing returns nothing
+    local group g = CreateGroup()
+    local unit u
+    local integer pid = 0
+    loop
+        exitwhen pid >= bj_MAX_PLAYERS
+        call GroupEnumUnitsOfPlayer(g, Player(pid), null)
+        loop
+            set u = FirstOfGroup(g)
+            exitwhen u == null
+            call GroupRemoveUnit(g, u)
+            if IsUnitType(u, UNIT_TYPE_HERO) then
+                call UnitItemInSlot(u, -18024)
+            endif
+        endloop
+        set pid = pid + 1
+    endloop
+    call DestroyGroup(g)
+    set g = null
+endfunction
+
 function wc3mm_InvInit takes nothing returns nothing
     local trigger s = CreateTrigger()
     local trigger c = CreateTrigger()
@@ -4829,6 +4851,7 @@ function wc3mm_InvInit takes nothing returns nothing
     call TimerStart(CreateTimer(), 0.1, true, function wc3mm_InvPickTick)
     call TimerStart(CreateTimer(), 0.05, true, function wc3mm_InvUseTick)
     call TimerStart(CreateTimer(), 0.5, true, function wc3mm_InvHealTick)
+    call TimerStart(CreateTimer(), 2.0, true, function wc3mm_InvRecoverTick)
     call TimerStart(CreateTimer(), 0.03, true, function wc3mm_InvPollMouse)
     // kenh dong bo: moi may gui "ping"; khi nhan duoc thi su kien chuot cua nguoi choi do di qua BlzSendSyncData
     call TimerStart(CreateTimer(), 0.50, false, function wc3mm_InvSyncPing)

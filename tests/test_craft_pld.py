@@ -1072,7 +1072,7 @@ def test_v814_native_sources():
     ini = open(os.path.join(ROOT, "wc3_inv_dll", "wc3_hotkeys.ini"), "rb").read().decode("utf-8-sig")
     fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
     # 1) 18 mau AOB (17 cua v8.14 + FrameCtor cua v8.16) khop dung 1 lan tren 12164 (va 12173 neu co dump)
-    assert len(re.findall(r'^\s*AOBDEF\(\s*"[^"]+"\s*,\s*"[^"]+"\s*\)\s*,?\s*$', csrc, re.M)) == 19   # v8.22: + PawnGold
+    assert len(re.findall(r'^\s*AOBDEF\(\s*"[^"]+"\s*,\s*"[^"]+"\s*\)\s*,?\s*$', csrc, re.M)) == 28   # v8.23: nine native inventory signatures
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v814.py")
     p = subprocess.run([sys.executable, vp], capture_output=True, text=True)
     assert p.returncode == 0 and "verify_offsets_v814: PASS" in p.stdout, p.stdout + p.stderr
@@ -1121,7 +1121,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.22 ' in csrc
+    assert 'L("wc3_inv18 v8.23 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1186,7 +1186,7 @@ def test_v818_auto_attach_and_rehook():
     assert "v8.20" in ins and "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.22 ' in csrc
+    assert 'L("wc3_inv18 v8.23 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
@@ -1306,11 +1306,11 @@ def test_v821_explorer_launch():
     assert "wcscpy(override_args, rest);" in lm and "wcslen(rest) >= 2048" in lm
     assert "n + 9 <= MAX_PATH" in att
     play = open(os.path.join(d, "Play_WC3_Inv18.bat"), "rb").read()
-    assert b"v8.22" in play and b"--launch %*" in play and play.count(b"\\n") == play.count(b"\\r\\n")
-    assert "v8.22" in rd("install_inv18.bat") and "v8.22" in rd("AutoAttach_WC3_Inv18.bat")
+    assert b"v8.23" in play and b"--launch %*" in play and play.count(b"\\n") == play.count(b"\\r\\n")
+    assert "v8.23" in rd("install_inv18.bat") and "v8.23" in rd("AutoAttach_WC3_Inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.22 ' in rd("src", "wc3_inv18_standalone.c")      # v8.22: DLL dung lai (v8.21 giu nguyen v8.20)
+    assert 'L("wc3_inv18 v8.23 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1349,14 +1349,14 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.22 ' in csrc and csrc.startswith("// wc3_inv18 v8.22 ")
+    assert 'L("wc3_inv18 v8.23 ' in csrc and csrc.startswith("// wc3_inv18 v8.23 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr
     rd_ = fn(bp, "wc3bp_Render")
     assert "if IsItemPawnable(d) then" in rd_ and "set pr = wc3bp_Price(d)" in rd_ and '"|cffffd700Giá bán: " + I2S(pr) + " vàng|r|n"' in rd_
     assert "hashtable wc3bp_ph = null" in bg and "wc3bp_" in [l for l in bg.splitlines() if "v8.22" in l][0]
-    assert rdb("HUONG_DAN_CAI_DAT.txt").decode("utf-8").startswith("THAY ĐỔI Ở BẢN v8.22")
+    assert "THAY ĐỔI Ở BẢN v8.22" in rdb("HUONG_DAN_CAI_DAT.txt").decode("utf-8")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.22.zip"
     if os.path.exists(z):
         z22, z21 = zipfile.ZipFile(z), zipfile.ZipFile("/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip")
@@ -1367,6 +1367,9 @@ def test_v822_extra_slot_stats_and_sell_price():
         assert bj != z21.read("Scripts/blizzard.j").decode("utf-8") and "function wc3bp_Price takes item it returns integer" in bj
         assert b"wc3_inv18 v8.22 " in z22.read("wc3_inv18/wc3_inv18.dll")
         for n in ("Play_WC3_Inv18.bat", "AutoAttach_WC3_Inv18.bat", "install_inv18.bat", "uninstall_inv18.bat", "HUONG_DAN_CAI_DAT.txt"):
-            assert z22.read(n) == rdb(n), n
-        assert z22.read("wc3_inv18/wc3_hotkeys.ini") == rdb("wc3_hotkeys.ini")
+            historical = subprocess.check_output(["git", "show", f"a12fb18:wc3_inv_dll/{n}"], cwd=ROOT)
+            assert z22.read(n) == historical, n
+        historical_ini = subprocess.check_output(
+            ["git", "show", "a12fb18:wc3_inv_dll/wc3_hotkeys.ini"], cwd=ROOT)
+        assert z22.read("wc3_inv18/wc3_hotkeys.ini") == historical_ini
         assert not any("test822" in n for n in z22.namelist())

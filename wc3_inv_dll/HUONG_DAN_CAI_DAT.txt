@@ -1,3 +1,17 @@
+THAY ĐỔI Ở BẢN v8.23 (kho phụ native)
+- Kho phụ vẫn hiển thị 8 ô. Sáu ô đầu dùng kho X0, hai ô cuối dùng kho X1.
+  WC3 tự tính chỉ số và hiệu ứng của vật phẩm trong kho native. DLL dùng cơ chế v8.22
+  nếu không xác minh được địa chỉ engine hoặc không gắn được hai kho.
+- Tùy chọn trong wc3_hotkeys.ini, mục [Inventory]: ExtraMode=native (mặc định)
+  hoặc ExtraMode=virtual (ép dùng cơ chế v8.22). Chọn trước khi vào trận.
+- F7 tắt cộng chỉ số: cất đồ kho phụ ở vị trí ẩn, vẫn hiển thị đúng ô.
+  Bật lại để đưa đồ về kho native. F8, Balo và Kho Unit dùng giao diện cũ.
+- ReplaceUnitBJ chuyển đồ kho phụ native khi cả hai unit là hero và hero mới
+  có kho 6 ô chính. Nếu không chuyển được, DLL thả đồ còn lại ở vị trí hero cũ.
+- Tùy chọn khi đóng gói --bj-max-inventory=14 cho các hàm BJ tìm đồ và đếm đồ
+  thấy cả kho phụ. Gói mặc định dùng 6 vì một số map dựa vào giới hạn cũ.
+  Vòng lặp viết cứng trong script map vẫn giữ nguyên.
+
 THAY ĐỔI Ở BẢN v8.22 (kho phụ cộng chỉ số cho map RPG + hiện giá bán trong Balo)
 - Kho phụ (8 ô mở rộng): thêm hook thứ 13 là UnitRemoveAbility. Một số map RPG (ví dụ Epic War 358870,
   Darky LE) cộng chỉ số cho đồ bằng trigger khi nhặt / bỏ đồ. Khi chuyển món đồ sang ô kho phụ, DLL ghi lại

@@ -1,4 +1,4 @@
-// wc3_inv18 v8.22 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.23 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -81,6 +81,7 @@ enum {
   N_BlzGetUnitAttackCooldown, N_BlzSetUnitAttackCooldown,
   N_SetUnitAbilityLevel,   /* v8.22 */
   N_BlzGetUnitAbility,     /* v8.22: item stats of a stashed (ground) item come from the hero's instance of the same rawcode */
+  N_BlzSetAbilityIntegerLevelField, N_ConvertAbilityIntegerLevelField,
   N_COUNT
 };
 static const char *NAT_NAME[N_COUNT] = {
@@ -96,7 +97,8 @@ static const char *NAT_NAME[N_COUNT] = {
   "GetHeroStr","SetHeroStr","GetHeroAgi","SetHeroAgi","GetHeroInt","SetHeroInt","IsUnitType",
   "UnitMakeAbilityPermanent","BlzGetAbilityRealLevelField","BlzGetUnitRealField","BlzSetUnitRealField",
   "BlzGetUnitAttackCooldown","BlzSetUnitAttackCooldown",
-  "SetUnitAbilityLevel", "BlzGetUnitAbility" };
+  "SetUnitAbilityLevel", "BlzGetUnitAbility",
+  "BlzSetAbilityIntegerLevelField", "ConvertAbilityIntegerLevelField" };
 static const char *NAT_SIG[N_COUNT] = {
   "(Hunit;)I","(Hunit;I)Hitem;","(Hunit;Hitem;)B","(Hunit;Hitem;)B","(Hunit;I)Hitem;","(Hunit;II)B",
   "(Hunit;Hitem;)V","(Hunit;I)Hitem;","(Hunit;Hitem;I)B","(Hitem;)V","(Hunit;)V","(Hitem;)B",
@@ -110,7 +112,8 @@ static const char *NAT_SIG[N_COUNT] = {
   "(Hunit;B)I","(Hunit;IB)V","(Hunit;B)I","(Hunit;IB)V","(Hunit;B)I","(Hunit;IB)V","(Hunit;Hunittype;)B",
   "(Hunit;BI)B","(Hability;Habilityreallevelfield;I)R","(Hunit;Hunitrealfield;)R","(Hunit;Hunitrealfield;R)B",
   "(Hunit;I)R","(Hunit;RI)V",
-  "(Hunit;II)I", "(Hunit;I)Hability;" };
+  "(Hunit;II)I", "(Hunit;I)Hability;",
+  "(Hability;Habilityintegerlevelfield;II)B", "(I)Habilityintegerlevelfield;" };
 static uintptr_t g_rec[N_COUNT]; static u32 g_orig[N_COUNT];
 #define O1(n,a)     (((fn1)g_orig[n])(a))
 #define O2(n,a,b)   (((fn2)g_orig[n])(a,b))
@@ -135,7 +138,20 @@ static h2obj_t g_h2item; static abil_by_idx_t g_item_abil;
 /* ------------------------------------------------------------------ virtual inventory state */
 #define EXT 8   /* 8 o mo rong (o 6..13) -> tong 14 o */
 #define MAXU 256
-typedef struct { u32 unit, utype; u32 item[EXT], itype[EXT]; } ventry;
+typedef struct {
+    u32 unit, utype, item[EXT], itype[EXT];
+    uintptr_t cu, main_inv, extra[2];
+    u32 extra_id[2];
+    unsigned native_slots;   /* cached handles backed by engine slots, not stash refs */
+    int mode;               /* 0 = undecided, 1 = native, -1 = virtual */
+} ventry;
+static volatile LONG g_extra_virtual;
+static int extra_put(ventry *e, int s, u32 it);
+static int extra_take(ventry *e, int s);
+static void extra_refresh(ventry *e);
+static void extra_init(ventry *e);
+static void extra_migrate(ventry *e);
+static int extra_busy;
 static ventry g_v[MAXU];
 #define MAXA 2048
 /* v5: no sticky "native" flag any more.
@@ -158,7 +174,7 @@ static int g_nkind, g_nkvt;   /* v8.22 ability kind cache sizes (see vt_mask) */
 #define CAPMAX 12   /* v8.22: map drop-trigger capture, see move_to_virtual */
 typedef struct { u32 ab[CAPMAX]; unsigned char lvl[CAPMAX]; unsigned char n, used, active, pad; int dst[4]; } capent;
 static capent g_cap[MAXU][EXT];
-static capent *g_cap_cur; static u32 g_cap_u;
+static capent *g_cap_cur; static u32 g_cap_u; static int g_cap_native;
 static float g_hx, g_hy; static int g_hide_ok;
 static int g_session;
 /* v7.3: kho phu cong chi so ON/OFF (F7 > Tien ich). 1 = o 6..13 cong ability/chi so nhu cu (mac dinh),
@@ -173,6 +189,7 @@ static void reset_state(const char *why) {
     int n = 0; for (int i = 0; i < MAXU; i++) if (g_v[i].unit) n++;
     revert_all_stats();
     memset(g_v, 0, sizeof g_v); memset(g_a, 0, sizeof g_a); memset(g_slot_nab, 0, sizeof g_slot_nab); memset(g_cap, 0, sizeof g_cap); memset(g_as_u, 0, sizeof g_as_u); g_nkind = 0; g_nkvt = 0; g_cap_cur = NULL; g_cap_u = 0; g_hide_ok = 0; g_session++; g_ilog = 0;
+    g_cap_native = 0;
     g_ext_stats_on = 1; /* v7.3: moi tran bat dau voi kho phu cong chi so = ON */
     g_nat_forget_req = 1; /* v8.14: native HP / cooldown texts belong to the previous match */
     L("[reset] session %d (%s), cleared %d unit entries", g_session, why, n);
@@ -193,7 +210,9 @@ static ventry *vget(u32 u) {
 }
 static int vslot_valid(ventry *e, int s) {
     if (!e || !e->item[s]) return 0;
-    if (O1(N_GetItemTypeId, e->item[s]) != e->itype[s]) { T("[stale] item %08X in slot %d", e->item[s], s + 6); e->item[s] = 0; e->itype[s] = 0; return 0; }
+    if (O1(N_GetItemTypeId, e->item[s]) != e->itype[s]) {
+        if (e->native_slots & (1u << s)) return 0; /* refresh owns native-slot cleanup */
+        T("[stale] item %08X in slot %d", e->item[s], s + 6); e->item[s] = 0; e->itype[s] = 0; return 0; }
     return 1;
 }
 static ventry *vowner(u32 it, int *slot) {
@@ -599,32 +618,85 @@ static void stash(u32 u, ventry *e, int s, u32 it) {
     log_item("IN ", u, it, s + 6);
 }
 static u32 unstash(u32 u, ventry *e, int s, int place) {
-    u32 it = e->item[s]; e->item[s] = 0; e->itype[s] = 0;
+    u32 it = e->item[s];
+    int native = (e->native_slots >> s) & 1;
+    capent *c = &g_cap[vindex(e)][s];
+    int before[4], after[4];
+    int measure = native && c->active && cap_hero(u);
+    if (measure) cap_read(u, before);
+    if (native && !extra_take(e, s)) return 0;
+    if (measure && cap_hero(u)) {
+        cap_read(u, after);
+        for (int k = 0; k < 4; k++) {
+            int change = after[k] - before[k], replay = c->dst[k];
+            if ((replay < 0 && change < 0) || (replay > 0 && change > 0))
+                c->dst[k] -= abs(change) < abs(replay) ? change : replay;
+        }
+    }
+    e->item[s] = 0; e->itype[s] = 0;
     if (!it) { memset(&g_cap[vindex(e)][s], 0, sizeof g_cap[0][0]); return 0; }
     cap_release(u, vindex(e), s);   /* v8.22: replay the map's drop effects first (pickup trigger re-applies them if it goes back to a main slot) */
-    apply_item(u, it, 0);
+    if (!native) apply_item(u, it, 0);
     g_slot_nab[vindex(e)][s] = 0;
     sync_unit_abils(u);
-    if (place) { item_pos(it, UX(u), UY(u)); O2(N_SetItemVisible, it, 1); }
+    if (place && (!native || (O1(N_GetItemTypeId, it) && !B1(N_IsItemOwned, it)))) {
+        item_pos(it, UX(u), UY(u)); O2(N_SetItemVisible, it, 1);
+    }
     T("[unstash] u=%08X item=%08X from slot %d place=%d", u, it, s + 6, place);
     log_item("OUT", u, it, s + 6);
-    return it;
+    return native && (!O1(N_GetItemTypeId, it) || B1(N_IsItemOwned, it)) ? 0 : it;
+}
+static int extra_store(u32 u, ventry *e, int s, u32 it) {
+    if (e->mode == 1 && g_ext_stats_on && extra_put(e, s, it)) return 1;
+    if (!O1(N_GetItemTypeId, it) || B1(N_IsItemOwned, it) || vowner(it, NULL)) return 0;
+    if (e->mode == 1 && g_ext_stats_on)
+        L("[inventory] u=%08X slot %d item=%08X stored virtually after native put failed", u, s + 6, it);
+    stash(u, e, s, it);
+    return 1;
 }
 static int powerup(u32 it) { return B1(N_IsItemPowerup, it) != 0; }
 /* v8.22: carried item -> extra slot t, keeping the map's trigger effects (see g_cap). 0 = the map refused the drop
    (its drop trigger gave the item back, e.g. UnitAddItemSwapped) -> nothing moved. */
+static void cap_missing(u32 u, capent *c, const int *before, const int *dropped, int hero) {
+    int after[4] = {0};
+    if (hero) cap_read(u, after);
+    for (int k = 0; k < 4; k++) {
+        int removed = dropped[k] - before[k], missing = after[k] - before[k];
+        if ((removed < 0 && missing < 0) || (removed > 0 && missing > 0))
+            c->dst[k] = abs(missing) < abs(removed) ? missing : removed;
+    }
+    int n = 0;
+    for (int i = 0; i < c->n; i++) {
+        if (O2(N_GetUnitAbilityLevel, u, c->ab[i])) continue;
+        c->ab[n] = c->ab[i]; c->lvl[n++] = c->lvl[i];
+    }
+    c->n = n;
+    c->used = n || c->dst[0] || c->dst[1] || c->dst[2] || c->dst[3];
+    if (g_ext_stats_on) cap_set_active(u, c, 1);
+}
 static int move_to_virtual(u32 u, ventry *e, int t, u32 it) {
     learn_kinds(it);   /* still carried: its CAbility instances exist */
     capent tmp; memset(&tmp, 0, sizeof tmp);
     int hero = cap_hero(u), b[4] = {0, 0, 0, 0}, a[4] = {0, 0, 0, 0};
     if (hero) cap_read(u, b);
-    g_cap_cur = &tmp; g_cap_u = u;
+    capent *previous = g_cap_cur;
+    u32 previous_unit = g_cap_u;
+    int previous_mode = g_cap_native;
+    int native = e->mode == 1;
+    g_cap_cur = &tmp; g_cap_u = u; g_cap_native = native;
     O2(N_UnitRemoveItem, u, it);
-    g_cap_cur = NULL; g_cap_u = 0;
+    g_cap_cur = previous; g_cap_u = previous_unit; g_cap_native = previous_mode;
     if (B2(N_UnitHasItem, u, it)) {
         g_cap_refused++;
         L("[cap] item '%c%c%c%c' h=%08X: map drop trigger kept it on the hero -> not moved to the extra slot", C4(O1(N_GetItemTypeId, it)), it);
         return 0;
+    }
+    if (native) {
+        if (hero) cap_read(u, a);
+        if (!extra_store(u, e, t, it)) return 0;
+        cap_missing(u, &tmp, b, a, hero);
+        g_cap[vindex(e)][t] = tmp;
+        return 1;
     }
     if (hero && unit_alive(u)) { cap_read(u, a); for (int k = 0; k < 4; k++) tmp.dst[k] = a[k] - b[k]; }
     stash(u, e, t, it);
@@ -846,7 +918,8 @@ typedef void *(__attribute__((thiscall)) *ninvbtn_t)(void *, int);
 
 /* AOBDEF lines are parsed by checks/verify_offsets_v814.py (keep one per line, pattern in upper-case hex, ?? = wildcard) */
 enum { A_GAMEUI, A_CMDGRID, A_INVBTN, A_CDCHAIN, A_LIFE, A_UNITPS, A_PSREL, A_FSALLOC, A_SETFONT, A_MFONT, A_SETCOLOR,
-       A_SETPOINT, A_SETTEXT, A_SHADOW, A_CLICK, A_RLIST, A_RPARENT, A_FRCTOR, A_PAWNG, A_N };
+       A_SETPOINT, A_SETTEXT, A_SHADOW, A_CLICK, A_RLIST, A_RPARENT, A_FRCTOR, A_PAWNG, A_INV_PUT, A_INV_GET, A_INV_SIZE, A_INV_REMOVE,
+       A_INV_DATA, A_UNIT_HAS_INV, A_JASS_SLOT, A_JASS_DROP, A_JASS_ADD_ABILITY, A_N };
 typedef struct { const char *name; const char *pat; } aobdef;
 #define AOBDEF(n, p) { n, p }
 static const aobdef AOB[A_N] = {
@@ -869,6 +942,15 @@ static const aobdef AOB[A_N] = {
   AOBDEF("RegionParent",   "56 8B F1 57 8B 7D 08 8B 8E 80 00 00 00 3B CF 74 71"),
   AOBDEF("FrameCtor",      "55 8B EC 6A FF 68 ?? ?? ?? ?? 64 A1 00 00 00 00 50 51 53 56 57 A1 ?? ?? ?? ?? 33 C5 50 8D 45 F4 64 A3 00 00 00 00 8B F1 89 75 F0 E8 ?? ?? ?? ?? C7 06 ?? ?? ?? ?? 8D 86 D0 00 00 00 C7 86 A0 00 00 00 00 00 00 00 C7 86 A4 00 00 00 00 00 00 00"),
   AOBDEF("PawnGold",       "55 8B EC 83 EC 10 56 57 8B F9 8B 47 34 89 45 FC 8D 45 FC 50 8B C8 E8 ?? ?? ?? ?? 50 B9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 74 05 8B 70 20"),
+  AOBDEF("InvPut", "55 8B EC 83 EC 20 53 56 57 8B 7D 08 8B D9 89 5D E4 85 FF 0F 84 ?? 02 00 00 8B 75 0C 3B 73 70 0F 83 ?? 02 00 00 FF 73 50"),
+  AOBDEF("InvGet", "55 8B EC 51 56 8B F1 8D 45 FC FF 76 50 50 E8 ?? ?? ?? ?? 50 E8 ?? ?? ?? ?? 8B 4E 70 83 C4 04 3B C1 0F 42 C8 8B 45 08 3B C1 72 09 33 C0 5E 8B E5 5D C2 04 00 8D 04 40"),
+  AOBDEF("InvSize", "55 8B EC 51 56 8B F1 8D 45 FC FF 76 50 50 E8 ?? ?? ?? ?? 50 E8 ?? ?? ?? ?? 8B 4E 70 83 C4 04 3B C1 0F 42 C8 8B C1 5E 8B E5 5D C3"),
+  AOBDEF("InvRemove", "55 8B EC 83 EC 14 53 8B D9 56 57 8B 43 30 89 45 F0 85 C0 75 08 E8 ?? ?? ?? ?? 89 45 F0 8B C8 E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 8D 93 C4 00 00 00 88 45 FE 8B 45 08 89"),
+  AOBDEF("AbilityData", "55 8B EC 53 8B 5D 08 8D 4D 08 56 57 89 5D 08 E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 8B F0 83 F9 FF 74 49 23 CE 8D 14 49 8B 0D ?? ?? ?? ?? 8D 3C 91 8B 57 08 F6 C2 01 75 08"),
+  AOBDEF("UnitHasInv", "8B 91 68 01 00 00 8B C2 C1 E8 1E A8 01 75 04 85 D2 78 1D 8B 89 ?? ?? ?? ?? 85 C9 74 13 8B 01 6A 00 8B 80 68 02 00 00 FF D0 84 C0 74 03 B0 01 C3 32 C0 C3"),
+  AOBDEF("JassItemSlot", "55 8B EC 56 FF 75 08 E8 ?? ?? ?? ?? 8B F0 83 C4 04 85 F6 74 2A 8B CE E8 ?? ?? ?? ?? 84 C0 74 1F FF 75 0C 8B CE E8 ?? ?? ?? ?? 85 C0 74 11 5E C7 45 0C 01 00 00 00 89 45 08 5D E9 ?? ?? ?? ?? 33 C0 5E 5D C3"),
+  AOBDEF("JassDropItem", "04 85 F6 74 42 8B CE E8 ?? ?? ?? ?? 84 C0 74 37 FF 75 0C E8 ?? ?? ?? ?? 83 C4 04 85 C0 74 28 50 8B CE E8 ?? ?? ?? ?? 84 C0 74 1C FF 75 0C FF 75 14 FF 75 10 68 21 00 0D 00"),
+  AOBDEF("JassAddAbility", "55 8B EC 56 57 FF 75 08 E8 ?? ?? ?? ?? 8B F8 83 C4 04 85 FF 74 51 8B 75 0C 8B CF 6A 00 6A 01 6A 01 6A 01 6A 00 56 E8 ?? ?? ?? ?? 85 C0 75 38 53 57 E8"),
 };
 #define AOB_MAXLEN 128
 static unsigned char g_pb[A_N][AOB_MAXLEN], g_pmk[A_N][AOB_MAXLEN]; static int g_pl[A_N];
@@ -1097,6 +1179,8 @@ static int __attribute__((noinline)) guarded(void (*fn)(void), const char *what)
 static int pok(uintptr_t p) { return p >= 0x10000 && p < g_addr_hi && !(p & 3); }
 #define RD(a) (*(volatile u32 *)(uintptr_t)(a))
 #define RB(a) (*(volatile unsigned char *)(uintptr_t)(a))
+
+#include "wc3_inv18_extra.h"
 
 /* fontstring helpers (inside guard) */
 static int region_has(uintptr_t frame, uintptr_t fs) {
@@ -1342,7 +1426,7 @@ static void nat_first(void) { nat_font_path(); }
 static int g_nat_first_done;
 static int g_nat_busy;
 static void nat_tick_entry(void) {
-    if (!g_nat_res || !g_veh || g_nat_busy) return;          /* never re-entered (a click may run JASS triggers synchronously) */
+    if (!g_nat_res || !g_veh || g_nat_busy || g_guard_tid) return;          /* never re-entered (a click may run JASS triggers synchronously) */
     g_nat_busy = 1;
     if (!g_nat_first_done) {
         g_nat_first_done = 1;
@@ -1439,6 +1523,7 @@ static void hk_trim(char **s) {
 static int hk_load(const char *why) {
     wchar_t path[MAX_PATH]; char *buf, *line, *next; FILE *f; long n;
     hkbind nb[HK_NSLOT]; int on = 1, qc = 1, cms = 30, qms = 35, mv = 1, si = 1, cn = 1, cnt = 0, sec = 0, i;
+    int virtual_mode = 0;
     int ihp = 1, icd = 1, iab = 0; float ihh = 0.0095f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFFF66u;
     memset(nb, 0, sizeof nb);
     for (i = 8; i < 12; i++) nb[i].qc = 1;          /* [QuickCast] defaults: Slot8..Slot11 = 1, others 0 */
@@ -1504,6 +1589,8 @@ static int hk_load(const char *why) {
             else if (!_stricmp(key, "HpColor")) ihc = (u32)strtoul(val, NULL, 16);
             else if (!_stricmp(key, "CdFontSize")) ich = fv < 0.006f ? 0.006f : (fv > 0.04f ? 0.04f : fv);
             else if (!_stricmp(key, "CdColor")) icc = (u32)strtoul(val, NULL, 16);
+        } else if (sec == 3 && !_stricmp(key, "ExtraMode")) {
+            virtual_mode = !_stricmp(val, "virtual");
         } else if (sec == 2 || sec == 3 || sec == 4) {
             int idx = -1;
             if (!_strnicmp(key, "Slot", 4) && key[4] >= '0' && key[4] <= '9') { idx = atoi(key + 4); if (idx > 11) idx = -1; }
@@ -1515,6 +1602,7 @@ static int hk_load(const char *why) {
         }
     }
     free(buf);
+    if (!g_match_active) InterlockedExchange(&g_extra_virtual, virtual_mode);
     for (i = 0; i < HK_NSLOT; i++) {
         int j;
         if (!nb[i].vk) continue;
@@ -1702,7 +1790,6 @@ static void hk_try_subclass(void) {
 static volatile LONG g_quit;   /* v8.20: 1 = hotkey thread must exit (match ended / unloading) */
 static DWORD WINAPI hk_thread(LPVOID unused) {
     (void)unused;
-    hk_load("start");
     for (;;) {
         WaitForSingleObject(g_hk_ev, 200);
         if (g_quit) return 0;
@@ -1775,12 +1862,14 @@ static u32 CD h_UnitInventorySize(u32 u) { SYNC();
     return r; }
 static u32 CD h_UnitItemInSlot(u32 u, u32 s) { SYNC();
     if ((int)s == -18018) { reset_state("blizzard.j signal"); return 0; }
-    if ((int)s == -18019) { heal_all(); return 0; }                       /* v6: synced periodic self-heal */
+    if ((int)s == -18019) { extra_tick(); heal_all(); return 0; }
+    if ((int)s == -18024) { extra_probe(u); return 0; } /* synced save recovery */
     if ((int)s == -18022 || (int)s == -18023) {                             /* v7.3: F7 Tien ich - kho phu cong chi so OFF / ON (dong bo) */
         int on = ((int)s == -18023);
         if (on != g_ext_stats_on) {
             g_ext_stats_on = on;
             L("[extstats] extended-slot stats %s", on ? "ON" : "OFF");
+            extra_toggle();
             heal_all();   /* OFF: go ability/chi so cua o 6..13 ; ON: ap dung lai cho do dang nam o 6..13 */
             cap_toggle_all(on);   /* v8.22: hieu ung trigger cua map (ability / chi so goc) theo cung cong tac */
         }
@@ -1788,6 +1877,7 @@ static u32 CD h_UnitItemInSlot(u32 u, u32 s) { SYNC();
     }
     if ((int)s == -18021) {                                                /* v6: -invlog chat dump */
         if (u) { L("[dump] u=%08X type=%08X", u, O1(N_GetUnitTypeId, u)); ventry *de = vfind(u);
+            extra_dump(u, de);
             for (int k = 0; k < 6; k++) { u32 it = O2(N_UnitItemInSlot, u, k); if (it) log_item("NAT", u, it, k); }
             for (int k = 0; k < EXT; k++) if (vslot_valid(de, k)) log_item("EXT", u, de->item[k], k + 6); }
         return 0;
@@ -1803,30 +1893,32 @@ static u32 CD h_UnitAddItem(u32 u, u32 it) { SYNC();
     int s; ventry *o = vowner(it, &s);
     if (o) {
         if (o->unit == u) return 1;
-        unstash(o->unit, o, s, 1);  /* moving between units (e.g. hero swap scripts) */
+        if (!unstash(o->unit, o, s, 1)) return 0;  /* moving between units */
     }
     u32 r = B2(N_UnitAddItem, u, it);
     if (r || !it || !ext_unit(u) || !phys_full(u) || powerup(it)) { sync_unit_abils(u); return r; }
-    ventry *e = vget(u); int f = vfree(e);
+    ventry *e = vget(u); extra_init(e); int f = vfree(e);
     if (f < 0) return r;
-    stash(u, e, f, it); return 1;
+    return extra_store(u, e, f, it);
 }
 static u32 CD h_UnitAddItemById(u32 u, u32 id) { SYNC();
     /* the original creates the item at the unit's feet and returns null when the 6 slots are full */
     if (!ext_unit(u) || !phys_full(u)) return O2(N_UnitAddItemById, u, id);
-    ventry *e = vget(u); int f = vfree(e);
+    ventry *e = vget(u); extra_init(e); int f = vfree(e);
     if (f < 0) return O2(N_UnitAddItemById, u, id);
     u32 it = create_item(id, UX(u), UY(u)); if (!it) return 0;
     if (powerup(it)) { B2(N_UnitAddItem, u, it); return it; }
-    stash(u, e, f, it); return it;
+    return extra_store(u, e, f, it) ? it : 0;
 }
 static u32 CD h_UnitAddItemToSlotById(u32 u, u32 id, u32 s) { SYNC();
     if (s < 6 || s >= 6 + EXT || !ext_unit(u)) return B3(N_UnitAddItemToSlotById, u, id, s);
-    ventry *e = vget(u); if (!e || vslot_valid(e, s - 6)) return 0;
+    ventry *e = vget(u); extra_init(e);
+    if (!e || vslot_valid(e, s - 6)) return 0;
     u32 it = create_item(id, UX(u), UY(u)); if (!it) return 0;
-    stash(u, e, s - 6, it); return 1;
+    return extra_store(u, e, s - 6, it);
 }
 static u32 CD h_UnitRemoveItem(u32 u, u32 it) { SYNC();
+    extra_probe(u);
     int s; ventry *e = vowner(it, &s);
     if (e && e->unit == u) { unstash(u, e, s, 1); return 0; }
     O2(N_UnitRemoveItem, u, it);
@@ -1835,27 +1927,41 @@ static u32 CD h_UnitRemoveItem(u32 u, u32 it) { SYNC();
 }
 static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
     if (s < 6 || s >= 6 + EXT) { u32 r = O2(N_UnitRemoveItemFromSlot, u, s); sync_unit_abils(u); return r; }
+    extra_probe(u);
     ventry *e = vfind(u); if (!vslot_valid(e, s - 6)) return 0;
     return unstash(u, e, s - 6, 1);
 }
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
+    if (u && !it && s == 7811) {
+        extra_probe(u);
+        ventry *e = vfind(u);
+        return e && e->mode == 1;
+    }
     if (!u && it && s == 7810) { price_query(it); g_mouse_poll_armed = BR_PRICE; return 0; }   /* v8.22 item sell price bridge */
     if (!u && !it && s == 7771) { g_mouse_poll_armed = 1; return 0; }
     if (!u && !it && s >= 7771 && s <= 7799) g_hk_last_jass = GetTickCount();   /* v8.13: JASS alive (in a match) -> hotkeys may fire */
     if (!u && !it && s >= 7790 && s <= 7794) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge; v8.10 7793 = right-click, v8.12 7794 = left-click on command card */
-    int vs; ventry *o = vowner(it, &vs);
+    if (u && it && s < 6 + EXT) extra_probe(u);
+    int vs = -1; ventry *o = vowner(it, &vs);
     int to_virtual = (s >= 6 && s < 6 + EXT);
     if (!u && !it && s >= 7780 && s <= 7785) return (u32)send_numpad((int)s - 7780);
     if (!u && !it && hk_jass_code(s)) return 0;   /* v8.13: 7795..7799 / 77950.. / 780000+mask hotkey codes */
     if (!o && !to_virtual) { u32 r = B3(N_UnitDropItemSlot, u, it, s); if (u) sync_unit_abils(u); return r; }
     if (o && o->unit != u) return 0;
     if (!ext_unit(u)) return B3(N_UnitDropItemSlot, u, it, s);
+    if (!it || s >= 6 + EXT || extra_busy) return 0;
     ventry *e = vget(u); if (!e) return 0;
+    extra_init(e);
+    if (e->mode == 1 && to_virtual && o && (g_ext_stats_on || e->native_slots))
+        return extra_swap(e, vs, (int)s - 6);
     if (!o) { /* physical -> virtual slot */
         int p = phys_slot_of(u, it); if (p < 0) return 0;
-        int t = s - 6; u32 other = vslot_valid(e, t) ? unstash(u, e, t, 1) : 0;
+        int t = s - 6;
+        capent other_cap = g_cap[vindex(e)][t];
+        u32 other = 0;
+        if (vslot_valid(e, t) && !(other = unstash(u, e, t, 1))) return 0;
         if (!move_to_virtual(u, e, t, it)) {   /* v8.22: map refused the drop */
-            if (other) stash(u, e, t, other);
+            if (other) extra_restore(e, t, other, other_cap);
             sync_unit_abils(u);
             return 0;
         }
@@ -1875,24 +1981,45 @@ static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     }
     /* virtual -> physical slot s */
     u32 cur = O2(N_UnitItemInSlot, u, s);
-    unstash(u, e, vs, 1);
-    if (cur && !move_to_virtual(u, e, vs, cur)) { stash(u, e, vs, it); sync_unit_abils(u); return 0; }   /* v8.22 */
-    if (!B2(N_UnitAddItem, u, it)) { L("[warn] DropItemSlot: UnitAddItem failed item=%08X", it); return 0; }
+    capent old_cap = g_cap[vindex(e)][vs];
+    if (!unstash(u, e, vs, 1)) return 0;
+    if (cur && !move_to_virtual(u, e, vs, cur)) { extra_restore(e, vs, it, old_cap); sync_unit_abils(u); return 0; }   /* v8.22 */
+    if (!B2(N_UnitAddItem, u, it)) {
+        L("[warn] DropItemSlot: UnitAddItem failed item=%08X", it);
+        if (cur) {
+            if (unstash(u, e, vs, 1)) B2(N_UnitAddItem, u, cur);
+        }
+        if (!e->item[vs]) extra_restore(e, vs, it, old_cap);
+        return 0;
+    }
     B3(N_UnitDropItemSlot, u, it, s);
     sync_unit_abils(u);
     return 1;
 }
 static u32 CD h_RemoveItem(u32 it) { SYNC();
     int s; ventry *e = vowner(it, &s);
+    if (e && (e->native_slots & (1u << s))) {
+        if (extra_busy) return O1(N_RemoveItem, it);
+        if (!unstash(e->unit, e, s, 1)) return 0;
+        return O1(N_RemoveItem, it);
+    }
     if (e) { u32 u = e->unit; cap_release(u, vindex(e), s); apply_item(u, it, 0); g_slot_nab[vindex(e)][s] = 0; e->item[s] = 0; e->itype[s] = 0; sync_unit_abils(u); T("[RemoveItem] item=%08X cleared from u=%08X slot %d", it, u, s + 6); }
     return O1(N_RemoveItem, it);
 }
 static u32 CD h_RemoveUnit(u32 u) { SYNC();
+    extra_probe(u);
     ventry *e = NULL;
     for (int i = 0; i < MAXU; i++) if (g_v[i].unit == u) e = &g_v[i];
     if (e) {
+        extra_refresh(e);
+        for (int s = 0; s < EXT; s++) if (e->native_slots & (1u << s)) {
+            u32 it = e->item[s];
+            if (!unstash(u, e, s, 1))
+                L("[RemoveUnit] u=%08X item=%08X slot %d left to engine teardown", u, it, s + 6);
+            else L("[RemoveUnit] u=%08X item=%08X slot %d dropped", u, it, s + 6);
+        }
         float x = UX(u), y = UY(u);
-        for (int s = 0; s < EXT; s++) if (e->item[s] && O1(N_GetItemTypeId, e->item[s]) == e->itype[s]) {
+        for (int s = 0; s < EXT; s++) if (!(e->native_slots & (1u << s)) && e->item[s] && O1(N_GetItemTypeId, e->item[s]) == e->itype[s]) {
             item_pos(e->item[s], x, y); O2(N_SetItemVisible, e->item[s], 1);
         }
         T("[RemoveUnit] u=%08X: virtual items dropped", u);
@@ -1915,6 +2042,7 @@ static u32 CD h_UnitRemoveAbility(u32 u, u32 a) { SYNC();
             int dup = 0; for (int i = 0; i < c->n; i++) if (c->ab[i] == a) dup = 1;
             if (dup || c->n < CAPMAX) {
                 if (!dup) { c->ab[c->n] = a; c->lvl[c->n] = (unsigned char)(lv > 255 ? 255 : lv); c->n++; g_cap_abils++; }
+                if (g_cap_native) return O2(N_UnitRemoveAbility, u, a);
                 T("[cap] keep '%c%c%c%c' lvl %d on u=%08X (map drop trigger)", C4(a), lv, u); return 1;
             }
         }
@@ -1972,7 +2100,7 @@ static int scan_natives(void) {
                     u32 argc = *(u32*)(buf + i + 8), np = *(u32*)(buf + i), sp = *(u32*)(buf + i + 12);
                     if (argc > 32 || np < 0x10000 || np >= g_addr_hi || sp < 0x10000 || sp >= g_addr_hi) continue;
                     cands++;
-                    char nm[40], sig[48];
+                    char nm[48], sig[64];
                     if (!read_cstr(np, nm, sizeof nm) || nm[0] < 'B' || nm[0] > 'U') continue;
                     int k = nat_index(nm);
                     if (k < 0 || (mine_k >= 0 && mine_k != k)) continue;
@@ -2035,7 +2163,7 @@ static int verify_record(int k, uintptr_t rec, int allow_hooked) {
     u32 want = (u32)(uintptr_t)HOOKS[k];
     if (fn != g_orig[k] && !(allow_hooked && fn == want)) return 0;
     if (argc > 32) return 0;
-    char nm[36], sig[48];
+    char nm[48], sig[64];
     if (!read_cstr(raw[0], nm, sizeof nm) || strcmp(nm, NAT_NAME[k])) return 0;
     if (!read_cstr(raw[3], sig, sizeof sig) || strcmp(sig, NAT_SIG[k])) return 0;
     return 1;
@@ -2147,7 +2275,7 @@ static void log_optional_once(void) {
 static HANDLE g_hk_th;
 static int veh_arm(void) {
     if (g_veh) return 1;
-    if (!(g_nat_hp_ok || g_nat_cd_ok || g_nat_click_ok)) return 0;
+    if (!(g_nat_hp_ok || g_nat_cd_ok || g_nat_click_ok || (inv_ready && !g_extra_virtual))) return 0;
     MemoryBarrier(); g_veh = AddVectoredExceptionHandler(1, nat_veh);
     if (!g_veh) { g_nat_hp_ok = g_nat_cd_ok = g_nat_click_ok = 0; L("[native] AddVectoredExceptionHandler failed -> native features OFF"); return 0; }
     return 1;
@@ -2158,15 +2286,19 @@ static int activate_match(uintptr_t ui, const char *why) {
     int found = scan_natives();
     if (found != N_REQUIRED) { L("[match] CGameUI=%08X native table not ready (%d/%d required natives)", (unsigned)ui, found, N_REQUIRED); return 0; }
     log_optional_once();
+    inv_resolve();
+    hk_load("start");
+    L("[inventory] requested=%s backend=%s", g_extra_virtual ? "virtual" : "native",
+      !g_extra_virtual && inv_ready ? "native when attach succeeds" : "virtual");
     if (gameui_read() != ui) { L("[match] CGameUI changed during scan -> not hooking"); return 0; }
     g_rebuilds++;
     L("[match] CGameUI=%08X -> hooking native table (%s)", (unsigned)ui, why);
+    veh_arm();
+    g_pending_reset = 1;  /* reset on the game thread before any new hook uses cached handles */
     int n = install_hooks();
     L("[match] CGameUI=%08X -> hooks installed: %d/%d", (unsigned)ui, n, N_HOOKS_END);
-    if (n != N_HOOKS_END) { restore_hooks(); return 0; }
-    veh_arm();
+    if (n != N_HOOKS_END) { restore_hooks(); veh_disarm(); return 0; }
     if (!g_hk_th) { g_quit = 0; g_hk_th = CreateThread(NULL, 0, hk_thread, NULL, 0, NULL); }
-    g_pending_reset = 1;          /* applied on the game thread at the next hook call */
     g_hooked_ui = ui;
     MemoryBarrier();
     g_match_active = 1;
@@ -2264,7 +2396,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.22 (v8.22: map item-trigger capture for extra slots, AIrm / armor fixes; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.23 (native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
