@@ -328,8 +328,11 @@ static void item_abil_stats(u32 u, u32 it, u32 ab, int *st) {
 }
 static int unit_alive(u32 u) { return u && O1(N_GetUnitTypeId, u) != 0; }
 static u32 native_item_with(u32 u, u32 ab) {
-    for (int s = 0; s < 6; s++) {
-        u32 it = O2(N_UnitItemInSlot, u, s); if (!it) continue;
+    ventry *e = vfind(u);
+    for (int s = 0; s < 6 + EXT; s++) {
+        /* v8.23: items in engine-backed extra slots also carry their own CAbility copy */
+        u32 it = s < 6 ? O2(N_UnitItemInSlot, u, s) : ((e && ((e->native_slots >> (s - 6)) & 1)) ? e->item[s - 6] : 0);
+        if (!it) continue;
         u32 ab2[8]; int n = item_abils(it, ab2, 8);
         for (int i = 0; i < n; i++) if (!kind_of(ab2[i])) { learn_kinds(it); break; }
         for (int i = 0; i < n; i++) if (ab2[i] == ab) return it;

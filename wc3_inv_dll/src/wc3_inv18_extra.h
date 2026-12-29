@@ -348,12 +348,17 @@ static int extra_swap(ventry *e, int from, int to) {
 
 static void extra_migrate(ventry *e) {
     if (e->mode != 1 || extra_busy || g_guard_tid) return;
+    /* v8.23: take every slot out first, then restore. Interleaving let a hidden virtual copy of a duplicate
+       ability coexist with a native item's copy, and UnitRemoveAbility then removed the item's copy (stats
+       leaked after the item was later removed). */
+    u32 its[EXT]; capent cs[EXT]; int n = 0, ss[EXT];
     for (int s = 0; s < EXT; s++) {
         if (!vslot_valid(e, s) || (int)((e->native_slots >> s) & 1) == g_ext_stats_on) continue;
-        capent c = g_cap[vindex(e)][s];
-        u32 it = unstash(e->unit, e, s, 1);
-        if (it) extra_restore(e, s, it, c);
+        cs[n] = g_cap[vindex(e)][s];
+        its[n] = unstash(e->unit, e, s, 1);
+        if (its[n]) ss[n++] = s;
     }
+    for (int i = 0; i < n; i++) extra_restore(e, ss[i], its[i], cs[i]);
 }
 
 static void extra_probe(u32 u) {
