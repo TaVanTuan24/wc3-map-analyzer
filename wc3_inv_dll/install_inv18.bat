@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.27 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.28 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
 echo   Mod tu dong nap khi mo game qua x86\version.dll (install_inv18.bat tu bat)
 echo ============================================================
 echo.
@@ -39,7 +39,7 @@ if not exist "%~dp0wc3_inv18\wc3_inv18.dll" (
   exit /b 1
 )
 
-rem --- v8.27: tu dong nap mod mac dinh: chep wc3_inv18\autoload\version.dll vao x86\version.dll (nhu install_autoload_inv18.bat) ---
+rem --- v8.28: tu dong nap mod mac dinh: chep wc3_inv18\autoload\version.dll vao x86\version.dll (nhu install_autoload_inv18.bat) ---
 rem --- x86\version.dll la cua mod khac / ban cu (khong co wc3_inv18\autoload_on.txt) -> sao luu truoc khi thay ---
 if not exist "%~dp0wc3_inv18\autoload\version.dll" (
   echo [LOI] Thieu file wc3_inv18\autoload\version.dll trong goi.
@@ -59,9 +59,9 @@ if not exist "%X86DIR%\version.dll" (
   exit /b 1
 )
 if not exist "%ROOT%\wc3_inv18" mkdir "%ROOT%\wc3_inv18"
-> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_inv18.bat cai ^(WC3 Inv18 v8.27^). Go bang uninstall_autoload_inv18.bat hoac uninstall_inv18.bat.
+> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_inv18.bat cai ^(WC3 Inv18 v8.28^). Go bang uninstall_autoload_inv18.bat hoac uninstall_inv18.bat.
 if exist "%ROOT%\wc3_inv18\proxy_off.txt" echo [LUU Y] Dang co wc3_inv18\proxy_off.txt - tu dong nap mod dang tam tat. Xoa file nay de bat lai.
-echo [OK] Da bat tu dong nap mod: x86\version.dll ^(v8.27^)
+echo [OK] Da bat tu dong nap mod: x86\version.dll ^(v8.28^)
 if exist "%X86DIR%\ClientSdk_orig.dll" (
   copy /y "%X86DIR%\ClientSdk_orig.dll" "%X86DIR%\ClientSdk.dll" >nul
   if errorlevel 1 (
@@ -156,7 +156,7 @@ if exist "%ROOT%\pld_probe\" rd /s /q "%ROOT%\pld_probe" >nul 2>nul && set "PCLE
 for %%F in (PLDTEST_HUONG_DAN.txt PLDTEST2_HUONG_DAN.txt) do if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" >nul 2>nul && set "PCLEAN=1"
 if "%PCLEAN%"=="1" echo [OK] Da don cac file tham do Preloader cu - pldtest v1/v2
 
-rem --- v8.27: khong con Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe - xoa ban con sot lai ---
+rem --- v8.28: khong con Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe - xoa ban con sot lai ---
 for %%F in (Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat) do (
   if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" && echo [OK] Da xoa %%F cu trong thu muc goc game
 )
@@ -167,7 +167,7 @@ if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 
 
 echo.
 echo ============================================================
-echo   CAI DAT XONG (v8.27).
+echo   CAI DAT XONG (v8.28).
 echo   Mod tu dong nap khi mo game ^(x86\version.dll^). Mo game bang shortcut / Warcraft III.exe nhu binh thuong.
 echo   Main Menu / Custom Game: mod ngu yen; tran bat dau thi mod tu kich hoat. KHONG can launcher hay attach.
 echo   Log: wc3_inv18\wc3_inv18_proxy.log va x86\wc3_inv18.log

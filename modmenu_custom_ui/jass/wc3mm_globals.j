@@ -246,9 +246,9 @@
     framehandle wc3mm_utilSmSpdTxt = null
     integer wc3mm_smReqPid = 0
     integer wc3mm_smReqDelta = 0
-    // ---- wc3mm_ v8.27: hoi sinh tai vi tri Hero F1 (-respawn / -unrespawn / -unrespawn all), danh sach rieng tung nguoi choi ----
-    constant integer wc3mm_rs_MAX = 16
-    constant integer wc3mm_rs_WATCH_MAX = 200
+    // ---- wc3mm_ v8.27 (v8.28: toi da 64 loai/nguoi choi, theo doi toi da 800 unit): hoi sinh tai vi tri Hero F1 (-respawn / -unrespawn / -unrespawn all), danh sach rieng tung nguoi choi ----
+    constant integer wc3mm_rs_MAX = 64
+    constant integer wc3mm_rs_WATCH_MAX = 800
     constant integer wc3mm_rs_REAPPLY = 3
     constant real wc3mm_rs_INTERVAL = 0.20
     integer array wc3mm_rs_n
