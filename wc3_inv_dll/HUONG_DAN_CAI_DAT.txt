@@ -1,3 +1,28 @@
+THAY ĐỔI Ở BẢN v8.22 (kho phụ cộng chỉ số cho map RPG + hiện giá bán trong Balo)
+- Kho phụ (8 ô mở rộng): thêm hook thứ 13 là UnitRemoveAbility. Một số map RPG (ví dụ Epic War 358870,
+  Darky LE) cộng chỉ số cho đồ bằng trigger khi nhặt / bỏ đồ. Khi chuyển món đồ sang ô kho phụ, DLL ghi lại
+  các ability mà trigger bỏ đồ của map gỡ đi cùng phần thay đổi STR / AGI / INT, rồi phát lại đúng như khi
+  bỏ đồ; khi lấy món đó về ô chính, DLL trả lại các ability và chỉ số đó. Nhờ vậy đồ nằm trong kho phụ
+  không còn giữ chỉ số như đang được mang.
+- Sửa lỗi chỉ số kho phụ:
+  + Các native trả về boolean trên x86 chỉ lấy byte thấp (AL), các byte cao của EAX là rác.
+  + Tốc độ đánh: WC3 cộng dồn các bonus tốc độ đánh, nên mỗi unit dùng một hệ số tổng (1 + tổng bonus)
+    thay vì nhân riêng từng rawcode.
+  + AIrm (hồi mana, 'Imrp' là phần trăm hồi mana thường) được cộng dồn đúng thành lượng umpr tuyệt đối
+    và hoàn lại chính xác khi bỏ đồ.
+  + Chỉ số của đồ đang cất (nằm ẩn dưới đất) được đọc từ ability cùng rawcode trên chính hero.
+  + Mỗi ability chỉ cộng đúng loại chỉ số của lớp engine của nó (nhận theo RTTI), nên đồ tăng sức mạnh
+    không còn bị cộng thêm giáp và máu.
+  + Giáp: chỉ thay đổi tổng giáp đúng bằng phần chênh, không gộp giáp cộng thêm (màu xanh) của đồ vào giáp gốc.
+  + Một món đồ liệt kê cùng một ability nhiều lần thì mỗi lần đều được tính.
+- Giới hạn: các món đổi hero hoặc chạy theo thời gian chờ (ví dụ bộ Champion Sword) thì kho phụ không giữ
+  được hiệu ứng. Hãy để các món đó ở 6 ô chính.
+- Balo: khi xem chi tiết một món bán được (IsItemPawnable), dòng đầu hiện "Giá bán: N vàng". Giá lấy từ
+  engine qua cầu nối DLL 7810 (CItem::GetPawnGold: goldcost x PawnItemRate của map x số charge), chỉ đọc.
+  Nếu không có DLL, Balo dùng giá bán thật đã nhận ở lần bán trước của cùng loại và cùng số charge (nếu có).
+- wc3_inv18_attach.exe (Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat) giữ nguyên bản v8.21.
+- Người dùng cũ giữ nguyên wc3_hotkeys.ini của mình; không cần sửa gì trong INI.
+
 THAY ĐỔI Ở BẢN v8.21 (sửa lỗi v8.20: Play_WC3_Inv18.bat mở game thì crash ~10 giây sau khi mở, không có log DLL)
 - Log của bạn cho thấy lần crash đó DLL chưa hề được nạp (số lần nạp = 0), và khi chạy
   AutoAttach_WC3_Inv18.bat rồi mở game bằng shortcut / Warcraft III.exe thì mọi thứ hoạt động bình thường.

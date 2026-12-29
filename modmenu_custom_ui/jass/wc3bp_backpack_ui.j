@@ -495,6 +495,35 @@ function wc3bp_SetSlot takes integer k, item it returns nothing
     endif
 endfunction
 
+// v8.22: gia ban (vang) cua item theo dung engine (wc3_inv18.dll 7810: goldcost x PawnItemRate cua map x charge).
+// Chi doc, goi trong khoi GetLocalPlayer: cache theo handle + so charge. Khong co DLL -> gia ban that da nhan tu lan ban
+// truoc (cung loai + cung so charge) neu co, khong thi -1 (khong hien).
+function wc3bp_Price takes item it returns integer
+    local integer h = GetHandleId(it)
+    local integer c = GetItemCharges(it)
+    local integer t = GetItemTypeId(it)
+    local integer v
+    if wc3bp_ph == null or it == null or t == 0 then
+        return -1
+    endif
+    if HaveSavedInteger(wc3bp_ph, h, 0) and LoadInteger(wc3bp_ph, h, 1) == c and LoadInteger(wc3bp_ph, h, 2) == t then
+        return LoadInteger(wc3bp_ph, h, 0)
+    endif
+    call UnitDropItemSlot(null, it, 7810)
+    set v = UnitInventorySize(null)
+    if v >= 0x40000000 then
+        set v = v - 0x40000000
+        call SaveInteger(wc3bp_ph, h, 0, v)
+        call SaveInteger(wc3bp_ph, h, 1, c)
+        call SaveInteger(wc3bp_ph, h, 2, t)
+        return v
+    endif
+    if HaveSavedInteger(wc3bp_ph, t, c) then
+        return LoadInteger(wc3bp_ph, t, c)
+    endif
+    return -1
+endfunction
+
 function wc3bp_Render takes integer pid returns nothing
     local unit u
     local item it
@@ -504,6 +533,7 @@ function wc3bp_Render takes integer pid returns nothing
     local integer hv
     local string body
     local string info = ""
+    local integer pr
     if wc3bp_panel == null or not wc3mm_bpOpen[pid] then
         return
     endif
@@ -581,6 +611,12 @@ function wc3bp_Render takes integer pid returns nothing
             endif
             if body == null then
                 set body = ""
+            endif
+            if IsItemPawnable(d) then
+                set pr = wc3bp_Price(d)
+                if pr > 0 then
+                    set body = "|cffffd700Giá bán: " + I2S(pr) + " vàng|r|n" + body
+                endif
             endif
             call BlzFrameSetText(wc3bp_body, body)
         endif
@@ -1179,6 +1215,9 @@ function wc3bp_SellEnd takes integer pid, boolean sold returns nothing
     endif
     call wc3bp_SlUnpark(pid)
     if sold then
+        if wc3bp_ph != null and wc3bp_slItype[pid] != 0 and dg > 0 then
+            call SaveInteger(wc3bp_ph, wc3bp_slItype[pid], wc3bp_slChg[pid], dg)
+        endif
         set m = "Đã bán |cffffd700" + wc3bp_slName[pid] + "|r (+" + I2S(IMaxBJ(dg, 0)) + "g"
         if dl > 0 then
             set m = m + ", +" + I2S(dl) + "l"
@@ -1332,6 +1371,8 @@ function wc3bp_SellBegin takes integer pid, integer src, integer s returns nothi
     set wc3bp_slSrc[pid] = src
     set wc3bp_slIdx[pid] = i
     set wc3bp_slName[pid] = nm
+    set wc3bp_slItype[pid] = GetItemTypeId(it)
+    set wc3bp_slChg[pid] = GetItemCharges(it)
     set wc3bp_slG0[pid] = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_GOLD)
     set wc3bp_slL0[pid] = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_LUMBER)
     set wc3bp_slT[pid] = 0.0
@@ -1896,6 +1937,9 @@ function wc3bp_Init takes nothing returns nothing
     set wb = null
     if wc3mm_ht == null then
         set wc3mm_ht = InitHashtable()
+    endif
+    if wc3bp_ph == null then
+        set wc3bp_ph = InitHashtable()
     endif
     set wc3bp_grp = CreateGroup()
     set wc3bp_kickTmr = CreateTimer()

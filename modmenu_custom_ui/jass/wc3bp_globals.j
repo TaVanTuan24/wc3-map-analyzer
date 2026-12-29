@@ -68,6 +68,10 @@
     integer array wc3bp_slL0
     real array wc3bp_slT
     integer array wc3bp_slOrd
+    // v8.22 wc3bp_: gia ban (vang) - cache theo handle item (0 = gia, 1 = so charge, 2 = loai) + gia ban that da nhan theo (loai, charge)
+    hashtable wc3bp_ph = null
+    integer array wc3bp_slItype
+    integer array wc3bp_slChg
     item array wc3bp_spItem
     unit array wc3bp_spHero
     integer array wc3bp_spSlot
