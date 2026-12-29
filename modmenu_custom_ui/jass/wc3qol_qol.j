@@ -123,7 +123,7 @@ function wc3qol_CdDraw takes nothing returns nothing
     if not wc3qol_cdBuilt or lp < 0 or lp >= bj_MAX_PLAYERS then
         return
     endif
-    if wc3qol_natCdOn then
+    if wc3qol_natCdOn or wc3qol_fbHold then
         // v8.14: cooldown native (chu la con cua nut ky nang) dang chay -> an het 12 nhan JASS, khong ve 2 lan
         set s = 0
         loop
@@ -182,8 +182,9 @@ function wc3qol_DllSync takes nothing returns nothing
     endif
     if not wc3qol_dll then
         // DLL thuong duoc nap SAU khi vao tran (wc3_inv18_attach.exe) -> do lai moi 2 giay
+        // v8.26: dang cho DLL (vao tran / sau khi tai save) -> do moi 0.1 s, sau do moi 0.5 s
         set wc3qol_probeT = wc3qol_probeT + 1
-        if wc3qol_probeT < 20 then
+        if wc3qol_probeT < 5 and not wc3qol_fbHold then
             return
         endif
         set wc3qol_probeT = 0
@@ -299,8 +300,8 @@ function wc3qol_HpDraw takes nothing returns nothing
     local integer kd
     local unit u
     local texttag tt
-    if wc3qol_natHpOn then
-        // v8.14: so mau native gan tren thanh mau goc dang chay -> an het TextTag JASS
+    if wc3qol_natHpOn or wc3qol_fbHold then
+        // v8.14: so mau native gan tren thanh mau goc dang chay -> an het TextTag JASS (v8.26: ca khi dang cho DLL)
         loop
             exitwhen i >= wc3qol_TagN
             call SetTextTagVisibility(wc3qol_Tag[i], false)
@@ -364,7 +365,7 @@ function wc3qol_HpPick takes nothing returns nothing
     endif
     set wc3qol_TagUsed = 0
     call GroupClear(wc3qol_Used)
-    if wc3qol_natHpOn then
+    if wc3qol_natHpOn or wc3qol_fbHold then
         // v8.14: native dang ve so mau tren thanh mau goc -> khong chon unit, an het TextTag JASS
         set i = 0
         loop
@@ -470,6 +471,38 @@ endfunction
 
 // ---------------------------------------------------------------- 4) v8.14 native (cuc bo, moi 0.03s)
 // DLL 7801: chay 1 nhip native tren luong game, tra 1000 + mask (bit0 mau, bit1 cooldown, bit2 click). 0 = khong co DLL / DLL cu.
+// v8.26: trong luc cho DLL (vao tran / sau khi tai save) khong ve so mau / cooldown JASS du phong (tranh chu xanh lech roi doi sang native).
+// Ket thuc khi DLL tra loi nhip native dau tien (wc3qol_natCleared) hoac sau 5 s (khong co DLL -> hien so du phong nhu cu).
+function wc3qol_FbHoldEnd takes nothing returns nothing
+    if wc3qol_fbTimer != null then
+        call DestroyTimer(wc3qol_fbTimer)
+        set wc3qol_fbTimer = null
+    endif
+    if not wc3qol_fbHold then
+        return
+    endif
+    set wc3qol_fbHold = false
+    call wc3qol_HpPick()
+    call wc3qol_CdDraw()
+endfunction
+
+function wc3qol_FbHoldTick takes nothing returns nothing
+    set wc3qol_fbTicks = wc3qol_fbTicks + 1
+    if wc3qol_natCleared or wc3qol_fbTicks >= wc3qol_FB_HOLD_TICKS then
+        call wc3qol_FbHoldEnd()
+    endif
+endfunction
+
+function wc3qol_FbHoldStart takes nothing returns nothing
+    if wc3qol_fbTimer != null then
+        call DestroyTimer(wc3qol_fbTimer)
+    endif
+    set wc3qol_fbHold = true
+    set wc3qol_fbTicks = 0
+    set wc3qol_fbTimer = CreateTimer()
+    call TimerStart(wc3qol_fbTimer, 0.25, true, function wc3qol_FbHoldTick)
+endfunction
+
 function wc3qol_NativeApply takes nothing returns nothing
     local boolean hp = ModuloInteger(wc3qol_nativeMask, 2) == 1
     local boolean cd = ModuloInteger(wc3qol_nativeMask / 2, 2) == 1
@@ -612,7 +645,7 @@ function wc3qol_OnHkReload takes nothing returns nothing
     call wc3qol_UtilReq()
 endfunction
 
-// v8.20: marker cho wc3_inv18_attach.exe - tran da that su bat dau ~2 giay -> ghi CustomMapData\wc3inv18_match.pld
+// v8.20: marker cho wc3_inv18_attach.exe / x86\version.dll - ghi CustomMapData\wc3inv18_match.pld (v8.26: 0.05 s sau khi tran bat dau, 0.30 s sau khi tai save)
 // (file cuc bo cua tung may, khong dong bo mang). attach.exe chi nap wc3_inv18.dll khi thay marker moi nay.
 function wc3qol_MatchMarker takes nothing returns nothing
     if wc3mm_uiMarkerTimer != null then
@@ -660,7 +693,8 @@ function wc3qol_Init takes nothing returns nothing
     set wc3mm_nativeMask = -1
     call TimerStart(CreateTimer(), 0.03, true, function wc3qol_NativeTick)
     set wc3mm_uiMarkerTimer = CreateTimer()
-    call TimerStart(wc3mm_uiMarkerTimer, 2.00, false, function wc3qol_MatchMarker)
+    call TimerStart(wc3mm_uiMarkerTimer, 0.05, false, function wc3qol_MatchMarker)
+    call wc3qol_FbHoldStart()
     set wc3mm_uiCooldownTimer = CreateTimer()
     call TimerStart(wc3mm_uiCooldownTimer, 0.40, false, function wc3qol_BuildCd)
     call TimerStart(CreateTimer(), 0.50, false, function wc3qol_BuildTags)
@@ -688,6 +722,8 @@ function wc3sl_ResetQOL takes nothing returns nothing
     set wc3qol_natCleared = false
     set wc3qol_dll = false
     set wc3qol_probeT = 19
+    // v8.26: wc3sl_ResetQOL nam truoc cac ham wc3qol_* trong blizzard.j -> goi qua ExecuteFunc
+    call ExecuteFunc("wc3qol_FbHoldStart")
     set wc3qol_modalSent = -1
     set wc3qol_maskSent = -1
 endfunction

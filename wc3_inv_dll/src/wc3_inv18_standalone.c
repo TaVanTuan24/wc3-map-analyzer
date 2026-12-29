@@ -1,4 +1,4 @@
-// wc3_inv18 v8.23 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.26 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -182,6 +182,8 @@ static int g_session;
 static int g_ext_stats_on = 1;
 static int g_ilog;
 static volatile LONG g_pending_reset;
+static volatile LONG g_first_tick_logged = 1; static DWORD g_act_tick;   /* v8.26 timing log */
+static int g_resident;   /* v8.26: loaded at game start by the optional x86\version.dll proxy (env WC3INV18_RESIDENT=1) */
 static volatile LONG g_match_active;       /* v8.19: 1 while a match is hooked; hk_thread stays idle while 0 */
 static volatile LONG g_nat_forget_req; /* v8.14 */
 
@@ -1637,7 +1639,8 @@ static int hk_jass_code(u32 s) {
     case 77980: g_hk_modal = 0; break;
     case 77981: g_hk_modal = 1; break;
     case 7799:  g_hk_chat = 0; break;
-    case 7801:  nat_tick_entry(); g_hk_last_jass = GetTickCount(); g_mouse_poll_armed = BR_NATSTAT; return 1;   /* v8.14 main-thread tick + status */
+    case 7801:  if (!g_first_tick_logged) { g_first_tick_logged = 1; L("[timing] first JASS native tick 7801: %lu ms after hooks were installed", GetTickCount() - g_act_tick); }
+                nat_tick_entry(); g_hk_last_jass = GetTickCount(); g_mouse_poll_armed = BR_NATSTAT; return 1;   /* v8.14 main-thread tick + status */
     case 78020: g_nat_hp_jass = 0; break;
     case 78021: g_nat_hp_jass = 1; break;
     case 78030: g_nat_cd_jass = 0; break;
@@ -2305,6 +2308,7 @@ static int activate_match(uintptr_t ui, const char *why) {
     g_hooked_ui = ui;
     MemoryBarrier();
     g_match_active = 1;
+    g_act_tick = GetTickCount(); MemoryBarrier(); g_first_tick_logged = 0;
     return 1;
 }
 /* one match: up to 3 attempts, 1.5 s apart */
@@ -2364,7 +2368,7 @@ static unsigned long long marker_mtime(void) {
     if (!init) {
         init = 1;
         static const GUID FID_Docs = { 0xFDD39AD0, 0x238F, 0x46AF, { 0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7 } };
-        HMODULE sh = GetModuleHandleW(L"shell32.dll"); HMODULE ole = GetModuleHandleW(L"ole32.dll");
+        HMODULE sh = LoadLibraryW(L"shell32.dll"); HMODULE ole = LoadLibraryW(L"ole32.dll");   /* v8.26: resident from game start -> may not be loaded yet */
         sgkfp_t f = sh ? (sgkfp_t)(void *)GetProcAddress(sh, "SHGetKnownFolderPath") : NULL;
         typedef void (WINAPI *ctf_t)(LPVOID);
         ctf_t fr = ole ? (ctf_t)(void *)GetProcAddress(ole, "CoTaskMemFree") : NULL;
@@ -2386,6 +2390,61 @@ static void unload_self(const char *why) {
     FreeLibraryAndExitThread(g_self, 0);
 }
 
+/* v8.26: static AOB / RTTI resolve (read-only inside the exe image) - once per process, deferred to the first match */
+static int g_resolved;
+static void resolve_once(void) {
+    if (g_resolved) return;
+    g_resolved = 1;
+    DWORD t = GetTickCount();
+    nat_resolve();
+    gameui_locate();
+    L("[resolve] static AOB/RTTI resolve %lu ms", GetTickCount() - t);
+}
+/* one match: activate (3 attempts), in-match loop (F9 = manual retry), end = CGameUI 0 / changed for 1 s, deactivate.
+   returns 1 when everything was removed (hooks, subclass, VEH, hotkey thread) */
+static int match_session(uintptr_t ui, const char *why) {
+    int active = activate_with_retries(ui, why);
+    if (active) MessageBeep(MB_OK);
+    int off = 0;
+    for (;;) {
+        Sleep(250);
+        if (GetAsyncKeyState(VK_F9) & 0x8000) {
+            while (GetAsyncKeyState(VK_F9) & 0x8000) Sleep(50);
+            if (!g_match_active && gameui_read() == ui) { L("[monitor] F9 -> manual activation in match CGameUI=%08X", (unsigned)ui); if (activate_match(ui, "F9")) MessageBeep(MB_OK); }
+        }
+        if (gameui_read() != ui) { if (++off >= 4) break; } else off = 0;
+    }
+    return deactivate(gameui_read() ? "CGameUI changed" : "CGameUI=0");
+}
+static unsigned long long self_ctime(void) {
+    FILETIME c, e, k, u;
+    if (!GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) return 0;
+    return ((unsigned long long)c.dwHighDateTime << 32) | c.dwLowDateTime;
+}
+/* v8.26 resident mode (loaded at game start by x86\version.dll): in menus only the match marker file time is read
+   (GetFileAttributesEx every 100 ms) - no AOB resolve, no memory scan, no VEH, no hooks, no window subclass, no hotkey
+   thread. A new marker (newer than the game process and than the last handled one) activates the match at once;
+   at match end everything is restored and the DLL goes back to dormant instead of unloading. */
+static void resident_loop(void) {
+    unsigned long long ctime = self_ctime(), handled = marker_mtime();
+    if (handled < ctime) handled = ctime;
+    L("[resident] loaded at game start by the version.dll proxy -> dormant (marker file check every 100 ms only)");
+    for (int n = 1;; n++) {
+        unsigned long long m;
+        for (;;) { Sleep(100); m = marker_mtime(); if (m > handled) break; }
+        handled = m;
+        DWORD t0 = GetTickCount();
+        resolve_once();
+        if (!g_gui_ok) { L("[resident] match marker #%d but CGameUI cannot be located -> staying dormant", n); continue; }
+        uintptr_t ui = wait_stable_ui(300, 8000);
+        if (!ui) { L("[resident] match marker #%d but no stable CGameUI within 8 s -> dormant", n); continue; }
+        L("[resident] match marker #%d -> CGameUI=%08X stable (%lu ms after the marker was seen) -> activating", n, (unsigned)ui, GetTickCount() - t0);
+        int ok = match_session(ui, "resident: match marker");
+        L(ok ? "[resident] match ended -> everything removed, dormant again (DLL stays loaded)"
+             : "[resident] match ended -> disarmed (window procedure could not be restored), dormant until the next marker");
+    }
+}
+
 static DWORD WINAPI init_thread(LPVOID unused) {
     (void)unused;
     g_proc = GetCurrentProcess();
@@ -2399,7 +2458,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.23 (native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.26 (resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -2418,35 +2477,24 @@ static DWORD WINAPI init_thread(LPVOID unused) {
         IMAGE_SECTION_HEADER sh; rd(sec + i * sizeof sh, &sh, sizeof sh);
         if (!memcmp(sh.Name, ".text", 5)) { g_text_lo = g_base + sh.VirtualAddress; g_text_hi = g_text_lo + sh.Misc.VirtualSize; }
     }
+    if (g_resident) { resident_loop(); return 0; }
     /* resolve static AOBs / RTTI: read-only inside the exe image (no heap access, no writes) */
-    nat_resolve();
-    gameui_locate();
+    resolve_once();
     /* the DLL is only meant to live inside a running match */
-    uintptr_t ui = wait_stable_ui(1000, 8000);
+    DWORD tw = GetTickCount();
+    uintptr_t ui = wait_stable_ui(300, 8000);
     if (!ui) { L("[attach] not inside a running match (CGameUI 0 / unstable for 8 s) -> nothing armed"); unload_self("not in a match"); }
-    L("[attach] v8.20: match running (CGameUI=%08X stable 1 s) -> resolving and activating once for this match", (unsigned)ui);
+    L("[attach] match running (CGameUI=%08X stable 300 ms, waited %lu ms) -> resolving and activating once for this match", (unsigned)ui, GetTickCount() - tw);
     unsigned long long last_marker = marker_mtime();
     for (;;) {
-        int active = activate_with_retries(ui, g_rebuilds ? "new match marker (resident)" : "match marker / manual attach");
-        if (active) MessageBeep(MB_OK);
-        /* in-match loop: F9 = manual retry; end = CGameUI 0 / changed for 1 s */
-        int off = 0;
-        for (;;) {
-            Sleep(250);
-            if (GetAsyncKeyState(VK_F9) & 0x8000) {
-                while (GetAsyncKeyState(VK_F9) & 0x8000) Sleep(50);
-                if (!g_match_active && gameui_read() == ui) { L("[monitor] F9 -> manual activation in match CGameUI=%08X", (unsigned)ui); if (activate_match(ui, "F9")) MessageBeep(MB_OK); }
-            }
-            if (gameui_read() != ui) { if (++off >= 4) break; } else off = 0;
-        }
-        int ok = deactivate(gameui_read() ? "CGameUI changed" : "CGameUI=0");
+        int ok = match_session(ui, g_rebuilds ? "new match marker (resident)" : "match marker / manual attach");
         if (ok) unload_self("match ended");
         /* resident fallback (window procedure could not be restored): disarmed; wait for a NEW match marker */
         L("[monitor] staying loaded but disarmed (no hooks, no VEH, no hotkey thread); waiting for a new match marker");
         for (;;) {
-            Sleep(1000);
+            Sleep(250);
             unsigned long long m = marker_mtime();
-            if (m > last_marker && gameui_read()) { last_marker = m; ui = wait_stable_ui(1000, 8000); if (ui) break; }
+            if (m > last_marker && gameui_read()) { last_marker = m; ui = wait_stable_ui(300, 8000); if (ui) break; }
         }
         L("[monitor] new match marker -> CGameUI=%08X", (unsigned)ui);
     }
@@ -2462,6 +2510,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
 #endif
         InitializeCriticalSection(&g_lcs);
         g_self = h;
+        { wchar_t ev[8]; DWORD n = GetEnvironmentVariableW(L"WC3INV18_RESIDENT", ev, 8); g_resident = (n == 1 && ev[0] == L'1'); }
         InitializeCriticalSection(&g_hkcs);
         g_hk_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
         HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);

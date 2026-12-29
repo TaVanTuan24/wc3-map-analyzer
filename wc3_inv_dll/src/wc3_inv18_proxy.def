@@ -1,0 +1,19 @@
+LIBRARY version.dll
+EXPORTS
+  GetFileVersionInfoA = proxy_exp_GetFileVersionInfoA @1
+  GetFileVersionInfoByHandle = proxy_exp_GetFileVersionInfoByHandle @2
+  GetFileVersionInfoExA = proxy_exp_GetFileVersionInfoExA @3
+  GetFileVersionInfoExW = proxy_exp_GetFileVersionInfoExW @4
+  GetFileVersionInfoSizeA = proxy_exp_GetFileVersionInfoSizeA @5
+  GetFileVersionInfoSizeExA = proxy_exp_GetFileVersionInfoSizeExA @6
+  GetFileVersionInfoSizeExW = proxy_exp_GetFileVersionInfoSizeExW @7
+  GetFileVersionInfoSizeW = proxy_exp_GetFileVersionInfoSizeW @8
+  GetFileVersionInfoW = proxy_exp_GetFileVersionInfoW @9
+  VerFindFileA = proxy_exp_VerFindFileA @10
+  VerFindFileW = proxy_exp_VerFindFileW @11
+  VerInstallFileA = proxy_exp_VerInstallFileA @12
+  VerInstallFileW = proxy_exp_VerInstallFileW @13
+  VerLanguageNameA = proxy_exp_VerLanguageNameA @14
+  VerLanguageNameW = proxy_exp_VerLanguageNameW @15
+  VerQueryValueA = proxy_exp_VerQueryValueA @16
+  VerQueryValueW = proxy_exp_VerQueryValueW @17

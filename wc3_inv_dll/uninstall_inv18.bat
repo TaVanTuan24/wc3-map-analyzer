@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   GO CAI DAT WC3 INV14 v8.23 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
+echo   GO CAI DAT WC3 INV14 v8.26 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
 echo ============================================================
 echo.
 set "ROOT="
@@ -20,6 +20,7 @@ tasklist /fi "imagename eq Warcraft III.exe" 2>nul | find /i "Warcraft III.exe" 
   exit /b 1
 )
 if exist "%ROOT%\x86\version.dll" del /f /q "%ROOT%\x86\version.dll" && echo [OK] Da xoa x86\version.dll
+if exist "%ROOT%\x86\version_backup_truoc_inv18.dll" move /y "%ROOT%\x86\version_backup_truoc_inv18.dll" "%ROOT%\x86\version.dll" >nul && echo [OK] Da tra lai x86\version.dll truoc khi cai
 if exist "%ROOT%\x86\ClientSdk_orig.dll" (
   copy /y "%ROOT%\x86\ClientSdk_orig.dll" "%ROOT%\x86\ClientSdk.dll" >nul && del /f /q "%ROOT%\x86\ClientSdk_orig.dll" && echo [OK] Da khoi phuc x86\ClientSdk.dll goc
 )

@@ -102,7 +102,7 @@ function wc3sl_OnLoaded takes nothing returns nothing
             call DestroyTimer(wc3mm_uiMarkerTimer)
         endif
         set wc3mm_uiMarkerTimer = CreateTimer()
-        call TimerStart(wc3mm_uiMarkerTimer, 2.00, false, function wc3sl_MatchMarker)
+        call TimerStart(wc3mm_uiMarkerTimer, 0.30, false, function wc3sl_MatchMarker)
     endif
 endfunction
 

@@ -1091,7 +1091,7 @@ def test_v814_native_sources():
     assert "wc3qol_DllCall(78030 + wc3qol_Bit(not wc3mm_cdNumOff[lp]))" in ds
     na = fn(q, "wc3qol_NativeApply")
     assert "ModuloInteger(wc3qol_nativeMask, 2) == 1" in na and "ModuloInteger(wc3qol_nativeMask / 2, 2) == 1" in na
-    assert "if wc3qol_natHpOn then" in fn(q, "wc3qol_HpDraw") and "if wc3qol_natCdOn then" in fn(q, "wc3qol_CdDraw")
+    assert "if wc3qol_natHpOn or wc3qol_fbHold then" in fn(q, "wc3qol_HpDraw") and "if wc3qol_natCdOn or wc3qol_fbHold then" in fn(q, "wc3qol_CdDraw")
     # 3) DLL: ma JASS native, ClickMode, khong ghi .text trong phan native v8.14
     for c in ("7801", "78020", "78021", "78030", "78031", "78040"):
         assert ("case %s:" % c) in csrc, c
@@ -1122,7 +1122,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.23 ' in csrc
+    assert 'L("wc3_inv18 v8.26 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1188,15 +1188,17 @@ def test_v818_auto_attach_and_rehook():
     assert "v8.20" in ins and "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.23 ' in csrc
+    assert 'L("wc3_inv18 v8.26 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
         assert old not in csrc, old
     # v8.20: DLL chi song trong tran (CGameUI on dinh 1 s), kich hoat 1 lan, F9 = thu lai thu cong
-    assert "wait_stable_ui(1000, 8000)" in it and "Sleep(250);" in it
-    assert "activate_with_retries(ui," in it and "hooks installed: %d/%d" in csrc
-    assert "VK_F9" in it
+    # v8.26: on dinh 300 ms (marker da chung minh tran dang chay); vong trong tran nam trong match_session()
+    ms = csrc[csrc.index("static int match_session("):csrc.index("static unsigned long long self_ctime(")]
+    assert "wait_stable_ui(300, 8000)" in it and "Sleep(250);" in ms
+    assert "activate_with_retries(ui," in ms and "hooks installed: %d/%d" in csrc
+    assert "VK_F9" in ms
 
 
 def test_v819_cgameui_gated_idle():
@@ -1239,9 +1241,9 @@ def test_v820_match_scoped_dll():
     # JASS marker: 2 s sau khi tran bat dau, ghi file cuc bo
     mk = fn(qol, "wc3qol_MatchMarker")
     assert "PreloadGenClear()" in mk and "PreloadGenStart()" in mk and 'PreloadGenEnd("wc3inv18_match.pld")' in mk
-    assert "call TimerStart(wc3mm_uiMarkerTimer, 2.00, false, function wc3qol_MatchMarker)" in fn(qol, "wc3qol_Init")
+    assert "call TimerStart(wc3mm_uiMarkerTimer, 0.05, false, function wc3qol_MatchMarker)" in fn(qol, "wc3qol_Init")
     sl = open(os.path.join(CUI, "jass", "wc3sl_saveload.j"), encoding="utf-8").read()
-    assert "call TimerStart(wc3mm_uiMarkerTimer, 2.00, false, function wc3sl_MatchMarker)" in fn(sl, "wc3sl_OnLoaded")
+    assert "call TimerStart(wc3mm_uiMarkerTimer, 0.30, false, function wc3sl_MatchMarker)" in fn(sl, "wc3sl_OnLoaded")
     assert 'ExecuteFunc("wc3qol_MatchMarker")' in fn(sl, "wc3sl_MatchMarker")
     # launcher: thu muc lam viec x86, khong nap luc khoi dong, chi nap khi marker moi hon process
     lm = att[att.index("static int launch_mode("):att.index("static int watch_mode(")]
@@ -1257,7 +1259,7 @@ def test_v820_match_scoped_dll():
     assert "manual_attach(dll_path)" in att
     # DLL: chi song trong tran
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
-    assert it.index("wait_stable_ui(1000, 8000)") < it.index("activate_with_retries(")
+    assert it.index("wait_stable_ui(300, 8000)") < it.index("match_session(ui,")
     assert 'unload_self("not in a match")' in it and 'unload_self("match ended")' in it
     de = csrc[csrc.index("static int deactivate("):csrc.index("typedef HRESULT (WINAPI *sgkfp_t)")]
     assert "restore_hooks();" in de and "unsubclass()" in de and "veh_disarm();" in de and "g_quit = 1;" in de
@@ -1312,10 +1314,10 @@ def test_v821_explorer_launch():
     assert "n + 9 <= MAX_PATH" in att
     play = open(os.path.join(d, "Play_WC3_Inv18.bat"), "rb").read()
     assert b"v8.23" in play and b"--launch %*" in play and play.count(b"\\n") == play.count(b"\\r\\n")
-    assert "v8.23" in rd("install_inv18.bat") and "v8.23" in rd("AutoAttach_WC3_Inv18.bat")
+    assert "v8.26" in rd("install_inv18.bat") and "v8.23" in rd("AutoAttach_WC3_Inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.23 ' in rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.26 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1354,7 +1356,7 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.23 ' in csrc and csrc.startswith("// wc3_inv18 v8.23 ")
+    assert 'L("wc3_inv18 v8.26 ' in csrc and csrc.startswith("// wc3_inv18 v8.26 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr
@@ -1378,3 +1380,39 @@ def test_v822_extra_slot_stats_and_sell_price():
             ["git", "show", "a12fb18:wc3_inv_dll/wc3_hotkeys.ini"], cwd=ROOT)
         assert z22.read("wc3_inv18/wc3_hotkeys.ini") == historical_ini
         assert not any("test822" in n for n in z22.namelist())
+
+
+def test_v826_resident_proxy_and_fallback_hold():
+    """v8.26: x86\\version.dll tuy chon nap wc3_inv18.dll ngay khi mo game (resident, ngu yen o menu), marker 0.05 s /
+    0.30 s sau khi tai save, an so mau / cooldown JASS du phong toi da 5 s trong luc cho DLL."""
+    d = os.path.join(ROOT, "wc3_inv_dll")
+    csrc = open(os.path.join(d, "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
+    px = open(os.path.join(d, "src", "wc3_inv18_proxy.c"), encoding="utf-8").read()
+    qol = open(os.path.join(CUI, "jass", "wc3qol_qol.j"), encoding="utf-8").read()
+    glb = open(os.path.join(CUI, "jass", "wc3qol_globals.j"), encoding="utf-8").read()
+    fn = lambda t, n: re.search(r"^function %s takes.*?^endfunction" % n, t, re.S | re.M).group(0)
+    # proxy: resident mac dinh, che do marker / tat bang file, khong nap 2 lan
+    assert 'SetEnvironmentVariableW(L"WC3INV18_RESIDENT", L"1")' in px and 'SetEnvironmentVariableW(L"WC3INV18_RESIDENT", NULL)' in px
+    assert 'GetModuleHandleW(L"wc3_inv18.dll")' in px and "proxy_marker_mode.txt" in px and "proxy_off.txt" in px
+    assert "Sleep(100);" in px and "Sleep(1000)" not in px and "LoadLibraryW(g_moddll)" in px
+    # DLL resident: o menu chi doc thoi gian file marker, kich hoat theo marker, het tran -> ngu lai (khong unload)
+    rl = csrc[csrc.index("static void resident_loop("):csrc.index("static DWORD WINAPI init_thread")]
+    dorm = rl[rl.index("for (;;) { Sleep(100);"):rl.index("handled = m;")]
+    assert "marker_mtime()" in dorm and "resolve_once" not in dorm and "scan" not in dorm
+    assert rl.index("resolve_once();") > rl.index("for (;;) { Sleep(100);") and "unload_self" not in rl
+    assert "match_session(ui," in rl
+    it = csrc[csrc.index("static DWORD WINAPI init_thread"):csrc.index("BOOL WINAPI DllMain(")]
+    assert it.index("if (g_resident) { resident_loop(); return 0; }") < it.index("resolve_once();")
+    assert 'GetEnvironmentVariableW(L"WC3INV18_RESIDENT"' in csrc[csrc.index("BOOL WINAPI DllMain("):]
+    assert 'LoadLibraryW(L"shell32.dll")' in csrc
+    # JASS: giu so du phong
+    assert "constant integer wc3qol_FB_HOLD_TICKS = 20" in glb and "boolean wc3qol_fbHold = false" in glb
+    assert "call wc3qol_FbHoldStart()" in fn(qol, "wc3qol_Init") and 'call ExecuteFunc("wc3qol_FbHoldStart")' in fn(qol, "wc3sl_ResetQOL")
+    tk = fn(qol, "wc3qol_FbHoldTick")
+    assert "wc3qol_natCleared or wc3qol_fbTicks >= wc3qol_FB_HOLD_TICKS" in tk
+    en = fn(qol, "wc3qol_FbHoldEnd")
+    assert "call wc3qol_HpPick()" in en and "call wc3qol_CdDraw()" in en and "set wc3qol_fbHold = false" in en
+    assert "if wc3qol_natHpOn or wc3qol_fbHold then" in fn(qol, "wc3qol_HpPick")
+    assert "if wc3qol_probeT < 5 and not wc3qol_fbHold then" in fn(qol, "wc3qol_DllSync")
+    code = re.sub(r"(?m)//.*$", "", qol)
+    assert "BlzFrameSetLevel" not in code

@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.23 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.26 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
 echo   DLL nap tu ben ngoai (attach), KHONG dat DLL nao vao x86\
 echo ============================================================
 echo.
@@ -40,10 +40,17 @@ if not exist "%~dp0wc3_inv18\wc3_inv18.dll" (
 )
 
 rem --- Don dep DLL proxy cu trong x86\ (nguyen nhan mat danh sach map Custom Game) ---
+rem --- v8.26: x86\version.dll do install_autoload_inv18.bat cai (tuy chon) -> cap nhat; ban proxy cu khac -> xoa ---
+if exist "%X86DIR%\version.dll" if exist "%ROOT%\wc3_inv18\autoload_on.txt" (
+  if exist "%~dp0wc3_inv18\autoload\version.dll" copy /y "%~dp0wc3_inv18\autoload\version.dll" "%X86DIR%\version.dll" >nul
+  echo [OK] Tu dong nap mod ^(x86\version.dll^) dang bat - da cap nhat len v8.26
+  goto :after_version
+)
 if exist "%X86DIR%\version.dll" (
   del /f /q "%X86DIR%\version.dll"
   echo [OK] Da xoa x86\version.dll con sot lai tu ban cu
 )
+:after_version
 if exist "%X86DIR%\ClientSdk_orig.dll" (
   copy /y "%X86DIR%\ClientSdk_orig.dll" "%X86DIR%\ClientSdk.dll" >nul
   if errorlevel 1 (
@@ -159,9 +166,11 @@ if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 
 
 echo.
 echo ============================================================
-echo   CAI DAT XONG (v8.23 - tu dong nap DLL khi tran bat dau).
+echo   CAI DAT XONG (v8.26 - tu dong nap DLL khi tran bat dau).
+echo   TUY CHON MOI v8.26: chay install_autoload_inv18.bat de mod tu nap ngay khi mo game ^(x86\version.dll^),
+echo           so mau native hien ngay tu dau tran. Go: uninstall_autoload_inv18.bat
 echo   Cach 1: mo game bang Play_WC3_Inv18.bat trong thu muc goc game.
-echo           Main Menu / Custom Game: KHONG co DLL. DLL tu nap ~2 giay sau khi tran bat dau, het tran tu go ra.
+echo           Main Menu / Custom Game: KHONG co DLL. DLL tu nap ngay khi tran bat dau, het tran tu go ra.
 echo   Cach 2: chay AutoAttach_WC3_Inv18.bat, roi mo Warcraft III.exe nhu binh thuong.
 echo           De cua so AutoAttach chay trong luc choi.
 echo   Cach 3 (thu cong, nhu ban cu): vao tran roi chay wc3_inv18\wc3_inv18_attach.exe.
