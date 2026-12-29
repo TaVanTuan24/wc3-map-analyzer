@@ -791,9 +791,9 @@ function wc3mm_UtilRender takes integer pid returns nothing
         return
     endif
     if udh_ReviveOn[pid] then
-        set s = "Auto Revive: |cff00ff00ON|r (" + I2S(udh_ReviveChance[pid]) + "%)"
+        set s = "Revive: |cff00ff00ON|r " + I2S(udh_ReviveChance[pid]) + "%"
     else
-        set s = "Auto Revive: |cffff4040OFF|r"
+        set s = "Revive: |cffff4040OFF|r " + I2S(udh_ReviveChance[pid]) + "%"
     endif
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilRevBtn, s)
@@ -805,6 +805,15 @@ function wc3mm_UtilRender takes integer pid returns nothing
     endif
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilSmBtn, s)
+    endif
+    // v8.25: toc do Super Move (buoc moi 0.02s x 50 = don vi / giay)
+    if udh_SuperMoveStep[pid] > 0. then
+        set s = "|cffffcc00" + I2S(R2I(udh_SuperMoveStep[pid] * 50. + 0.5)) + "|r/s"
+    else
+        set s = "|cffffcc002500|r/s"
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilSmSpdTxt, s)
     endif
     set s = "Đang kéo: |cffffcc00" + I2S(KEOQUAI_n[pid]) + " / " + I2S(KEOQUAI_MAX_TYPES) + "|r loại"
     if GetLocalPlayer() == Player(pid) then
@@ -1221,6 +1230,15 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call udh_SetSuperMove(p, pid, udh_SuperMoveOn[pid])
     elseif act == 611 then
         call wc3mm_UtilToggleExtStats(p)
+    elseif act == 612 or act == 613 then
+        // v8.25: Super Move cham / nhanh hon 500 don vi/giay
+        set wc3mm_smReqPid = pid
+        if act == 612 then
+            set wc3mm_smReqDelta = -500
+        else
+            set wc3mm_smReqDelta = 500
+        endif
+        call ExecuteFunc("wc3mm_SmStep")
     elseif act == 620 then
         call wc3mm_UtilPull(p)
     elseif act == 621 then
@@ -3397,6 +3415,7 @@ endfunction
 
 // Tạo các frame của trang Tiện ích (gọi từ wc3mm_BuildUI, ngoài mọi khối GetLocalPlayer)
 function wc3mm_UtilBuildUI takes nothing returns nothing
+    local framehandle f
     set wc3mm_utilBox = wc3mm_MkBox("wc3mmUtilBox")
     // ---- Hàng tab: 4 tab, rộng 0.108, cách nhau 0.005 (0.026 .. 0.474) ----
     set wc3mm_tabBtn[1] = wc3mm_MkBtn(wc3mm_panel, "WC3MM_TabButton", "Chỉ số", 0.026, -0.052, 0.108, 0.03, 2)
@@ -3414,57 +3433,100 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
         set wc3mm_tabOn[3] = wc3mm_MkBtn(wc3mm_panel, "", "> Unit <", 0.252, -0.052, 0.108, 0.03, 4)
         set wc3mm_tabOn[4] = wc3mm_MkBtn(wc3mm_panel, "", "> Tiện ích <", 0.365, -0.052, 0.108, 0.03, 5)
     endif
-    // ---- Auto Revive ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aAuto Revive|r |cffb8a27a(-rev)|r", 0.026, -0.092, 0.16, 0.028)
-    set wc3mm_utilRevBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Auto Revive: OFF", 0.196, -0.092, 0.164, 0.028, 600)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-10%", 0.366, -0.092, 0.051, 0.028, 601)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+10%", 0.423, -0.092, 0.051, 0.028, 602)
-    // ---- Super Move ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aSuper Move|r |cffb8a27a(-smove)|r", 0.026, -0.124, 0.16, 0.028)
-    // v7.3: nut Super Move hep lai 0.164 -> 0.136, ben phai la nut kho phu cong chi so (giong hang DK tam y=-0.212)
-    set wc3mm_utilSmBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Super Move: OFF", 0.196, -0.124, 0.136, 0.028, 610)
-    set wc3mm_utilExtStatBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kho phụ +chỉ số: ON", 0.338, -0.124, 0.136, 0.028, 611)
+    // ---- v8.25: bo cuc moi theo nhom (Claude Opus 5.5 de xuat): 2 luoi cot 0.220 / 0.144, nut cao 0.026, tieu de 0.014 ----
+    // ---- v8.25: nen tung nhom (tao TRUOC cac nut de nam duoi, khong doi level frame); khong luu global -> bi bo cung wc3mm_utilBox khi tai save ----
+    set f = BlzCreateFrameByType("BACKDROP", "wc3mmUtilCard", wc3mm_utilBox, "", 0)
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.023, -0.086)
+    call BlzFrameSetSize(f, 0.226, 0.076)
+    call BlzFrameSetTexture(f, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
+    call BlzFrameSetAlpha(f, 210)
+    call BlzFrameSetEnable(f, false)
+    set f = BlzCreateFrameByType("BACKDROP", "wc3mmUtilCard", wc3mm_utilBox, "", 0)
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.251, -0.086)
+    call BlzFrameSetSize(f, 0.226, 0.076)
+    call BlzFrameSetTexture(f, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
+    call BlzFrameSetAlpha(f, 210)
+    call BlzFrameSetEnable(f, false)
+    set f = BlzCreateFrameByType("BACKDROP", "wc3mmUtilCard", wc3mm_utilBox, "", 0)
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.023, -0.164)
+    call BlzFrameSetSize(f, 0.454, 0.047)
+    call BlzFrameSetTexture(f, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
+    call BlzFrameSetAlpha(f, 210)
+    call BlzFrameSetEnable(f, false)
+    set f = BlzCreateFrameByType("BACKDROP", "wc3mmUtilCard", wc3mm_utilBox, "", 0)
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.023, -0.213)
+    call BlzFrameSetSize(f, 0.454, 0.105)
+    call BlzFrameSetTexture(f, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
+    call BlzFrameSetAlpha(f, 210)
+    call BlzFrameSetEnable(f, false)
+    set f = BlzCreateFrameByType("BACKDROP", "wc3mmUtilCard", wc3mm_utilBox, "", 0)
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.023, -0.320)
+    call BlzFrameSetSize(f, 0.226, 0.076)
+    call BlzFrameSetTexture(f, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
+    call BlzFrameSetAlpha(f, 210)
+    call BlzFrameSetEnable(f, false)
+    set f = BlzCreateFrameByType("BACKDROP", "wc3mmUtilCard", wc3mm_utilBox, "", 0)
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.251, -0.320)
+    call BlzFrameSetSize(f, 0.226, 0.076)
+    call BlzFrameSetTexture(f, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
+    call BlzFrameSetAlpha(f, 210)
+    call BlzFrameSetEnable(f, false)
+    set f = BlzCreateFrameByType("BACKDROP", "wc3mmUtilCard", wc3mm_utilBox, "", 0)
+    call BlzFrameSetPoint(f, FRAMEPOINT_TOPLEFT, wc3mm_panel, FRAMEPOINT_TOPLEFT, 0.023, -0.398)
+    call BlzFrameSetSize(f, 0.454, 0.076)
+    call BlzFrameSetTexture(f, "UI\\Widgets\\ToolTips\\Human\\human-tooltip-background.blp", 0, true)
+    call BlzFrameSetAlpha(f, 210)
+    call BlzFrameSetEnable(f, false)
+    // ---- Nhân vật (left) ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aNhân vật|r |cffb8a27a(-rev / -smove)|r", 0.026, -0.088, 0.220, 0.014)
+    set wc3mm_utilRevBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Revive: OFF", 0.026, -0.105, 0.112, 0.026, 600)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-10%", 0.142, -0.105, 0.050, 0.026, 601)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+10%", 0.196, -0.105, 0.050, 0.026, 602)
+    set wc3mm_utilSmBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Super Move: OFF", 0.026, -0.134, 0.112, 0.026, 610)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-", 0.142, -0.134, 0.022, 0.026, 612)
+    set wc3mm_utilSmSpdTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_LabelCenter", "2500/s", 0.167, -0.134, 0.054, 0.026)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+", 0.224, -0.134, 0.022, 0.026, 613)
+    // ---- Kho đồ & nút nhanh (right) ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aKho đồ & nút nhanh|r", 0.254, -0.088, 0.220, 0.014)
+    set wc3mm_utilExtStatBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kho phụ +chỉ số: ON", 0.254, -0.105, 0.220, 0.026, 611)
+    set wc3mm_utilBaloBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Balo: TẮT", 0.254, -0.134, 0.098, 0.026, 666)
+    set wc3mm_utilKhoBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Kho Unit: TẮT", 0.356, -0.134, 0.118, 0.026, 665)
     // ---- Kéo quái ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aKéo quái|r |cffb8a27a(-pull / -unpull)|r", 0.026, -0.155, 0.26, 0.022)
-    set wc3mm_utilPullTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.290, -0.155, 0.184, 0.022)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo loại chọn", 0.026, -0.180, 0.144, 0.028, 620)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.180, 0.144, 0.028, 621)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.180, 0.144, 0.028, 622)
-    // ---- v8.6: bo Shop Goblin (phim V) -> ban do truc tiep trong Balo F6 ----
-    // v8.11: nut "Nut Kho Unit: BAT / TAT" (act 665) giua hang, cung cot voi Super Move (0.196, rong 0.136)
-    // v8.12: nhan "Ban do (Balo F6)" -> nut "Nut Balo: BAT / TAT" (act 666, cung o 0.026..0.190); ca 2 nut mac dinh TAT
-    set wc3mm_utilBaloBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Balo: TẮT", 0.026, -0.212, 0.164, 0.028, 666)
-    set wc3mm_utilKhoBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Kho Unit: TẮT", 0.196, -0.212, 0.136, 0.028, 665)
-    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.338, -0.212, 0.136, 0.028, 631)
-    // ---- 4 thao tác unit ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.243, 0.30, 0.020)
-    // v8.2: Mo Map (Remove Fog) - nam ben phai nhan "Thao tac unit" (khe y -0.240 .. -0.265 giua 2 hang nut)
-    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.330, -0.241, 0.144, 0.023, 664)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo unit về Hero [->]", 0.026, -0.265, 0.220, 0.028, 640)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.265, 0.220, 0.028, 641)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.296, 0.220, 0.028, 642)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.296, 0.220, 0.028, 643)
-    // ---- Tạo đồ / unit + quét map ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aTạo|r |cffb8a27a(-create)|r", 0.026, -0.328, 0.072, 0.028)
-    set wc3mm_utilCreateEdit = wc3mm_MkEdit(wc3mm_utilBox, 0.100, -0.328, 0.066, 0.028, 510)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tạo", 0.170, -0.328, 0.046, 0.028, 650)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Item (-sitem)", 0.224, -0.328, 0.122, 0.028, 651)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Unit (-sunit)", 0.352, -0.328, 0.122, 0.028, 652)
-    // ---- v7.4: Camera xa / gan (-cam <so> / -cam 0) ----
-    set wc3mm_utilCamTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aCamera|r |cfff5e6b31650|r", 0.026, -0.360, 0.140, 0.028)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gần -200", 0.172, -0.360, 0.072, 0.028, 660)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xa +200", 0.248, -0.360, 0.068, 0.028, 661)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mặc định", 0.320, -0.360, 0.074, 0.028, 662)
-    set wc3mm_utilCamLockBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Khóa: OFF", 0.398, -0.360, 0.076, 0.028, 663)
-    // ---- v8.13: Chien dau + Phim tat (wc3_hotkeys.ini qua wc3_inv18.dll) - 2 hang, 3 cot 0.144 (giong hang Keo quai) ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aChiến đấu|r |cffb8a27a(phím tắt: wc3_inv18\\wc3_hotkeys.ini)|r", 0.026, -0.392, 0.448, 0.020)
-    set wc3mm_utilCdBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số Cooldown: BẬT", 0.026, -0.414, 0.144, 0.028, 667)
-    set wc3mm_utilHpBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số máu Unit: BẬT", 0.178, -0.414, 0.144, 0.028, 668)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nạp lại INI", 0.330, -0.414, 0.144, 0.028, 671)
-    set wc3mm_utilHkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Phím tắt: BẬT", 0.026, -0.446, 0.144, 0.028, 669)
-    set wc3mm_utilQcBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "QuickCast: BẬT", 0.178, -0.446, 0.144, 0.028, 670)
-    set wc3mm_utilHkTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.330, -0.446, 0.144, 0.028)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aKéo quái|r |cffb8a27a(-pull / -unpull)|r", 0.026, -0.166, 0.220, 0.014)
+    set wc3mm_utilPullTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.254, -0.166, 0.220, 0.014)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo loại chọn", 0.026, -0.183, 0.144, 0.026, 620)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.183, 0.144, 0.026, 621)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.183, 0.144, 0.026, 622)
+    // ---- Thao tác unit ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.215, 0.448, 0.014)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo unit về Hero [->]", 0.026, -0.232, 0.220, 0.026, 640)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.232, 0.220, 0.026, 641)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.261, 0.220, 0.026, 642)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.261, 0.220, 0.026, 643)
+    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.026, -0.290, 0.220, 0.026, 631)
+    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.254, -0.290, 0.220, 0.026, 664)
+    // ---- Tạo & quét (left) ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aTạo & quét|r |cffb8a27a(-create)|r", 0.026, -0.322, 0.220, 0.014)
+    set wc3mm_utilCreateEdit = wc3mm_MkEdit(wc3mm_utilBox, 0.026, -0.339, 0.130, 0.026, 510)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tạo", 0.160, -0.339, 0.086, 0.026, 650)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Item", 0.026, -0.368, 0.108, 0.026, 651)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Unit", 0.138, -0.368, 0.108, 0.026, 652)
+    // ---- Camera (phai); tieu de chinh la o gia tri, UtilRender ghi "Camera <so>" ----
+    set wc3mm_utilCamTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aCamera|r |cfff5e6b31650|r", 0.254, -0.322, 0.220, 0.014)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gần -200", 0.254, -0.339, 0.070, 0.026, 660)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xa +200", 0.328, -0.339, 0.070, 0.026, 661)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mặc định", 0.402, -0.339, 0.072, 0.026, 662)
+    set wc3mm_utilCamLockBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Khóa: OFF", 0.254, -0.368, 0.220, 0.026, 663)
+    // ---- Chiến đấu & phím tắt ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aChiến đấu & phím tắt|r |cffb8a27a(wc3_inv18\\wc3_hotkeys.ini)|r", 0.026, -0.400, 0.448, 0.014)
+    set wc3mm_utilCdBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số Cooldown: BẬT", 0.026, -0.417, 0.144, 0.026, 667)
+    set wc3mm_utilHpBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số máu Unit: BẬT", 0.178, -0.417, 0.144, 0.026, 668)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nạp lại INI", 0.330, -0.417, 0.144, 0.026, 671)
+    set wc3mm_utilHkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Phím tắt: BẬT", 0.026, -0.446, 0.144, 0.026, 669)
+    set wc3mm_utilQcBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "QuickCast: BẬT", 0.178, -0.446, 0.144, 0.026, 670)
+    set wc3mm_utilHkTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.330, -0.446, 0.144, 0.026)
     call BlzFrameSetVisible(wc3mm_utilBox, false)
+    set f = null
 endfunction
 
 function wc3mm_BuildUI takes nothing returns nothing
@@ -4908,6 +4970,8 @@ function wc3mm_Init takes nothing returns nothing
     call TriggerAddAction(cc, function wc3mm_CamOnChat)
     call TriggerAddAction(cf, function wc3mm_FogOnChat)
     set cf = null
+    // v8.25: Super Move toc do (-smove <toc do>, nap wc3mm_smove.pld)
+    call ExecuteFunc("wc3mm_SmInit")
     call wc3mm_InitUI()
     set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
@@ -4953,6 +5017,149 @@ function wc3mm_BootArm takes nothing returns nothing
     endif
     set wc3mm_bootArmed = true
     call TimerStart(CreateTimer(), 0.00, false, function wc3mm_BootTimer)
+endfunction
+
+//===========================================================================
+// wc3mm v8.25 - Super Move: chinh toc do (F7 > Tien ich nut - / + va chat -smove <500..10000>).
+// udh_SuperMoveStep[pid] = so don vi nhay moi 0.02s -> toc do = step x 50 don vi/giay (mac dinh 50 = 2500/s).
+// Gia tri duoc nho trong CustomMapData\wc3mm_smove.pld (file cuc bo); chi nap lai khi chi co 1 nguoi choi
+// (tranh lech dong bo nhieu nguoi). Save game giu nguyen gia tri vi udh_SuperMoveStep nam trong save.
+//===========================================================================
+function wc3mm_SmSpeed takes integer pid returns integer
+    if udh_SuperMoveStep[pid] <= 0. then
+        return 2500
+    endif
+    return R2I(udh_SuperMoveStep[pid] * 50. + 0.5)
+endfunction
+
+function wc3mm_SmSave takes integer pid returns nothing
+    if GetLocalPlayer() == Player(pid) then
+        call PreloadGenClear()
+        call PreloadGenStart()
+        call Preload("\")\ncall SetPlayerName(Player(27), \"wc3smv" + I2S(wc3mm_SmSpeed(pid)) + "\")\n//")
+        call PreloadGenEnd("wc3mm_smove.pld")
+    endif
+endfunction
+
+function wc3mm_SmSet takes integer pid, integer spd, boolean save returns nothing
+    if spd < 500 then
+        set spd = 500
+    elseif spd > 10000 then
+        set spd = 10000
+    endif
+    set udh_SuperMoveStep[pid] = I2R(spd) / 50.
+    if udh_SuperMoveMinDist[pid] <= 0. then
+        set udh_SuperMoveMinDist[pid] = 600.
+    endif
+    if save then
+        call wc3mm_SmSave(pid)
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 5.0, "|cffe8c46a[Mod Menu]|r Tốc độ Super Move: |cffffcc00" + I2S(spd) + "|r đơn vị/giây (500 - 10000, mặc định 2500)")
+    endif
+    if wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
+endfunction
+
+function wc3mm_SmStep takes nothing returns nothing
+    call wc3mm_SmSet(wc3mm_smReqPid, wc3mm_SmSpeed(wc3mm_smReqPid) + wc3mm_smReqDelta, true)
+endfunction
+
+// chat "-smove" / "-smove off" / "-smove <so>". Player(0): udh_OnChat van bat / tat nhu cu, o day chi doi toc do.
+// v8.25: udh_* chi nhan lenh cua Player(0) -> map de nguoi choi o slot khac (vd Darky LE) thi -smove khong chay;
+// voi pid != 0 wc3mm tu bat / tat bang chinh udh_SetSuperMove.
+function wc3mm_SmOnChat takes nothing returns nothing
+    local string s = GetEventPlayerChatString()
+    local player p = GetTriggerPlayer()
+    local integer pid = GetPlayerId(p)
+    local string arg = ""
+    local integer v
+    if s != "-smove" and SubString(s, 0, 7) != "-smove " then
+        set s = null
+        set p = null
+        return
+    endif
+    if StringLength(s) > 7 then
+        set arg = SubString(s, 7, StringLength(s))
+    endif
+    if pid != 0 then
+        call udh_SetSuperMove(p, pid, arg == "off")
+    endif
+    set v = S2I(arg)
+    if v > 0 then
+        call wc3mm_SmSet(pid, v, true)
+    elseif wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
+    set s = null
+    set arg = null
+    set p = null
+endfunction
+
+function wc3mm_SmHuman takes integer i returns boolean
+    return GetPlayerController(Player(i)) == MAP_CONTROL_USER and GetPlayerSlotState(Player(i)) == PLAYER_SLOT_STATE_PLAYING
+endfunction
+
+function wc3mm_SmLoad takes nothing returns nothing
+    local integer i = 0
+    local integer n = 0
+    local integer who = -1
+    local string old
+    local string s
+    call DestroyTimer(GetExpiredTimer())
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if udh_SuperMoveStep[i] <= 0. then
+            set udh_SuperMoveStep[i] = 50.
+        endif
+        if udh_SuperMoveMinDist[i] <= 0. then
+            set udh_SuperMoveMinDist[i] = 600.
+        endif
+        if wc3mm_SmHuman(i) then
+            set n = n + 1
+            set who = i
+        endif
+        set i = i + 1
+    endloop
+    if n != 1 then
+        return
+    endif
+    set old = GetPlayerName(Player(27))
+    call Preloader("wc3mm_smove.pld")
+    set s = GetPlayerName(Player(27))
+    if s != old then
+        call SetPlayerName(Player(27), old)
+    endif
+    if SubString(s, 0, 6) == "wc3smv" then
+        set i = S2I(SubString(s, 6, StringLength(s)))
+        if i >= 500 and i <= 10000 then
+            call wc3mm_SmSet(who, i, false)
+        endif
+    endif
+    set old = null
+    set s = null
+endfunction
+
+function wc3mm_SmInit takes nothing returns nothing
+    local trigger t = CreateTrigger()
+    local trigger o = CreateTrigger()
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if wc3mm_SmHuman(i) then
+            call TriggerRegisterPlayerChatEvent(t, Player(i), "-smove", false)
+            // Player(0) da co udh_InitTrig_SuperMove; cac slot khac dung chung udh_OnPointOrder / udh_SuperMoveTick
+            if i != 0 then
+                call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER, null)
+            endif
+        endif
+        set i = i + 1
+    endloop
+    call TriggerAddAction(t, function wc3mm_SmOnChat)
+    call TriggerAddAction(o, function udh_OnPointOrder)
+    // sau udh_InitTrig_SuperMove (dat step 50) moi nap gia tri da luu
+    call TimerStart(CreateTimer(), 0.50, false, function wc3mm_SmLoad)
+    set t = null
+    set o = null
 endfunction
 
 function wc3sl_ResetMM takes nothing returns nothing
@@ -5012,6 +5219,7 @@ function wc3sl_ResetMM takes nothing returns nothing
     set wc3mm_utilBox = null
     set wc3mm_utilRevBtn = null
     set wc3mm_utilSmBtn = null
+    set wc3mm_utilSmSpdTxt = null
     set wc3mm_utilPullTxt = null
     set wc3mm_utilCreateEdit = null
     set wc3mm_uCtrlBtn = null

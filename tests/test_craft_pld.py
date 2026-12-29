@@ -955,7 +955,7 @@ def test_v811_autocast_fix_glow_revert_and_f7_kho_toggle():
     # F7 bat / tat nut Kho
     assert "boolean array wc3mm_uvBtnOff" in mg and "framehandle wc3mm_utilKhoBtn = null" in mg
     assert not re.search(r"wc3uv_w+", mm.replace('"wc3uv_BtnToggleReq"', ""))   # F7 khong phu thuoc module wc3uv
-    assert '"Nút Kho Unit: TẮT", 0.196, -0.212, 0.136, 0.028, 665)' in fn(mm, "wc3mm_UtilBuildUI")   # v8.12: mac dinh TAT
+    assert '"Nút Kho Unit: TẮT", 0.356, -0.134, 0.118, 0.026, 665)' in fn(mm, "wc3mm_UtilBuildUI")   # v8.12: mac dinh TAT
     assert 'ExecuteFunc("wc3uv_BtnToggleReq")' in fn(mm, "wc3mm_UtilClick")
     assert "set wc3mm_uvBtnOff[i] = true" in fn(uv, "wc3uv_Init") and "set wc3mm_uvReady = true" in fn(uv, "wc3uv_Init")   # v8.12: mac dinh TAT
     ab_uv = fn(uv, "wc3uv_ApplyBtnLocal")
@@ -990,7 +990,7 @@ def test_v812_balo_button_minimap_f7_default_off_and_autocast_learn():
     assert "set wc3mm_bpBtnOff[i] = true" in fn(bp, "wc3bp_Init") and "set wc3mm_uvBtnOff[i] = true" in fn(uv, "wc3uv_Init")
     assert "call wc3bp_ApplyBtnLocal()" in fn(bp, "wc3bp_BuildUI") and "boolean array wc3mm_bpBtnOff" in mg
     ub = fn(mm, "wc3mm_UtilBuildUI")
-    assert '"Nút Balo: TẮT", 0.026, -0.212, 0.164, 0.028, 666)' in ub and '"Nút Kho Unit: TẮT", 0.196, -0.212, 0.136, 0.028, 665)' in ub
+    assert '"Nút Balo: TẮT", 0.254, -0.134, 0.098, 0.026, 666)' in ub and '"Nút Kho Unit: TẮT", 0.356, -0.134, 0.118, 0.026, 665)' in ub
     assert 'ExecuteFunc("wc3bp_BtnToggleReq")' in fn(mm, "wc3mm_UtilClick") and "function wc3bp_BtnToggleReq takes nothing returns nothing" in bp
     assert not re.search(r"\bwc3bp_\w+", re.sub(r'"[^"\n]*"', '""', nocom(mm)))
     # 4) Auto-Cast

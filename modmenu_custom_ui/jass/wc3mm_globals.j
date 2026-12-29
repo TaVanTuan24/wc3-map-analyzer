@@ -242,4 +242,8 @@
     integer wc3mm_nativeMask = -1
     // ---- wc3mm_ v8.17: pid truyen cho wc3mm_SyncModalHud (ExecuteFunc tu wc3mm_SyncModalHudReq) khi mo / dong F7
     integer wc3mm_modalPid = -1
+    // ---- wc3mm_ v8.25: Super Move toc do (udh_SuperMoveStep x50 = don vi/giay), o hien so trong F7 > Tien ich
+    framehandle wc3mm_utilSmSpdTxt = null
+    integer wc3mm_smReqPid = 0
+    integer wc3mm_smReqDelta = 0
     // ===== end wc3mm =====
