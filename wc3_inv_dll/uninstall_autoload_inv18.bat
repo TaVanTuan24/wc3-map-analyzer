@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   WC3 INV14 v8.28 - GO TUY CHON TU DONG NAP MOD (x86\version.dll)
+echo   WC3 INV14 v8.29 - GO TUY CHON TU DONG NAP MOD (x86\version.dll)
 echo ============================================================
 echo.
 set "ROOT="
@@ -34,6 +34,6 @@ if not exist "%X86DIR%\version.dll" if exist "%X86DIR%\version_backup_truoc_inv1
 )
 if exist "%ROOT%\wc3_inv18\autoload_on.txt" del /f /q "%ROOT%\wc3_inv18\autoload_on.txt"
 echo.
-echo   Mod van con nhung KHONG tu nap nua ^(v8.28 khong con launcher / attach^). Bat lai: chay install_inv18.bat.
+echo   Mod van con nhung KHONG tu nap nua ^(v8.29 khong con launcher / attach^). Bat lai: chay install_inv18.bat.
 pause
 exit /b 0

@@ -1,4 +1,4 @@
-// wc3_inv18 v8.28 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.29 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -1486,6 +1486,19 @@ static int g_hk_click_ms = 30, g_hk_qc_ms = 35, g_hk_move = 1, g_hk_sendinput = 
 static volatile LONG g_hk_jass_on = 1, g_qc_jass_on = 1, g_hk_modal = 0, g_hk_chat = 0, g_hk_imm = 0;
 static volatile DWORD g_hk_last_jass = 0, g_hk_chat_t = 0;
 static HWND g_hk_hwnd; static WNDPROC g_hk_oldproc;
+/* v8.29: F5 in-game hotkey editor (JASS wc3qol). 8 action keys set by JASS (8000000 + a*4096 + mods*256 + vk, vk 0 = none);
+   a pressed action key is queued and read by JASS (8100003 -> BR_FLAG | a), which runs it through BlzSendSyncData.
+   F5 (no ALT / CTRL) always queues a = 8 = open / close the editor itself (also while it is open; not while capturing a key).
+   Key capture: 8100000 start, 8100001 cancel, 8100002 read (BR_FLAG | mods<<8 | vk, 0 = still waiting); the captured key is swallowed.
+   8200000 + mods*256 + vk -> 1000 + (index+1) of a wc3_hotkeys.ini binding using that key (1000 = free).
+   77982 / 77983: a window with an edit box (F7 / F8 / F5 editor) closed / open -> actions blocked, Enter does not toggle chat. */
+#define ACT_N 8
+#define BR_CAPTURE 10
+#define BR_ACTQ 11
+#define BR_CONFLICT 12
+static hkbind g_act[ACT_N];
+static volatile LONG g_cap_on, g_cap_res, g_hk_tmodal, g_conf_res;
+static volatile LONG g_actq[16]; static volatile LONG g_actq_h, g_actq_t;
 static CRITICAL_SECTION g_hkcs;
 static unsigned char g_hk_eaten[256]; static int g_hk_eat_char;
 #define HKQ 16
@@ -1628,8 +1641,35 @@ static int hk_load(const char *why) {
     L("[native] INI: HpText=%d CooldownText=%d HpFontSize=%.4f HpOffsetY=%.4f HpPosition=%s HpColor=%08X CdFontSize=%.4f CdColor=%08X", ihp, icd, ihh, ihy, iab ? "above" : "center", (unsigned)ihc, ich, (unsigned)icc);
     return cnt;
 }
+static int hk_ini_conflict(WORD vk, BYTE mods) {
+    for (int i = 0; i < HK_NSLOT; i++) if (g_hk[i].vk && g_hk[i].vk == vk && (g_hk[i].mods & 7) == (mods & 7)) return i;
+    return -1;
+}
 static int hk_jass_code(u32 s) {
+    if (s >= 8000000u && s < 8000000u + ACT_N * 4096u) {             /* v8.29 action key */
+        int a = (int)((s - 8000000u) / 4096u), r = (int)((s - 8000000u) % 4096u);
+        EnterCriticalSection(&g_hkcs);
+        g_act[a].vk = (WORD)(r & 0xFF); g_act[a].mods = (BYTE)((r >> 8) & 7); g_act[a].qc = 0;
+        LeaveCriticalSection(&g_hkcs);
+        T("[actions] #%d -> vk %02X mods %d", a, r & 0xFF, (r >> 8) & 7);
+        g_hk_last_jass = GetTickCount();
+        return 1;
+    }
+    if (s == 8100000u) { g_cap_res = 0; MemoryBarrier(); g_cap_on = 1; return 1; }
+    if (s == 8100001u) { g_cap_on = 0; g_cap_res = 0; return 1; }
+    if (s == 8100002u) { g_mouse_poll_armed = BR_CAPTURE; return 1; }
+    if (s == 8100003u) { g_hk_last_jass = GetTickCount(); g_mouse_poll_armed = BR_ACTQ; return 1; }
+    if (s >= 8200000u && s < 8204096u) {
+        int r = (int)(s - 8200000u);
+        EnterCriticalSection(&g_hkcs);
+        g_conf_res = 1000 + hk_ini_conflict((WORD)(r & 0xFF), (BYTE)((r >> 8) & 7)) + 1;
+        LeaveCriticalSection(&g_hkcs);
+        g_mouse_poll_armed = BR_CONFLICT;
+        return 1;
+    }
     switch (s) {
+    case 77982: g_hk_tmodal = 0; break;
+    case 77983: g_hk_tmodal = 1; break;
     case 77950: g_hk_jass_on = 0; break;
     case 77951: g_hk_jass_on = 1; break;
     case 77960: g_qc_jass_on = 0; break;
@@ -1685,14 +1725,53 @@ static void hk_push(int i) {
     g_hkq[t] = i; MemoryBarrier(); g_hkq_t = nt;
     if (g_hk_ev) SetEvent(g_hk_ev);
 }
+static int act_active(void) {
+    DWORD now = GetTickCount();
+    if (g_hk_chat && now - g_hk_chat_t > 30000) g_hk_chat = 0;
+    if (!g_hk_jass_on || g_hk_tmodal || g_hk_chat || g_cap_on) return 0;
+    if (!g_hk_last_jass || now - g_hk_last_jass > 1500) return 0;
+    return 1;
+}
+static int act_find(WORD vk, BYTE mods) {
+    int i, loose = -1;
+    for (i = 0; i < ACT_N; i++) {
+        if (!g_act[i].vk || g_act[i].vk != vk || (g_act[i].mods & 3) != (mods & 3)) continue;
+        if (g_act[i].mods & 4) { if (mods & 4) return i; continue; }
+        if (!(mods & 4)) return i;
+        if (loose < 0) loose = i;
+    }
+    return loose;
+}
+static void act_push(int a) {
+    LONG t = g_actq_t, nt = (t + 1) % 16;
+    if (nt == g_actq_h) return;
+    g_actq[t] = a; MemoryBarrier(); g_actq_t = nt;
+    T("[actions] key -> action #%d queued", a);
+}
+static int is_mod_vk(WORD vk) {
+    return vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_LCONTROL ||
+           vk == VK_RCONTROL || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN;
+}
 static LRESULT CALLBACK hk_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     if (!g_match_active) return CallWindowProcW(g_hk_oldproc, h, msg, wp, lp);   /* v8.20: inert outside a match */
     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
         WORD vk = (WORD)(wp & 0xFF);
         if (!(lp & HK_MARK)) {
             int rep = (lp & ((LPARAM)1 << 30)) != 0, i;
+            if (g_cap_on && !is_mod_vk(vk)) {                       /* v8.29: F5 editor waits for a key -> capture + swallow */
+                if (!rep) { g_cap_res = (LONG)(vk | ((LONG)hk_mods_now() << 8)); MemoryBarrier(); g_cap_on = 0; L("[actions] captured vk %02X mods %d", vk, hk_mods_now()); }
+                g_hk_eaten[vk] = 1;
+                g_hk_eat_char = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0;
+                return 0;
+            }
+            if (vk == VK_F5 && !(hk_mods_now() & 3) && g_hk_last_jass && GetTickCount() - g_hk_last_jass <= 1500) {
+                /* v8.29: OSKEY_F5 never reaches JASS on 1.31.1 -> the DLL catches F5 and queues action 8 (open / close the F5 editor) */
+                if (!rep) act_push(8);
+                g_hk_eaten[vk] = 1; g_hk_eat_char = 0;
+                return 0;
+            }
             if (g_hk_chat) g_hk_chat_t = GetTickCount();
-            if (vk == VK_RETURN && !rep) { if (!g_hk_modal && g_hk_last_jass && GetTickCount() - g_hk_last_jass <= 1500) { g_hk_chat = !g_hk_chat; g_hk_chat_t = GetTickCount(); } }
+            if (vk == VK_RETURN && !rep) { if (!g_hk_tmodal && g_hk_last_jass && GetTickCount() - g_hk_last_jass <= 1500) { g_hk_chat = !g_hk_chat; g_hk_chat_t = GetTickCount(); } }
             else if (vk == VK_ESCAPE) g_hk_chat = 0;
             else if (hk_active()) {
                 EnterCriticalSection(&g_hkcs);
@@ -1700,6 +1779,17 @@ static LRESULT CALLBACK hk_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 LeaveCriticalSection(&g_hkcs);
                 if (i >= 0) {
                     if (!rep) hk_push(i);
+                    g_hk_eaten[vk] = 1;
+                    g_hk_eat_char = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0;
+                    return 0;
+                }
+            }
+            if (vk != VK_RETURN && vk != VK_ESCAPE && act_active()) {   /* v8.29: F5 action keys */
+                EnterCriticalSection(&g_hkcs);
+                i = act_find(vk, hk_mods_now());
+                LeaveCriticalSection(&g_hkcs);
+                if (i >= 0) {
+                    if (!rep) act_push(i);
                     g_hk_eaten[vk] = 1;
                     g_hk_eat_char = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0;
                     return 0;
@@ -1715,12 +1805,21 @@ static LRESULT CALLBACK hk_wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     } else if (msg == WM_XBUTTONDOWN || msg == WM_XBUTTONUP) {
         WORD vk = HIWORD(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2;
         if (msg == WM_XBUTTONUP) { if (g_hk_eaten[vk]) { g_hk_eaten[vk] = 0; return TRUE; } }
-        else if (hk_active()) {
-            int i;
-            EnterCriticalSection(&g_hkcs);
-            i = hk_find(vk, hk_mods_now());
-            LeaveCriticalSection(&g_hkcs);
-            if (i >= 0) { hk_push(i); g_hk_eaten[vk] = 1; return TRUE; }
+        else if (g_cap_on) { g_cap_res = (LONG)(vk | ((LONG)hk_mods_now() << 8)); MemoryBarrier(); g_cap_on = 0; g_hk_eaten[vk] = 1; return TRUE; }
+        else {
+            int i = -1;
+            if (hk_active()) {
+                EnterCriticalSection(&g_hkcs);
+                i = hk_find(vk, hk_mods_now());
+                LeaveCriticalSection(&g_hkcs);
+                if (i >= 0) { hk_push(i); g_hk_eaten[vk] = 1; return TRUE; }
+            }
+            if (act_active()) {
+                EnterCriticalSection(&g_hkcs);
+                i = act_find(vk, hk_mods_now());
+                LeaveCriticalSection(&g_hkcs);
+                if (i >= 0) { act_push(i); g_hk_eaten[vk] = 1; return TRUE; }
+            }
         }
     }
     return CallWindowProcW(g_hk_oldproc, h, msg, wp, lp);
@@ -1820,7 +1919,14 @@ static u32 bridge_query(LONG mode) {
     if (mode == BR_RCARD) return rcard_poll();
     if (mode == BR_LCARD) return lcard_poll();
     if (mode == BR_HKSTAT) return g_hk_file_ok ? (u32)(1000 + g_hk_nbind) : 999u;   /* v8.13 hotkeys status */
-    if (mode == BR_NATSTAT) return nat_status();                                      /* v8.14 native status */
+    if (mode == BR_NATSTAT) return nat_status();
+    if (mode == BR_CAPTURE) { LONG r = g_cap_res; if (!r) return 0; g_cap_res = 0; return BR_FLAG | (u32)(r & 0xFFFF); }   /* v8.29 */
+    if (mode == BR_ACTQ) {
+        if (g_actq_h == g_actq_t) return 0;
+        LONG a = g_actq[g_actq_h]; MemoryBarrier(); g_actq_h = (g_actq_h + 1) % 16;
+        return BR_FLAG | (u32)a;
+    }
+    if (mode == BR_CONFLICT) return (u32)g_conf_res;                                      /* v8.14 native status */
     if (mode == BR_PRICE) return g_price_val >= 0 ? (BR_FLAG | (u32)(g_price_val > 0x3FFFFFFF ? 0x3FFFFFFF : g_price_val)) : 0u;   /* v8.22 */
     if (mode == BR_ASPECT) {
         if (!game_client(NULL, &W, &H)) return 0;
@@ -2305,6 +2411,8 @@ static int activate_match(uintptr_t ui, const char *why) {
     L("[match] CGameUI=%08X -> hooks installed: %d/%d", (unsigned)ui, n, N_HOOKS_END);
     if (n != N_HOOKS_END) { restore_hooks(); veh_disarm(); return 0; }
     if (!g_hk_th) { g_quit = 0; g_hk_th = CreateThread(NULL, 0, hk_thread, NULL, 0, NULL); }
+    /* v8.29: new match -> F5 action keys come again from JASS */
+    memset(g_act, 0, sizeof g_act); g_cap_on = 0; g_cap_res = 0; g_hk_tmodal = 0; g_actq_h = g_actq_t;
     g_hooked_ui = ui;
     MemoryBarrier();
     g_match_active = 1;
@@ -2458,7 +2566,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.28 (resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.29 (F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

@@ -83,4 +83,34 @@
     framehandle wc3bp_tip = null
     framehandle wc3bp_tipTxt = null
     integer array wc3bp_btnCnt
+    // v8.29 wc3bp_: Sap xep A-Z (do ban duoc truoc, cung loai canh nhau) / Huy do (BAT: danh dau nhieu o Balo + Xac nhan huy) / Nhat do nhanh (800 quanh Hero, -nhat)
+    boolean array wc3bp_delOn
+    item array wc3bp_delIt
+    framehandle array wc3bp_sDel
+    framehandle array wc3bp_sDelX
+    framehandle wc3bp_delBtn = null
+    framehandle wc3bp_delOkBtn = null
+    framehandle wc3bp_pickBtn = null
+    constant integer wc3bp_SRT_W = 8
+    hashtable wc3bp_srtH = null
+    boolean wc3bp_srtByteMode = true
+    integer wc3bp_srtColl = 0
+    integer wc3bp_srtN = 0
+    integer wc3bp_srtFrom = 0
+    integer wc3bp_srtTo = 0
+    item array wc3bp_srtI
+    boolean array wc3bp_srtV
+    boolean array wc3bp_srtM
+    integer array wc3bp_srtG
+    integer array wc3bp_srtT
+    integer array wc3bp_srtK
+    integer array wc3bp_srtO
+    constant real wc3bp_QP_RANGE = 800.0
+    constant integer wc3bp_QP_MAX = 60
+    item array wc3bp_qpI
+    integer wc3bp_qpN = 0
+    real wc3bp_qpX = 0.0
+    real wc3bp_qpY = 0.0
+    boolean wc3bp_qpQuiet = false
+    integer wc3bp_qpReqPid = -1
     // ===== end wc3bp =====

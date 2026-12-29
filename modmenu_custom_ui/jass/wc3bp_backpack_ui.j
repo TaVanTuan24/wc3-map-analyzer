@@ -524,6 +524,853 @@ function wc3bp_Price takes item it returns integer
     return -1
 endfunction
 
+// ---------------------------------------------------------------- v8.29 sap xep A-Z
+function wc3bp_SrtB takes string s, integer v returns nothing
+    local integer h = StringHash(s)
+    if HaveSavedInteger(wc3bp_srtH, 0, h) and LoadInteger(wc3bp_srtH, 0, h) != v then
+        set wc3bp_srtColl = wc3bp_srtColl + 1
+    endif
+    call SaveInteger(wc3bp_srtH, 0, h, v)
+endfunction
+
+// Bang ky tu: (0, StringHash(1 byte)) -> byte (ASCII cach / so / chu; byte tiep theo UTF-8 0x80..0xBF);
+// (1, ma ASCII) -> thu tu; (2, StringHash(chu co dau 2 / 3 byte)) -> thu tu (StringHash khong phan biet hoa / thuong).
+// 1.31: SubString cua 1 byte dau UTF-8 dung rieng bi hong (moi byte dau cho cung 1 hash) -> doc ca ky tu 2 / 3 byte.
+function wc3bp_SrtInit takes nothing returns nothing
+    local string s = " 0123456789abcdefghijklmnopqrstuvwxyz"
+    local integer i = 0
+    local integer v
+    if wc3bp_srtH != null then
+        set s = null
+        return
+    endif
+    set wc3bp_srtH = InitHashtable()
+    loop
+        exitwhen i >= 37
+        if i == 0 then
+            set v = 32
+        elseif i <= 10 then
+            set v = 47 + i
+        else
+            set v = 86 + i
+        endif
+        call wc3bp_SrtB(SubString(s, i, i + 1), v)
+        set i = i + 1
+    endloop
+    set s = "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
+    set wc3bp_srtByteMode = StringLength(s) == 128
+    set i = 0
+    loop
+        exitwhen i >= 64 or not wc3bp_srtByteMode
+        call wc3bp_SrtB(SubString(s, 2 * i + 1, 2 * i + 2), 128 + i)
+        set i = i + 1
+    endloop
+    call SaveInteger(wc3bp_srtH, 1, 32, 1)
+    call SaveInteger(wc3bp_srtH, 1, 48, 10)
+    call SaveInteger(wc3bp_srtH, 1, 49, 11)
+    call SaveInteger(wc3bp_srtH, 1, 50, 12)
+    call SaveInteger(wc3bp_srtH, 1, 51, 13)
+    call SaveInteger(wc3bp_srtH, 1, 52, 14)
+    call SaveInteger(wc3bp_srtH, 1, 53, 15)
+    call SaveInteger(wc3bp_srtH, 1, 54, 16)
+    call SaveInteger(wc3bp_srtH, 1, 55, 17)
+    call SaveInteger(wc3bp_srtH, 1, 56, 18)
+    call SaveInteger(wc3bp_srtH, 1, 57, 19)
+    call SaveInteger(wc3bp_srtH, 1, 97, 100)
+    call SaveInteger(wc3bp_srtH, 1, 98, 104)
+    call SaveInteger(wc3bp_srtH, 1, 99, 108)
+    call SaveInteger(wc3bp_srtH, 1, 100, 112)
+    call SaveInteger(wc3bp_srtH, 1, 101, 116)
+    call SaveInteger(wc3bp_srtH, 1, 102, 120)
+    call SaveInteger(wc3bp_srtH, 1, 103, 124)
+    call SaveInteger(wc3bp_srtH, 1, 104, 128)
+    call SaveInteger(wc3bp_srtH, 1, 105, 132)
+    call SaveInteger(wc3bp_srtH, 1, 106, 136)
+    call SaveInteger(wc3bp_srtH, 1, 107, 140)
+    call SaveInteger(wc3bp_srtH, 1, 108, 144)
+    call SaveInteger(wc3bp_srtH, 1, 109, 148)
+    call SaveInteger(wc3bp_srtH, 1, 110, 152)
+    call SaveInteger(wc3bp_srtH, 1, 111, 156)
+    call SaveInteger(wc3bp_srtH, 1, 112, 160)
+    call SaveInteger(wc3bp_srtH, 1, 113, 164)
+    call SaveInteger(wc3bp_srtH, 1, 114, 168)
+    call SaveInteger(wc3bp_srtH, 1, 115, 172)
+    call SaveInteger(wc3bp_srtH, 1, 116, 176)
+    call SaveInteger(wc3bp_srtH, 1, 117, 180)
+    call SaveInteger(wc3bp_srtH, 1, 118, 184)
+    call SaveInteger(wc3bp_srtH, 1, 119, 188)
+    call SaveInteger(wc3bp_srtH, 1, 120, 192)
+    call SaveInteger(wc3bp_srtH, 1, 121, 196)
+    call SaveInteger(wc3bp_srtH, 1, 122, 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("À"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Á"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Â"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ã"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ä"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Å"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ç"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("È"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("É"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ê"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ë"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ì"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Í"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Î"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ï"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ñ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ò"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ó"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ô"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Õ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ö"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ù"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ú"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Û"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ü"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ý"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("à"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("á"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("â"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ã"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ä"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("å"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ç"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("è"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("é"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ê"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ë"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ì"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("í"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("î"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ï"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ñ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ò"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ó"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ô"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("õ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ö"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ù"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ú"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("û"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ü"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ý"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ÿ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ā"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ā"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ă"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ă"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ą"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ą"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ć"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ć"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĉ"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĉ"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ċ"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ċ"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Č"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("č"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ď"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ď"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Đ"), 113)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("đ"), 113)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ē"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ē"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĕ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĕ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ė"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ė"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ę"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ę"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ě"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ě"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĝ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĝ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ğ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ğ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ġ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ġ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ģ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ģ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĥ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĥ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĩ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĩ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ī"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ī"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĭ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĭ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Į"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("į"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("İ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĵ"), 136)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĵ"), 136)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ķ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ķ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ĺ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ĺ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ļ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ļ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ľ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ľ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ń"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ń"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ņ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ņ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ň"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ň"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ō"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ō"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ŏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ŏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ő"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ő"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ŕ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ŕ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ŗ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ŗ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ř"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ř"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ś"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ś"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ŝ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ŝ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ş"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ş"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Š"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("š"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ţ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ţ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ť"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ť"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ũ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ũ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ū"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ū"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ŭ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ŭ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ů"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ů"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ű"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ű"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ų"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ų"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ŵ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ŵ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ŷ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ŷ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ÿ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ź"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ź"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ż"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ż"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ž"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ž"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ơ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ơ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ư"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ư"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǎ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǎ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǐ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǐ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǒ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǒ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǔ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǔ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǖ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǖ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǘ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǘ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǚ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǚ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǜ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǜ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǟ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǟ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǡ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǡ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǧ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǧ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǩ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǩ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǫ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǫ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǭ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǭ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǰ"), 136)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǵ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǵ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǹ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǹ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ǻ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ǻ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȁ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȁ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȃ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȃ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȅ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȅ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȇ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȇ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȉ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȉ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȋ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȋ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȍ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȍ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȑ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȑ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȓ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȓ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȕ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȕ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȗ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȗ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ș"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ș"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ț"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ț"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȟ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȟ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȧ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȧ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȩ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȩ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȫ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȫ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȭ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȭ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȯ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȯ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȱ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȱ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ȳ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ȳ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḁ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḁ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḃ"), 104)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḃ"), 104)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḅ"), 104)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḅ"), 104)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḇ"), 104)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḇ"), 104)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḉ"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḉ"), 108)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḋ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḋ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḍ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḍ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḏ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḏ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḑ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḑ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḓ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḓ"), 112)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḕ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḕ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḗ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḗ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḙ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḙ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḛ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḛ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḝ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḝ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḟ"), 120)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḟ"), 120)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḡ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḡ"), 124)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḣ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḣ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḥ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḥ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḧ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḧ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḩ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḩ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḫ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḫ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḭ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḭ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḯ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḯ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḱ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḱ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḳ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḳ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḵ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḵ"), 140)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḷ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḷ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḹ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḹ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḻ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḻ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḽ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḽ"), 144)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ḿ"), 148)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ḿ"), 148)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṁ"), 148)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṁ"), 148)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṃ"), 148)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṃ"), 148)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṅ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṅ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṇ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṇ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṉ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṉ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṋ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṋ"), 152)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṍ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṍ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṑ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṑ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṓ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṓ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṕ"), 160)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṕ"), 160)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṗ"), 160)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṗ"), 160)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṙ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṙ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṛ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṛ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṝ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṝ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṟ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṟ"), 168)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṡ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṡ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṣ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṣ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṥ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṥ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṧ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṧ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṩ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṩ"), 172)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṫ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṫ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṭ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṭ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṯ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṯ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṱ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṱ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṳ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṳ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṵ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṵ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṷ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṷ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṹ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṹ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṻ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṻ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṽ"), 184)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṽ"), 184)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ṿ"), 184)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ṿ"), 184)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẁ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẁ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẃ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẃ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẅ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẅ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẇ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẇ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẉ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẉ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẋ"), 192)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẋ"), 192)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẍ"), 192)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẍ"), 192)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẏ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẏ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẑ"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẑ"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẓ"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẓ"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẕ"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẕ"), 200)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẖ"), 128)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẗ"), 176)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẘ"), 188)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẙ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ạ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ạ"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ả"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ả"), 100)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ấ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ấ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ầ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ầ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẩ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẩ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẫ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẫ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ậ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ậ"), 102)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ắ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ắ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ằ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ằ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẳ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẳ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẵ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẵ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ặ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ặ"), 101)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẹ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẹ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẻ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẻ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ẽ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ẽ"), 116)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ế"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ế"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ề"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ề"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ể"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ể"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ễ"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ễ"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ệ"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ệ"), 117)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỉ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỉ"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ị"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ị"), 132)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ọ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ọ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỏ"), 156)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ố"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ố"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ồ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ồ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ổ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ổ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỗ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỗ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ộ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ộ"), 157)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ớ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ớ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ờ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ờ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ở"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ở"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỡ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỡ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ợ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ợ"), 158)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ụ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ụ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ủ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ủ"), 180)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ứ"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ứ"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ừ"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ừ"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ử"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ử"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ữ"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ữ"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ự"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ự"), 181)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỳ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỳ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỵ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỵ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỷ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỷ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("Ỹ"), 196)
+    call SaveInteger(wc3bp_srtH, 2, StringHash("ỹ"), 196)
+    set s = null
+endfunction
+
+function wc3bp_SrtByte takes string s, integer i returns integer
+    local integer h = StringHash(SubString(s, i, i + 1))
+    if HaveSavedInteger(wc3bp_srtH, 0, h) then
+        return LoadInteger(wc3bp_srtH, 0, h)
+    endif
+    return -1
+endfunction
+
+// khoa ten item t: toi da 16 ky tu co nghia, 2 ky tu / so nguyen (15 bit moi ky tu) -> wc3bp_srtK[t * 8 .. t * 8 + 7]
+// thu tu: cach 1, so 10..19, chu 100 + 4 x chu cai + bien the (a < ă < â, d < đ, e < ê, o < ô < ơ, u < ư; bo dau thanh),
+// ky tu 2 byte khac 600.., ky tu 3 byte (chu Han...) 1000 + 12 bit thap cua ma; ky hieu ASCII bo qua
+function wc3bp_SrtKey takes integer t, string s returns nothing
+    local integer n = StringLength(s)
+    local integer i = 0
+    local integer j
+    local integer k = 0
+    local integer w = 0
+    local integer b
+    local integer h
+    local integer o
+    local string c
+    loop
+        exitwhen w >= wc3bp_SRT_W
+        set wc3bp_srtK[t * wc3bp_SRT_W + w] = 0
+        set w = w + 1
+    endloop
+    loop
+        exitwhen i >= n or k >= 2 * wc3bp_SRT_W
+        set c = SubString(s, i, i + 1)
+        set o = -1
+        if c == "|" then
+            set c = StringCase(SubString(s, i + 1, i + 2), false)
+            if c == "c" then
+                set i = i + 10
+            elseif c == "r" or c == "n" then
+                set i = i + 2
+            else
+                set i = i + 1
+            endif
+        else
+            set b = wc3bp_SrtByte(s, i)
+            if b >= 0 and b < 128 then
+                set o = LoadInteger(wc3bp_srtH, 1, b)
+                set i = i + 1
+            elseif b >= 128 then
+                set i = i + 1
+            else
+                // byte dau UTF-8 (hoac ky hieu ASCII): do dai = 1 + so byte tiep theo
+                set j = i + 1
+                loop
+                    exitwhen j >= n or j >= i + 4 or wc3bp_SrtByte(s, j) < 128
+                    set j = j + 1
+                endloop
+                set h = StringHash(SubString(s, i, j))
+                if HaveSavedInteger(wc3bp_srtH, 2, h) then
+                    set o = LoadInteger(wc3bp_srtH, 2, h)
+                elseif j - i == 2 then
+                    set o = 600 + wc3bp_SrtByte(s, i + 1) - 128
+                elseif j - i == 3 then
+                    set o = 1000 + (wc3bp_SrtByte(s, i + 1) - 128) * 64 + wc3bp_SrtByte(s, i + 2) - 128
+                elseif j - i == 4 then
+                    set o = 5200
+                endif
+                set i = j
+            endif
+        endif
+        if o > 0 then
+            set w = t * wc3bp_SRT_W + k / 2
+            if ModuloInteger(k, 2) == 0 then
+                set wc3bp_srtK[w] = o * 32768
+            else
+                set wc3bp_srtK[w] = wc3bp_srtK[w] + o
+            endif
+            set k = k + 1
+        endif
+    endloop
+    set c = null
+endfunction
+
+// ExecuteFunc (luong rieng, ngan sach lenh JASS rieng): khoa cho item wc3bp_srtFrom .. wc3bp_srtTo - 1
+function wc3bp_SrtKeys takes nothing returns nothing
+    local integer t = wc3bp_srtFrom
+    loop
+        exitwhen t >= wc3bp_srtTo
+        call wc3bp_SrtKey(t, GetItemName(wc3bp_srtI[t]))
+        set t = t + 1
+    endloop
+endfunction
+
+function wc3bp_SrtLess takes integer a, integer b returns boolean
+    local integer w = 0
+    local integer ka
+    local integer kb
+    if wc3bp_srtG[a] != wc3bp_srtG[b] then
+        return wc3bp_srtG[a] < wc3bp_srtG[b]
+    endif
+    loop
+        exitwhen w >= wc3bp_SRT_W
+        set ka = wc3bp_srtK[a * wc3bp_SRT_W + w]
+        set kb = wc3bp_srtK[b * wc3bp_SRT_W + w]
+        if ka != kb then
+            return ka < kb
+        endif
+        set w = w + 1
+    endloop
+    if wc3bp_srtT[a] != wc3bp_srtT[b] then
+        return wc3bp_srtT[a] < wc3bp_srtT[b]
+    endif
+    return a < b
+endfunction
+
+// ExecuteFunc: sap xep chen (on dinh) tren wc3bp_srtO[0 .. wc3bp_srtN - 1]
+function wc3bp_SrtRun takes nothing returns nothing
+    local integer i = 1
+    local integer j
+    local integer v
+    loop
+        exitwhen i >= wc3bp_srtN
+        set v = wc3bp_srtO[i]
+        set j = i - 1
+        loop
+            exitwhen j < 0
+            exitwhen not wc3bp_SrtLess(v, wc3bp_srtO[j])
+            set wc3bp_srtO[j + 1] = wc3bp_srtO[j]
+            set j = j - 1
+        endloop
+        set wc3bp_srtO[j + 1] = v
+        set i = i + 1
+    endloop
+endfunction
+
+// Sap xep ca 90 o: do ban duoc (IsItemPawnable) truoc, roi theo ten A-Z (bo ma mau), cung loai canh nhau. Giu wc3bp_invul + dau Huy do.
+function wc3bp_SortAll takes integer pid returns nothing
+    local integer b = pid * wc3bp_SLOTS
+    local integer s = 0
+    local integer n = 0
+    local integer t
+    local item it
+    call wc3bp_Sweep(pid)
+    if wc3bp_srtH == null then
+        call ExecuteFunc("wc3bp_SrtInit")
+    endif
+    loop
+        exitwhen s >= wc3bp_SLOTS
+        set it = wc3bp_items[b + s]
+        if it != null then
+            set wc3bp_srtI[n] = it
+            set wc3bp_srtV[n] = wc3bp_invul[b + s]
+            set wc3bp_srtM[n] = wc3bp_delIt[b + s] == it
+            if IsItemPawnable(it) then
+                set wc3bp_srtG[n] = 0
+            else
+                set wc3bp_srtG[n] = 1
+            endif
+            set wc3bp_srtT[n] = GetItemTypeId(it)
+            set wc3bp_srtO[n] = n
+            set n = n + 1
+        endif
+        set s = s + 1
+    endloop
+    set wc3bp_srtN = n
+    set wc3bp_srtFrom = 0
+    loop
+        exitwhen wc3bp_srtFrom >= n
+        set wc3bp_srtTo = wc3bp_srtFrom + 30
+        if wc3bp_srtTo > n then
+            set wc3bp_srtTo = n
+        endif
+        call ExecuteFunc("wc3bp_SrtKeys")
+        set wc3bp_srtFrom = wc3bp_srtTo
+    endloop
+    call ExecuteFunc("wc3bp_SrtRun")
+    set s = 0
+    loop
+        exitwhen s >= wc3bp_SLOTS
+        if s < n then
+            set t = wc3bp_srtO[s]
+            set wc3bp_items[b + s] = wc3bp_srtI[t]
+            set wc3bp_invul[b + s] = wc3bp_srtV[t]
+            if wc3bp_srtM[t] then
+                set wc3bp_delIt[b + s] = wc3bp_srtI[t]
+            else
+                set wc3bp_delIt[b + s] = null
+            endif
+        else
+            set wc3bp_items[b + s] = null
+            set wc3bp_invul[b + s] = false
+            set wc3bp_delIt[b + s] = null
+        endif
+        set s = s + 1
+    endloop
+    set s = 0
+    loop
+        exitwhen s >= n
+        set wc3bp_srtI[s] = null
+        set s = s + 1
+    endloop
+    set it = null
+endfunction
+
+// ---------------------------------------------------------------- v8.29 Huy do (che do BAT: danh dau nhieu o Balo, ca 3 trang)
+// dau hop le khi wc3bp_delIt[o] == item dang o o do (item roi Balo / doi cho -> dau tu mat)
+function wc3bp_DelMarked takes integer pid, integer s returns boolean
+    local item it = wc3bp_delIt[pid * wc3bp_SLOTS + s]
+    local boolean ok = it != null and it == wc3bp_Get(pid, s)
+    set it = null
+    return ok
+endfunction
+
+// so mon dang danh dau (ham thuan, dung khi ve)
+function wc3bp_DelCount takes integer pid returns integer
+    local integer s = 0
+    local integer c = 0
+    loop
+        exitwhen s >= wc3bp_SLOTS
+        if wc3bp_delIt[pid * wc3bp_SLOTS + s] != null and wc3bp_DelMarked(pid, s) then
+            set c = c + 1
+        endif
+        set s = s + 1
+    endloop
+    return c
+endfunction
+
+function wc3bp_DelClear takes integer pid returns nothing
+    local integer s = 0
+    loop
+        exitwhen s >= wc3bp_SLOTS
+        set wc3bp_delIt[pid * wc3bp_SLOTS + s] = null
+        set s = s + 1
+    endloop
+endfunction
+
+// bo dau cua item da roi Balo (dong bo)
+function wc3bp_DelSweep takes integer pid returns nothing
+    local integer s = 0
+    loop
+        exitwhen s >= wc3bp_SLOTS
+        if wc3bp_delIt[pid * wc3bp_SLOTS + s] != null and not wc3bp_DelMarked(pid, s) then
+            set wc3bp_delIt[pid * wc3bp_SLOTS + s] = null
+        endif
+        set s = s + 1
+    endloop
+endfunction
+
+function wc3bp_DelConfirm takes integer pid returns nothing
+    local integer s = 0
+    local integer c = 0
+    local integer b = pid * wc3bp_SLOTS
+    local item it
+    if not wc3bp_delOn[pid] then
+        call wc3bp_Msg(pid, "Bật |cffff5050Hủy đồ|r trước, bấm các ô Balo cần hủy rồi bấm Xác nhận hủy.")
+        return
+    endif
+    loop
+        exitwhen s >= wc3bp_SLOTS
+        if wc3bp_delIt[b + s] != null then
+            if wc3bp_DelMarked(pid, s) then
+                set it = wc3bp_items[b + s]
+                set wc3bp_items[b + s] = null
+                set wc3bp_invul[b + s] = false
+                call RemoveItem(it)
+                set c = c + 1
+            endif
+            set wc3bp_delIt[b + s] = null
+        endif
+        set s = s + 1
+    endloop
+    set wc3bp_sel[pid] = -1
+    if c == 0 then
+        call wc3bp_Msg(pid, "Chưa đánh dấu món nào. Bấm các ô Balo cần hủy (ô có dấu |cffff2020X|r đỏ) rồi bấm Xác nhận hủy.")
+    else
+        call wc3bp_Msg(pid, "|cffff5050Đã hủy vĩnh viễn " + I2S(c) + " món|r khỏi Balo (" + I2S(wc3bp_Count(pid)) + "/90).")
+    endif
+    set it = null
+endfunction
+
 function wc3bp_Render takes integer pid returns nothing
     local unit u
     local item it
@@ -561,7 +1408,11 @@ function wc3bp_Render takes integer pid returns nothing
         loop
             exitwhen k >= wc3bp_PER_PAGE
             call wc3bp_SetSlot(k, wc3bp_Get(pid, pg * wc3bp_PER_PAGE + k))
-            call BlzFrameSetVisible(wc3bp_sSel[k], wc3bp_sel[pid] == pg * wc3bp_PER_PAGE + k)
+            call BlzFrameSetVisible(wc3bp_sSel[k], wc3bp_sel[pid] == pg * wc3bp_PER_PAGE + k and not wc3bp_delOn[pid])
+            if wc3bp_sDel[k] != null then
+                call BlzFrameSetVisible(wc3bp_sDel[k], wc3bp_delOn[pid] and wc3bp_DelMarked(pid, pg * wc3bp_PER_PAGE + k))
+                call BlzFrameSetVisible(wc3bp_sDelX[k], wc3bp_delOn[pid] and wc3bp_DelMarked(pid, pg * wc3bp_PER_PAGE + k))
+            endif
             set k = k + 1
         endloop
         // 14 o Hero: 100..105 = C1..C6, 106..113 = P1..P8
@@ -623,7 +1474,19 @@ function wc3bp_Render takes integer pid returns nothing
             endif
             call BlzFrameSetText(wc3bp_body, body)
         endif
-        if wc3bp_sellOn[pid] then
+        // v8.29: Huy do BAT/TAT + so mon da danh dau
+        set k = wc3bp_DelCount(pid)
+        if wc3bp_delOn[pid] then
+            call BlzFrameSetText(wc3bp_delBtn, "|cffff5050Hủy đồ: BẬT|r")
+            call BlzFrameSetText(wc3bp_delOkBtn, "|cffff5050Xác nhận hủy (" + I2S(k) + ")|r")
+        else
+            call BlzFrameSetText(wc3bp_delBtn, "Hủy đồ: TẮT")
+            call BlzFrameSetText(wc3bp_delOkBtn, "|cff808080Xác nhận hủy|r")
+        endif
+        if wc3bp_delOn[pid] then
+            call BlzFrameSetText(wc3bp_sellBtn, "Bán đồ: TẮT")
+            call BlzFrameSetText(wc3bp_hint, "|cffff7777Hủy đồ BẬT:|r bấm ô Balo (cả 3 trang) để đánh dấu / bỏ dấu.|n|cffffd700Đã chọn " + I2S(k) + " món.|r|nBấm |cffff5050Xác nhận hủy|r = xóa vĩnh viễn.")
+        elseif wc3bp_sellOn[pid] then
             call BlzFrameSetText(wc3bp_sellBtn, "|cffff5050Bán đồ: BẬT|r")
             call BlzFrameSetText(wc3bp_hint, "|cffff7777Bán đồ BẬT:|r bấm ô Balo / C / P = bán ngay cho Shop (giá của map).|nĐồ không bán được: giữ lại.|nBấm nút lần nữa = TẮT.")
         else
@@ -649,11 +1512,99 @@ function wc3bp_PickInto takes unit u, item it returns boolean
         return UnitAddItem(u, it)
     endif
     if pid >= 0 and pid < bj_MAX_PLAYERS and wc3bp_StoreFrom(pid, null, it) then
+        if wc3bp_qpQuiet then
+            return true
+        endif
         call wc3bp_Msg(pid, "Kho chính + kho phụ đầy: đã cất |cffffd700" + GetItemName(it) + "|r vào Balo (" + I2S(wc3bp_Count(pid)) + "/90). Mở bằng nút Balo (bật trong F7 > Tiện ích) hoặc gõ -balo.")
         call wc3bp_Render(pid)
         return true
     endif
     return false
+endfunction
+
+// ---------------------------------------------------------------- v8.29 nhat do nhanh quanh Hero (nut Balo / -nhat / phim tat F5, mac dinh X)
+function wc3bp_QpFilter takes nothing returns boolean
+    local item it = GetFilterItem()
+    local real dx
+    local real dy
+    if wc3bp_qpN < wc3bp_QP_MAX and wc3bp_ItemAlive(it) and IsItemVisible(it) and not IsItemOwned(it) then
+        set dx = GetItemX(it) - wc3bp_qpX
+        set dy = GetItemY(it) - wc3bp_qpY
+        if dx * dx + dy * dy <= wc3bp_QP_RANGE * wc3bp_QP_RANGE then
+            set wc3bp_qpI[wc3bp_qpN] = it
+            set wc3bp_qpN = wc3bp_qpN + 1
+        endif
+    endif
+    set it = null
+    return false
+endfunction
+
+// Nhat moi item mat dat (hien, chua co chu, khong phai item mod dang an) trong 800 quanh Hero: kho chinh -> kho phu -> Balo
+function wc3bp_QuickPick takes integer pid returns nothing
+    local unit h
+    local rect r
+    local integer i = 0
+    local integer got = 0
+    local integer fail = 0
+    local integer bp0
+    if pid < 0 or pid >= bj_MAX_PLAYERS then
+        return
+    endif
+    set h = wc3bp_Hero(pid)
+    if h == null or GetWidgetLife(h) <= 0.405 then
+        set h = KEOQUAI_FirstHero(Player(pid))
+    endif
+    if h == null or GetUnitTypeId(h) == 0 or GetWidgetLife(h) <= 0.405 or UnitInventorySize(h) <= 0 then
+        call wc3bp_Msg(pid, "Nhặt đồ: không có Hero còn sống (có túi đồ) để nhặt.")
+        set h = null
+        return
+    endif
+    set wc3bp_qpX = GetUnitX(h)
+    set wc3bp_qpY = GetUnitY(h)
+    set wc3bp_qpN = 0
+    set r = Rect(wc3bp_qpX - wc3bp_QP_RANGE, wc3bp_qpY - wc3bp_QP_RANGE, wc3bp_qpX + wc3bp_QP_RANGE, wc3bp_qpY + wc3bp_QP_RANGE)
+    call EnumItemsInRect(r, Filter(function wc3bp_QpFilter), null)
+    call RemoveRect(r)
+    set bp0 = wc3bp_Count(pid)
+    set wc3bp_qpQuiet = true
+    loop
+        exitwhen i >= wc3bp_qpN
+        if wc3bp_ItemAlive(wc3bp_qpI[i]) and not IsItemOwned(wc3bp_qpI[i]) and IsItemVisible(wc3bp_qpI[i]) then
+            if wc3bp_PickInto(h, wc3bp_qpI[i]) then
+                set got = got + 1
+            else
+                set fail = fail + 1
+            endif
+        endif
+        set wc3bp_qpI[i] = null
+        set i = i + 1
+    endloop
+    set wc3bp_qpQuiet = false
+    set wc3bp_qpN = 0
+    if got == 0 and fail == 0 then
+        call wc3bp_Msg(pid, "Nhặt đồ: không có đồ dưới đất trong bán kính 800 quanh |cffffd700" + GetUnitName(h) + "|r.")
+    else
+        set i = wc3bp_Count(pid) - bp0
+        if fail > 0 then
+            call wc3bp_Msg(pid, "Nhặt đồ: đã nhặt |cffffd700" + I2S(got) + "|r món (vào Balo: " + I2S(i) + "). |cffff7777Còn " + I2S(fail) + " món không nhặt được (đầy).|r")
+        else
+            call wc3bp_Msg(pid, "Nhặt đồ: đã nhặt |cffffd700" + I2S(got) + "|r món (vào Balo: " + I2S(i) + ").")
+        endif
+    endif
+    call wc3bp_Render(pid)
+    set h = null
+    set r = null
+endfunction
+
+// dich ExecuteFunc (module khac nam truoc wc3bp)
+function wc3bp_QuickPickReq takes nothing returns nothing
+    local integer pid = wc3bp_qpReqPid
+    set wc3bp_qpReqPid = -1
+    call wc3bp_QuickPick(pid)
+endfunction
+
+function wc3bp_OnPickChat takes nothing returns nothing
+    call wc3bp_QuickPick(GetPlayerId(GetTriggerPlayer()))
 endfunction
 
 function wc3bp_PkRemove takes integer i returns nothing
@@ -1455,6 +2406,8 @@ endfunction
 function wc3bp_Close takes integer pid returns nothing
     set wc3mm_bpOpen[pid] = false
     set wc3bp_sellOn[pid] = false
+    set wc3bp_delOn[pid] = false
+    call wc3bp_DelClear(pid)
     set wc3bp_hov[pid] = -1
     if wc3bp_panel != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3bp_panel, false)
@@ -1482,6 +2435,8 @@ function wc3bp_Open takes integer pid returns nothing
     call wc3bp_Sweep(pid)
     set wc3mm_bpOpen[pid] = true
     set wc3bp_sellOn[pid] = false
+    set wc3bp_delOn[pid] = false
+    call wc3bp_DelClear(pid)
     set wc3bp_hov[pid] = -1
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3bp_panel, true)
@@ -1524,12 +2479,50 @@ function wc3bp_OnClick takes nothing returns nothing
     elseif a == 1 then
         call wc3bp_Close(pid)
     elseif a == 2 then
-        call wc3bp_Compact(pid)
+        // v8.29: sap xep that: do ban duoc truoc, ten A-Z, cung loai canh nhau (truoc day chi don o trong)
+        if wc3bp_slItem[pid] != null then
+            call wc3bp_Msg(pid, "Đang bán món trước, đợi chút rồi bấm Sắp xếp lại.")
+        else
+            call wc3bp_SortAll(pid)
+            set wc3bp_sel[pid] = -1
+            call wc3bp_Msg(pid, "Đã sắp xếp Balo: đồ bán được lên đầu, theo tên A-Z, đồ giống nhau cạnh nhau (" + I2S(wc3bp_Count(pid)) + "/90).")
+        endif
+    elseif a == 23 then
+        // v8.29: Huy do BAT/TAT (tat Ban do; bat / tat deu xoa dau cu)
+        set wc3bp_delOn[pid] = not wc3bp_delOn[pid]
+        call wc3bp_DelClear(pid)
         set wc3bp_sel[pid] = -1
-        call wc3bp_Msg(pid, "Đã sắp xếp Balo (" + I2S(wc3bp_Count(pid)) + "/90).")
+        if wc3bp_delOn[pid] then
+            set wc3bp_sellOn[pid] = false
+            call wc3bp_Msg(pid, "|cffff5050Hủy đồ: BẬT|r - bấm các ô Balo cần hủy (cả 3 trang), rồi bấm Xác nhận hủy. Tắt / đóng Balo = bỏ hết dấu.")
+        else
+            call wc3bp_Msg(pid, "Hủy đồ: TẮT (đã bỏ hết dấu).")
+        endif
+    elseif a == 25 then
+        call wc3bp_DelConfirm(pid)
+    elseif a == 24 then
+        call wc3bp_QuickPick(pid)
+    elseif wc3bp_delOn[pid] and a >= 100 and a < 100 + wc3bp_PER_PAGE then
+        set s = wc3bp_page[pid] * wc3bp_PER_PAGE + a - 100
+        set it = wc3bp_Get(pid, s)
+        if it == null then
+            call wc3bp_Msg(pid, "Ô này đang trống.")
+        elseif wc3bp_DelMarked(pid, s) then
+            set wc3bp_delIt[pid * wc3bp_SLOTS + s] = null
+            call wc3bp_Msg(pid, "Bỏ dấu |cffffd700" + GetItemName(it) + "|r. Đã chọn " + I2S(wc3bp_DelCount(pid)) + " món.")
+        else
+            set wc3bp_delIt[pid * wc3bp_SLOTS + s] = it
+            call wc3bp_Msg(pid, "Đánh dấu hủy |cffffd700" + GetItemName(it) + "|r. |cffff5050Đã chọn " + I2S(wc3bp_DelCount(pid)) + " món.|r")
+        endif
+    elseif wc3bp_delOn[pid] and a >= 200 and a < 200 + 6 + wc3mm_INV_EXT then
+        call wc3bp_Msg(pid, "Hủy đồ chỉ chọn được ô Balo. Cất đồ của Hero vào Balo trước (tắt Hủy đồ rồi bấm ô C / P).")
     elseif a == 3 then
         set wc3bp_sellOn[pid] = not wc3bp_sellOn[pid]
         set wc3bp_sel[pid] = -1
+        if wc3bp_sellOn[pid] and wc3bp_delOn[pid] then
+            set wc3bp_delOn[pid] = false
+            call wc3bp_DelClear(pid)
+        endif
         if wc3bp_sellOn[pid] then
             call wc3bp_Msg(pid, "|cffff5050Bán đồ: BẬT|r - bấm 1 ô Balo / C / P để bán ngay (giá của map). Đóng Balo sẽ tự TẮT.")
         else
@@ -1700,6 +2693,9 @@ function wc3bp_Tick takes nothing returns nothing
         if wc3bp_sweepT >= 8 then
             call wc3bp_Sweep(pid)
         endif
+        if wc3bp_delOn[pid] then
+            call wc3bp_DelSweep(pid)
+        endif
         set s = wc3bp_shop[pid]
         if s != null and (GetUnitTypeId(s) == 0 or GetWidgetLife(s) <= 0.405) then
             set wc3bp_shop[pid] = null
@@ -1819,6 +2815,22 @@ function wc3bp_MkSlot takes integer k, real x, real y, real sz, integer act retu
     call BlzFrameSetTextAlignment(wc3bp_sChg[k], TEXT_JUSTIFY_BOTTOM, TEXT_JUSTIFY_RIGHT)
     call BlzFrameSetEnable(wc3bp_sChg[k], false)
     call BlzFrameSetText(wc3bp_sChg[k], "")
+    // v8.29: dau Huy do (chi o Balo): lop do mo + chu X do
+    if k < 100 then
+        set wc3bp_sDel[k] = BlzCreateFrameByType("BACKDROP", "wc3bpDel", wc3bp_panel, "", 0)
+        call BlzFrameSetAllPoints(wc3bp_sDel[k], wc3bp_sBg[k])
+        call BlzFrameSetTexture(wc3bp_sDel[k], "ReplaceableTextures\\TeamColor\\TeamColor00.blp", 0, true)
+        call BlzFrameSetAlpha(wc3bp_sDel[k], 110)
+        call BlzFrameSetEnable(wc3bp_sDel[k], false)
+        call BlzFrameSetVisible(wc3bp_sDel[k], false)
+        set wc3bp_sDelX[k] = BlzCreateFrameByType("TEXT", "wc3bpDelX", wc3bp_panel, "", 0)
+        call BlzFrameSetAllPoints(wc3bp_sDelX[k], wc3bp_sBg[k])
+        call BlzFrameSetTextAlignment(wc3bp_sDelX[k], TEXT_JUSTIFY_MIDDLE, TEXT_JUSTIFY_CENTER)
+        call BlzFrameSetScale(wc3bp_sDelX[k], 2.0)
+        call BlzFrameSetText(wc3bp_sDelX[k], "|cffff2020X|r")
+        call BlzFrameSetEnable(wc3bp_sDelX[k], false)
+        call BlzFrameSetVisible(wc3bp_sDelX[k], false)
+    endif
 endfunction
 
 // Cua so 0.62 x 0.40 (x = 0.09..0.71, y = 0.185..0.585): nam tren thanh 8 o phu (y <= 0.1825), cung vung F7 / F8.
@@ -1915,10 +2927,14 @@ function wc3bp_BuildUI takes nothing returns nothing
     call BlzFrameSetVisible(wc3bp_selIcon, false)
     set wc3bp_selName = wc3bp_MkText("WC3MM_Label", "", 0.342, -0.054, 0.254, 0.018)
     set wc3bp_selInfo = wc3bp_MkText("WC3MM_Label", "", 0.342, -0.072, 0.254, 0.018)
-    set wc3bp_body = wc3bp_MkText("WC3MM_TooltipBody", "", 0.300, -0.096, 0.296, 0.136)
-    set wc3bp_actBtn[0] = wc3bp_MkBtn("WC3MM_ActionButton", "-> Kho chính", 0.300, -0.240, 0.096, 0.026, 20)
-    set wc3bp_actBtn[1] = wc3bp_MkBtn("WC3MM_ActionButton", "-> Kho phụ", 0.400, -0.240, 0.096, 0.026, 21)
-    set wc3bp_actBtn[2] = wc3bp_MkBtn("WC3MM_ActionButton", "Thả ra đất", 0.500, -0.240, 0.096, 0.026, 22)
+    set wc3bp_body = wc3bp_MkText("WC3MM_TooltipBody", "", 0.300, -0.096, 0.296, 0.108)
+    set wc3bp_actBtn[0] = wc3bp_MkBtn("WC3MM_ActionButton", "-> Kho chính", 0.300, -0.210, 0.096, 0.026, 20)
+    set wc3bp_actBtn[1] = wc3bp_MkBtn("WC3MM_ActionButton", "-> Kho phụ", 0.400, -0.210, 0.096, 0.026, 21)
+    set wc3bp_actBtn[2] = wc3bp_MkBtn("WC3MM_ActionButton", "Thả ra đất", 0.500, -0.210, 0.096, 0.026, 22)
+    // v8.29: Huy do BAT/TAT | Xac nhan huy | Nhat do quanh Hero
+    set wc3bp_delBtn = wc3bp_MkBtn("WC3MM_ActionButton", "Hủy đồ: TẮT", 0.300, -0.240, 0.096, 0.026, 23)
+    set wc3bp_delOkBtn = wc3bp_MkBtn("WC3MM_ActionButton", "Xác nhận hủy", 0.400, -0.240, 0.096, 0.026, 25)
+    set wc3bp_pickBtn = wc3bp_MkBtn("WC3MM_ActionButton", "Nhặt đồ (800)", 0.500, -0.240, 0.096, 0.026, 24)
     // ---- 14 o cua Hero: hang C1..C6 (kho chinh), hang P1..P8 (kho phu)
     set wc3bp_heroTxt = wc3bp_MkText("WC3MM_Label", "", 0.026, -0.276, 0.570, 0.016)
     call wc3bp_MkText("WC3MM_Label", "Kho chính", 0.026, -0.296, 0.064, 0.036)
@@ -1956,6 +2972,7 @@ function wc3bp_Init takes nothing returns nothing
     local trigger ds = CreateTrigger()
     local trigger e = CreateTrigger()
     local trigger b = CreateTrigger()
+    local trigger qp = CreateTrigger()
     local integer i = 0
     local rect wb = GetWorldBounds()
     // cho an item cua Balo: goc duoi-trai ngoai vung choi (khac goc do chi so wc3mm_probeX/Y o goc tren-phai)
@@ -1979,6 +2996,8 @@ function wc3bp_Init takes nothing returns nothing
         set wc3bp_btnCnt[i] = -1
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-balo", true)
         call TriggerRegisterPlayerChatEvent(c, Player(i), "-bp", true)
+        call TriggerRegisterPlayerChatEvent(qp, Player(i), "-nhat", true)
+        set wc3bp_delOn[i] = false
         call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_ORDER, null)
         call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER, null)
         call TriggerRegisterPlayerUnitEvent(o, Player(i), EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER, null)
@@ -1988,7 +3007,7 @@ function wc3bp_Init takes nothing returns nothing
         set wc3bp_page[i] = 0
         set wc3bp_sel[i] = -1
         set wc3bp_hov[i] = -1
-        set wc3bp_status[i] = "Nút Balo (F7 > Tiện ích) / -balo: bật/tắt Balo · Sắp xếp: dồn đồ lên đầu"
+        set wc3bp_status[i] = "Nút Balo (F7 > Tiện ích) / -balo: bật/tắt Balo · Sắp xếp: đồ bán được trước, tên A-Z · -nhat: nhặt đồ quanh Hero"
         set wc3bp_shopArm[i] = false
         set i = i + 1
     endloop
@@ -2009,6 +3028,9 @@ function wc3bp_Init takes nothing returns nothing
     call TriggerAddAction(ds, function wc3bp_OnDeselect)
     call TriggerAddAction(e, function wc3bp_OnEsc)
     call TriggerAddAction(b, function wc3bp_OnSell)
+    call TriggerAddAction(qp, function wc3bp_OnPickChat)
+    // v8.29: bang ky tu sap xep (luong rieng)
+    call ExecuteFunc("wc3bp_SrtInit")
     call TimerStart(CreateTimer(), 0.05, true, function wc3bp_PkTick)
     call TimerStart(CreateTimer(), 0.05, true, function wc3bp_SellTick)
     call TimerStart(CreateTimer(), 0.25, true, function wc3bp_Tick)
@@ -2022,6 +3044,7 @@ function wc3bp_Init takes nothing returns nothing
     set ds = null
     set e = null
     set b = null
+    set qp = null
 endfunction
 
 // ---------------------------------------------------------------------------
@@ -2042,6 +3065,8 @@ function wc3mm_SyncModalHudFor takes integer pid returns nothing
         if wc3mm_bpOpen[pid] then
             set wc3mm_bpOpen[pid] = false
             set wc3bp_sellOn[pid] = false
+            set wc3bp_delOn[pid] = false
+            call wc3bp_DelClear(pid)
             set wc3bp_hov[pid] = -1
             if wc3bp_panel != null and GetLocalPlayer() == Player(pid) then
                 call BlzFrameSetVisible(wc3bp_panel, false)
@@ -2116,6 +3141,9 @@ function wc3sl_ResetBP takes nothing returns nothing
     set wc3bp_hint = null
     set wc3bp_statusTxt = null
     set wc3bp_sellBtn = null
+    set wc3bp_delBtn = null
+    set wc3bp_delOkBtn = null
+    set wc3bp_pickBtn = null
     set wc3bp_toggle = null
     set wc3bp_tip = null
     set wc3bp_tipTxt = null
@@ -2134,6 +3162,8 @@ function wc3sl_ResetBP takes nothing returns nothing
         set wc3bp_sBtn[i] = null
         set wc3bp_sSel[i] = null
         set wc3bp_sChg[i] = null
+        set wc3bp_sDel[i] = null
+        set wc3bp_sDelX[i] = null
         set i = i + 1
     endloop
     set i = 100
@@ -2153,6 +3183,7 @@ function wc3sl_ResetBP takes nothing returns nothing
         set wc3bp_hov[i] = -1
         set wc3bp_keyHeld[i] = false
         set wc3bp_sellOn[i] = false
+        set wc3bp_delOn[i] = false
         set wc3bp_btnCnt[i] = -1
         set i = i + 1
     endloop

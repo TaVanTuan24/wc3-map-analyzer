@@ -45,4 +45,26 @@
     boolean wc3qol_fbHold = false
     integer wc3qol_fbTicks = 0
     timer wc3qol_fbTimer = null
+    // v8.29 wc3qol_hk*: trinh sua phim tat F5 / -phim - 8 chuc nang, phim luu cuc bo CustomMapData\wc3mm_hotkeys.pld,
+    //   wc3_inv18.dll bat phim (khong chay khi dang chat / F7 / F8 / F5 mo / dang cho phim), chuc nang chay qua BlzSendSyncData (moi may)
+    //   ma phim = vk + 256 x mods (1 ALT, 2 CTRL, 4 SHIFT), 0 = chua gan; chi so lp * 8 + chuc nang (chi may cua nguoi choi dung)
+    constant integer wc3qol_HK_N = 8
+    constant string wc3qol_HKSYNC = "wc3qolhk"
+    constant string wc3qol_HK_FILE = "wc3mm_hotkeys.pld"
+    integer array wc3qol_hkKey
+    boolean array wc3qol_hkOpen
+    integer array wc3qol_hkCap
+    boolean array wc3qol_hkF5Held
+    timer wc3qol_hkClock = null
+    real array wc3qol_hkTogT
+    boolean wc3qol_hkSent = false
+    integer wc3qol_hkTmodalSent = -1
+    string array wc3qol_hkName
+    string wc3qol_hkStatus = ""
+    framehandle wc3qol_hkPanel = null
+    framehandle array wc3qol_hkKeyBtn
+    framehandle wc3qol_hkStatusTxt = null
+    framehandle wc3qol_hkDllTxt = null
+    trigger wc3qol_hkClickTrig = null
+    timer wc3qol_hkBuildTimer = null
     // ===== end wc3qol =====

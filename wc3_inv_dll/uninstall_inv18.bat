@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   GO CAI DAT WC3 INV14 v8.28 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
+echo   GO CAI DAT WC3 INV14 v8.29 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
 echo ============================================================
 echo.
 set "ROOT="
@@ -19,7 +19,7 @@ tasklist /fi "imagename eq Warcraft III.exe" 2>nul | find /i "Warcraft III.exe" 
   pause
   exit /b 1
 )
-rem --- v8.28: chi xoa x86\version.dll neu la ban tu dong nap cua mod (co wc3_inv18\autoload_on.txt); da go rieng bang uninstall_autoload thi giu nguyen version.dll da tra lai
+rem --- v8.29: chi xoa x86\version.dll neu la ban tu dong nap cua mod (co wc3_inv18\autoload_on.txt); da go rieng bang uninstall_autoload thi giu nguyen version.dll da tra lai
 if exist "%ROOT%\wc3_inv18\autoload_on.txt" (
   if exist "%ROOT%\x86\version.dll" del /f /q "%ROOT%\x86\version.dll" && echo [OK] Da xoa x86\version.dll
 ) else if exist "%ROOT%\x86\version.dll" (

@@ -53,6 +53,8 @@ function wc3sl_Rebuild takes nothing returns nothing
     endif
     if wc3mm_qolReady then
         call ExecuteFunc("wc3qol_BuildCd")
+        // v8.29: trang phim tat F5
+        call ExecuteFunc("wc3qol_HkBuildUI")
     endif
 
     call ExecuteFunc("wc3mm_InvDraw")
