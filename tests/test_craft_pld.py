@@ -1122,7 +1122,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.30 ' in csrc
+    assert 'L("wc3_inv18 v8.31 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1183,10 +1183,10 @@ def test_v818_auto_attach_and_rehook():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat; install_inv18.bat tu bat autoload x86\version.dll
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     ins = rd("install_inv18.bat")
-    assert "v8.30" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
+    assert "v8.31" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.30 ' in csrc
+    assert 'L("wc3_inv18 v8.31 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
@@ -1313,10 +1313,10 @@ def test_v821_explorer_launch():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe khoi goi
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     assert "version_backup_truoc_inv18.dll" in rd("uninstall_inv18.bat")
-    assert "v8.30" in rd("install_inv18.bat")
+    assert "v8.31" in rd("install_inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.30 ' in rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.31 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1355,7 +1355,7 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.30 ' in csrc and csrc.startswith("// wc3_inv18 v8.30 ")
+    assert 'L("wc3_inv18 v8.31 ' in csrc and csrc.startswith("// wc3_inv18 v8.31 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr
@@ -1482,3 +1482,45 @@ def test_v830_save_load_f7_strings_balo_extstats():
     for s in (mm, bp, q, sl):
         assert not _re.search(r"\bBlzFrameSetLevel\s*\(", _re.sub(r"(?m)//.*$", "", s))
 
+
+def test_v831_campaign_carry_balo_extra_slots():
+    """v8.31: StoreUnitBJ / RestoreUnitLocFacingAngleBJ (patch trong build_v831.py) luu / tao lai Balo + 8 o kho phu qua chapter
+    trong cung gamecache cua map; doc khong xoa du lieu; Balo 1 lan / nguoi choi / tran; kho phu 1 lan / ban ghi."""
+    import re as _re
+    J = os.path.join(CUI, "jass")
+    rd = lambda n: open(os.path.join(J, n), encoding="utf-8").read()
+    bp, g = rd("wc3bp_backpack_ui.j"), rd("wc3bp_globals.j")
+    fn = lambda s, n: _re.search(r"^function %s takes.*?^endfunction" % n, s, _re.S | _re.M).group(0)
+    st = fn(bp, "wc3bp_CcStore")
+    assert 'StoreInteger(gc, mx, key + "#v", 1)' in st and 'StoreInteger(gc, mx, key + "#p", pid)' in st
+    assert "UnitItemInSlot(u, 6 + k)" in st and 'StoreInteger(gc, bm, key + "#n", n)' in st
+    assert "wc3bp_invul[pid * wc3bp_SLOTS + s]" in st and "set wc3bp_ccBpDone[pid] = true" not in st
+    # review H1: Balo luu theo tung ban ghi hero + the he; H2: mon dang cho trong hang doi cung duoc luu
+    assert 'call wc3bp_CcPut(gc, bm, key + "#" + I2S(n), it' in st and 'call wc3bp_CcPutQ(gc, bm, key + "#" + I2S(n), i)' in st
+    assert 'StoreInteger(gc, mx, key + "#g", wc3bp_ccGen)' in st
+    rs = fn(bp, "wc3bp_CcRestore")
+    assert "not wc3bp_ccBpDone[pid]" in rs and 'LoadBoolean(wc3mm_ht, StringHash("wc3bp#ccD"), h)' in rs
+    assert 'GetStoredInteger(gc, mx, key + "#g") != wc3bp_ccGen' in rs and 'call wc3bp_CcEnq(gc, bm, b' in rs
+    assert "wc3bp_ccTicks = 0" not in rs
+    assert "wc3bp_CcUser(pid)" in rs
+    # doc khong xoa du lieu cua cache (choi lai / restart chapter)
+    code = _re.sub(r"(?m)//.*$", "", bp)
+    assert not _re.search(r"\bFlush(Stored\w*|GameCache)\s*\(", code)
+    tr = fn(bp, "wc3bp_CcTry")
+    assert "UnitAddItemToSlotById(u, wc3bp_ccQt[i], s)" in tr and "call wc3bp_CcToBP(pid, it, -1, invul)" in tr
+    assert "wc3bp_CC_WAIT" in tr and "GetUnitTypeId(src) != 0" in tr
+    # mon cu duoi dat chi bi xoa khi dung la mon cu va khong nam trong Balo; DLL da nhan mon thi khong tao ban sao
+    assert "wc3bp_CcInBP(old)" in tr and "wc3bp_CcSameOld(i, old)" in tr and "IsItemVisible(old)" in tr
+    assert tr.index("wc3bp_CC_WAIT then") < tr.index("call RemoveItem(old)")
+    assert "wc3bp_FreeExt(u)" in tr
+    assert 'call ExecuteFunc("wc3bp_CcPre")' in b if (b := open(os.path.join(os.path.dirname(J), "..", "wc3_inv_dll", "checks", "build_v831.py"), encoding="utf-8").read()) else False
+    nw = fn(bp, "wc3bp_CcNew")
+    assert "SetItemCharges(it, wc3bp_ccQc[i])" in nw and "return null" in nw
+    assert bp.index("function wc3bp_CcPut") < bp.index("function wc3bp_CcStore") < bp.index("function wc3bp_CcRestore") < bp.index("function wc3bp_Init ")
+    for name in ("wc3bp_ccCache", "wc3bp_ccMk", "wc3bp_ccKey", "wc3bp_ccUnit", "wc3bp_ccBpDone", "wc3bp_CC_QMAX", "wc3bp_ccTmr"):
+        assert name in g
+    assert g.index("wc3bp_ccCache") < g.index("// ===== end wc3bp =====")
+    b = open(os.path.join(os.path.dirname(J), "..", "wc3_inv_dll", "checks", "build_v831.py"), encoding="utf-8").read()
+    assert 'call ExecuteFunc("wc3bp_CcStore")' in b and 'call ExecuteFunc("wc3bp_CcRestore")' in b
+    assert "def patch_campaign" in b and 'BASE = V7 / "WC3_Inv18_x86_v8.30.zip"' in b
+    assert not _re.search(r"\bBlzFrameSetLevel\s*\(", code)

@@ -1,4 +1,4 @@
-// wc3_inv18 v8.30 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.31 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -2027,7 +2027,8 @@ static u32 CD h_UnitAddItemToSlotById(u32 u, u32 id, u32 s) { SYNC();
     ventry *e = vget(u); extra_init(e);
     if (!e || vslot_valid(e, s - 6)) return 0;
     u32 it = create_item(id, UX(u), UY(u)); if (!it) return 0;
-    return extra_store(u, e, s - 6, it);
+    if (!extra_store(u, e, s - 6, it)) { O1(N_RemoveItem, it); return 0; }   /* v8.31: no stray item on the ground */
+    return 1;
 }
 static u32 CD h_UnitRemoveItem(u32 u, u32 it) { SYNC();
     extra_probe(u);
@@ -2566,7 +2567,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.30 (v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.31 (v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

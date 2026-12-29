@@ -2980,6 +2980,551 @@ function wc3bp_BuildUI takes nothing returns nothing
     set h = null
 endfunction
 
+// ---------------------------------------------------------------- v8.31 mang Balo + kho phu qua chapter campaign
+// blizzard.j: StoreUnitBJ (sau StoreUnit) va RestoreUnitLocFacingAngleBJ (sau RestoreUnit; ...PointBJ goi ham nay) dat
+// wc3bp_ccCache / ccMk / ccKey / ccUnit roi ExecuteFunc("wc3bp_CcStore" / "wc3bp_CcRestore") (luong rieng, ngan sach rieng).
+// Du lieu nam trong CUNG gamecache cua map -> theo dung vong doi cua hero trong cache (save campaign / choi lai chapter):
+//   mission "wc3mm#x#" + mk: key + "#v" (1), key + "#p" (pid luc luu), key + "#k#t|c|d|f|n" (k = 0..7 = P1..P8, t = 0: o trong)
+//   mission "wc3mm#b#" + mk: key + "#n" (so mon Balo luc luu ban ghi nay), key + "#i#s|t|c|d|f|n" (Balo luu theo tung ban ghi hero)
+//   mission "wc3mm#x#" + mk: key + "#g" (so the he = lan choi thu may trong cache; mission "wc3mm#bp" key "gen")
+//   t = loai item, c = so lan dung, d = user data, f = bit0 bat tu (goc), bit1 ban duoc, n = ten.
+// Doc KHONG xoa du lieu (choi lai / restart chapter tu cung cache van mang sang). Trong 1 tran: Balo chi khoi phuc 1 lan / nguoi choi
+// (va khong khoi phuc neu tran nay da luu hero cua nguoi choi do = Balo dang la ban moi nhat); kho phu 1 lan / ban ghi
+// (bo qua neu unit goc da luu trong tran nay van con).
+function wc3bp_CcPut takes gamecache gc, string ms, string k, item it, boolean invul returns nothing
+    local integer f = 0
+    if invul then
+        set f = 1
+    endif
+    if IsItemPawnable(it) then
+        set f = f + 2
+    endif
+    call StoreInteger(gc, ms, k + "#t", GetItemTypeId(it))
+    call StoreInteger(gc, ms, k + "#c", GetItemCharges(it))
+    call StoreInteger(gc, ms, k + "#d", GetItemUserData(it))
+    call StoreInteger(gc, ms, k + "#f", f)
+    call StoreString(gc, ms, k + "#n", GetItemName(it))
+endfunction
+
+function wc3bp_CcUser takes integer pid returns boolean
+    return pid >= 0 and pid < bj_MAX_PLAYERS and GetPlayerController(Player(pid)) == MAP_CONTROL_USER
+endfunction
+
+// v8.31 (review M1): goi TRUOC StoreUnit: tra item dang tam cat (mua do khi 6 o day / ban do) ve hero / Balo de duoc luu cung
+function wc3bp_CcPre takes nothing returns nothing
+    local unit u = wc3bp_ccUnit
+    local integer pid
+    if u == null or GetUnitTypeId(u) == 0 then
+        set u = null
+        return
+    endif
+    set pid = GetPlayerId(GetOwningPlayer(u))
+    if wc3bp_CcUser(pid) then
+        if wc3bp_park[pid] != null then
+            call wc3bp_Unpark(pid)
+        endif
+        if wc3bp_spItem[pid] != null then
+            call wc3bp_SlUnpark(pid)
+        endif
+    endif
+    set u = null
+endfunction
+
+// ghi 1 mon tu hang doi (chua kip tao lai) vao cache, giong wc3bp_CcPut
+function wc3bp_CcPutQ takes gamecache gc, string ms, string k, integer i returns nothing
+    call StoreInteger(gc, ms, k + "#t", wc3bp_ccQt[i])
+    call StoreInteger(gc, ms, k + "#c", wc3bp_ccQc[i])
+    call StoreInteger(gc, ms, k + "#d", wc3bp_ccQd[i])
+    call StoreInteger(gc, ms, k + "#f", wc3bp_ccQf[i])
+    call StoreString(gc, ms, k + "#n", wc3bp_ccQnm[i])
+endfunction
+
+function wc3bp_CcStore takes nothing returns nothing
+    local gamecache gc = wc3bp_ccCache
+    local unit u = wc3bp_ccUnit
+    local string mx = "wc3mm#x#" + wc3bp_ccMk
+    local string bm = "wc3mm#b#" + wc3bp_ccMk
+    local string key = wc3bp_ccKey
+    local integer h = StringHash(wc3bp_ccMk + "|" + key)
+    local integer pid
+    local integer k = 0
+    local integer n = 0
+    local integer s
+    local integer i
+    local integer qk
+    local boolean ext
+    local boolean hero
+    local item it
+    if gc == null or u == null or GetUnitTypeId(u) == 0 then
+        set gc = null
+        set u = null
+        return
+    endif
+    set pid = GetPlayerId(GetOwningPlayer(u))
+    set ext = wc3bp_HasExt(u)
+    set hero = wc3mm_bpReady and wc3bp_CcUser(pid) and IsUnitType(u, UNIT_TYPE_HERO)
+    // the he cua lan choi nay trong cache (tang 1 o lan luu dau tien moi tran)
+    if wc3bp_ccGen == 0 then
+        set wc3bp_ccGen = GetStoredInteger(gc, "wc3mm#bp", "gen") + 1
+        call StoreInteger(gc, "wc3mm#bp", "gen", wc3bp_ccGen)
+    endif
+    call StoreInteger(gc, mx, key + "#g", wc3bp_ccGen)
+    call StoreInteger(gc, mx, key + "#v", 1)
+    call StoreInteger(gc, mx, key + "#p", pid)
+    loop
+        exitwhen k >= wc3mm_INV_EXT
+        set it = null
+        if ext then
+            set it = UnitItemInSlot(u, 6 + k)
+        endif
+        if wc3mm_ht == null then
+            set wc3mm_ht = InitHashtable()
+        endif
+        if it != null and GetItemTypeId(it) != 0 then
+            call wc3bp_CcPut(gc, mx, key + "#" + I2S(k), it, IsItemInvulnerable(it))
+            // handle cua mon nay trong tran hien tai (luu -> xoa hero -> khoi phuc cung tran: DLL tha mon cu xuong dat)
+            call SaveItemHandle(wc3mm_ht, StringHash("wc3bp#ccI" + I2S(k)), h, it)
+        else
+            call StoreInteger(gc, mx, key + "#" + I2S(k) + "#t", 0)
+            call RemoveSavedHandle(wc3mm_ht, StringHash("wc3bp#ccI" + I2S(k)), h)
+        endif
+        set k = k + 1
+    endloop
+    // tran nay da luu unit nay: RestoreUnit cung tran khi unit goc con ton tai -> khong tao lai do kho phu
+    call SaveUnitHandle(wc3mm_ht, StringHash("wc3bp#ccU"), h, u)
+    call RemoveSavedBoolean(wc3mm_ht, StringHash("wc3bp#ccD"), h)
+    if hero then
+        set s = 0
+        loop
+            exitwhen s >= wc3bp_SLOTS
+            set it = wc3bp_Get(pid, s)
+            if it != null then
+                call StoreInteger(gc, bm, key + "#" + I2S(n) + "#s", s)
+                call wc3bp_CcPut(gc, bm, key + "#" + I2S(n), it, wc3bp_invul[pid * wc3bp_SLOTS + s])
+                set n = n + 1
+            endif
+            set s = s + 1
+        endloop
+    endif
+    // v8.31 (review H2): mon dang cho trong hang doi khoi phuc (chua tao lai) cung phai duoc luu
+    set i = 0
+    loop
+        exitwhen i >= wc3bp_ccQn
+        if wc3bp_ccQp[i] == pid then
+            if wc3bp_ccQs[i] < 100 then
+                if hero and n < wc3bp_SLOTS then
+                    call StoreInteger(gc, bm, key + "#" + I2S(n) + "#s", wc3bp_ccQs[i])
+                    call wc3bp_CcPutQ(gc, bm, key + "#" + I2S(n), i)
+                    set n = n + 1
+                endif
+            elseif wc3bp_ccQu[i] == u then
+                set qk = wc3bp_ccQs[i] - 100
+                if qk >= 0 and qk < wc3mm_INV_EXT and GetStoredInteger(gc, mx, key + "#" + I2S(qk) + "#t") == 0 then
+                    call wc3bp_CcPutQ(gc, mx, key + "#" + I2S(qk), i)
+                endif
+            endif
+        endif
+        set i = i + 1
+    endloop
+    if hero then
+        call StoreInteger(gc, bm, key + "#n", n)
+    endif
+    set gc = null
+    set u = null
+    set it = null
+endfunction
+
+// doc 1 mon tu cache vao hang doi (slot: 0..89 = o Balo goc, 100 + k = o phu P(k+1) cua unit u)
+function wc3bp_CcEnq takes gamecache gc, string ms, string b, unit u, unit src, item old, integer pid, integer slot, boolean same returns nothing
+    local integer i = wc3bp_ccQn
+    local integer t = GetStoredInteger(gc, ms, b + "#t")
+    if t == 0 or i >= wc3bp_CC_QMAX then
+        return
+    endif
+    set wc3bp_ccQt[i] = t
+    set wc3bp_ccQc[i] = GetStoredInteger(gc, ms, b + "#c")
+    set wc3bp_ccQd[i] = GetStoredInteger(gc, ms, b + "#d")
+    set wc3bp_ccQf[i] = GetStoredInteger(gc, ms, b + "#f")
+    set wc3bp_ccQnm[i] = GetStoredString(gc, ms, b + "#n")
+    set wc3bp_ccQu[i] = u
+    set wc3bp_ccQsrc[i] = src
+    set wc3bp_ccQold[i] = old
+    set wc3bp_ccQoldX[i] = 0.0
+    set wc3bp_ccQoldY[i] = 0.0
+    if wc3bp_ItemAlive(old) then
+        set wc3bp_ccQoldX[i] = GetItemX(old)
+        set wc3bp_ccQoldY[i] = GetItemY(old)
+    endif
+    set wc3bp_ccQp[i] = pid
+    set wc3bp_ccQs[i] = slot
+    set wc3bp_ccQw[i] = wc3bp_ccTicks
+    set wc3bp_ccQsame[i] = same
+    set wc3bp_ccQn = i + 1
+endfunction
+
+// tao item tu ban ghi i tai (x, y); null = loai item khong co trong map nay (CreateItem tra ve null)
+function wc3bp_CcNew takes integer i, real x, real y returns item
+    local item it = CreateItem(wc3bp_ccQt[i], x, y)
+    local integer f = wc3bp_ccQf[i]
+    local integer pid = wc3bp_ccQp[i]
+    if it == null or GetItemTypeId(it) == 0 then
+        set wc3bp_ccNS[pid] = wc3bp_ccNS[pid] + 1
+        if wc3bp_ccNS[pid] <= 6 then
+            if wc3bp_ccNS[pid] > 1 then
+                set wc3bp_ccSk[pid] = wc3bp_ccSk[pid] + ", "
+            endif
+            if wc3bp_ccQnm[i] != "" then
+                set wc3bp_ccSk[pid] = wc3bp_ccSk[pid] + wc3bp_ccQnm[i]
+            else
+                set wc3bp_ccSk[pid] = wc3bp_ccSk[pid] + "#" + I2S(wc3bp_ccQt[i])
+            endif
+        endif
+        set it = null
+        return null
+    endif
+    call SetItemCharges(it, wc3bp_ccQc[i])
+    // v8.31 (review L2): user data cua item thuong la chi so / co cuc bo cua map (item indexer, bo dem chapter) -> chi giu khi
+    // ban ghi duoc luu trong chinh tran nay; qua chapter thi de 0 nhu item moi tao de map tu gan lai
+    if wc3bp_ccQsame[i] then
+        call SetItemUserData(it, wc3bp_ccQd[i])
+    endif
+    call SetItemPawnable(it, f / 2 - f / 4 * 2 == 1)
+    if wc3bp_ccQnm[i] != "" and wc3bp_ccQnm[i] != GetItemName(it) then
+        call BlzSetItemName(it, wc3bp_ccQnm[i])
+    endif
+    return it
+endfunction
+
+// dua item moi tao vao Balo pid (uu tien o pref); Balo day -> de duoi dat canh Hero
+function wc3bp_CcToBP takes integer pid, item it, integer pref, boolean invul returns nothing
+    local integer s = -1
+    local unit h
+    if pref >= 0 and pref < wc3bp_SLOTS and wc3bp_Get(pid, pref) == null then
+        set s = pref
+    elseif pref < 0 then
+        // do o phu khong dat duoc -> tim o trong tu cuoi Balo, giu cac o dau cho Balo khoi phuc theo o goc
+        set s = wc3bp_SLOTS - 1
+        loop
+            exitwhen s < 0 or wc3bp_Get(pid, s) == null
+            set s = s - 1
+        endloop
+    else
+        set s = wc3bp_FreeSlot(pid)
+    endif
+    if s < 0 or not wc3mm_bpReady then
+        set h = wc3bp_lastHero[pid]
+        if h == null or GetUnitTypeId(h) == 0 then
+            set h = KEOQUAI_FirstHero(Player(pid))
+        endif
+        call SetItemInvulnerable(it, invul)
+        if h != null then
+            call SetItemPosition(it, GetUnitX(h), GetUnitY(h))
+        else
+            call SetItemPosition(it, GetStartLocationX(GetPlayerStartLocation(Player(pid))), GetStartLocationY(GetPlayerStartLocation(Player(pid))))
+        endif
+        set wc3bp_ccNO[pid] = wc3bp_ccNO[pid] + 1
+        set h = null
+        return
+    endif
+    set wc3bp_invul[pid * wc3bp_SLOTS + s] = invul
+    call SetItemInvulnerable(it, true)
+    call wc3bp_HideItem(it)
+    set wc3bp_items[pid * wc3bp_SLOTS + s] = it
+    set wc3bp_ccNB[pid] = wc3bp_ccNB[pid] + 1
+endfunction
+
+function wc3bp_CcCopy takes integer i, integer j returns nothing
+    set wc3bp_ccQt[j] = wc3bp_ccQt[i]
+    set wc3bp_ccQc[j] = wc3bp_ccQc[i]
+    set wc3bp_ccQd[j] = wc3bp_ccQd[i]
+    set wc3bp_ccQf[j] = wc3bp_ccQf[i]
+    set wc3bp_ccQnm[j] = wc3bp_ccQnm[i]
+    set wc3bp_ccQs[j] = wc3bp_ccQs[i]
+    set wc3bp_ccQp[j] = wc3bp_ccQp[i]
+    set wc3bp_ccQu[j] = wc3bp_ccQu[i]
+    set wc3bp_ccQsrc[j] = wc3bp_ccQsrc[i]
+    set wc3bp_ccQold[j] = wc3bp_ccQold[i]
+    set wc3bp_ccQoldX[j] = wc3bp_ccQoldX[i]
+    set wc3bp_ccQoldY[j] = wc3bp_ccQoldY[i]
+    set wc3bp_ccQw[j] = wc3bp_ccQw[i]
+    set wc3bp_ccQsame[j] = wc3bp_ccQsame[i]
+endfunction
+
+// item it dang nam trong Balo cua nguoi choi nao do (item Balo bi an, khong thuoc unit nao)
+function wc3bp_CcInBP takes item it returns boolean
+    local integer i = 0
+    local integer n = bj_MAX_PLAYERS * wc3bp_SLOTS
+    loop
+        exitwhen i >= n
+        if wc3bp_items[i] == it and wc3bp_ItemAlive(it) then
+            return true
+        endif
+        set i = i + 1
+    endloop
+    return false
+endfunction
+
+// old co dung la mon da luu o ban ghi i khong (so loai, so lan dung, user data, ten)
+function wc3bp_CcSameOld takes integer i, item old returns boolean
+    if GetItemTypeId(old) != wc3bp_ccQt[i] or GetItemCharges(old) != wc3bp_ccQc[i] or GetItemUserData(old) != wc3bp_ccQd[i] then
+        return false
+    endif
+    return wc3bp_ccQnm[i] == "" or GetItemName(old) == wc3bp_ccQnm[i]
+endfunction
+
+// xu ly ban ghi i; false = chua xu ly duoc (cho DLL gan kho phu cho hero), giu lai trong hang doi
+function wc3bp_CcTry takes integer i returns boolean
+    local integer slot = wc3bp_ccQs[i]
+    local integer pid = wc3bp_ccQp[i]
+    local boolean invul = wc3bp_ccQf[i] - wc3bp_ccQf[i] / 2 * 2 == 1
+    local unit u = wc3bp_ccQu[i]
+    local unit src = wc3bp_ccQsrc[i]
+    local item old = wc3bp_ccQold[i]
+    local item it
+    local item got
+    local integer s
+    if slot < 100 then
+        if not wc3mm_bpReady and wc3bp_ccTicks - wc3bp_ccQw[i] < wc3bp_CC_WAIT * 2 then
+            set u = null
+            set src = null
+            return false
+        endif
+        set it = wc3bp_CcNew(i, wc3bp_hideX, wc3bp_hideY)
+        if it != null then
+            call wc3bp_CcToBP(pid, it, slot, invul)
+        endif
+        set it = null
+        set u = null
+        set src = null
+        return true
+    endif
+    set s = slot - 100 + 6
+    // RestoreUnit cung tran voi StoreUnit va unit goc van con -> do kho phu van nam tren unit goc
+    if src != null and src != u and GetUnitTypeId(src) != 0 then
+        set u = null
+        set src = null
+        set old = null
+        return true
+    endif
+    // mon cu cua ban ghi (cung tran) con ton tai: dang o tren unit khac / trong Balo -> bo qua (khong tao lai)
+    if old != null and GetItemTypeId(old) != 0 then
+        if IsItemOwned(old) or wc3bp_CcInBP(old) then
+            set u = null
+            set src = null
+            set old = null
+            return true
+        endif
+    endif
+    if u != null and GetUnitTypeId(u) != 0 and not wc3bp_HasExt(u) and wc3bp_ccTicks - wc3bp_ccQw[i] < wc3bp_CC_WAIT then
+        set u = null
+        set src = null
+        set old = null
+        return false
+    endif
+    // nam duoi dat (unit goc bi xoa): chi xoa khi dung la mon cu (cung loai, so lan dung, user data, ten, dang hien, khong thuoc Balo)
+    // -> handle bi tai su dung cho mon khac thi khong xoa nham. Chi xoa khi da san sang tao lai.
+    if wc3bp_ccQsame[i] and wc3bp_ItemAlive(old) then
+        if not IsItemOwned(old) and not wc3bp_CcInBP(old) and IsItemVisible(old) and wc3bp_CcSameOld(i, old) then
+            // mon da bi doi cho trong luc cho khoi phuc -> khong xoa (co the la mon khac dung lai handle)
+            if GetItemX(old) == wc3bp_ccQoldX[i] and GetItemY(old) == wc3bp_ccQoldY[i] then
+                call RemoveItem(old)
+            endif
+        endif
+    endif
+    set old = null
+    if u == null or GetUnitTypeId(u) == 0 then
+        set it = wc3bp_CcNew(i, wc3bp_hideX, wc3bp_hideY)
+    else
+        set it = wc3bp_CcNew(i, GetUnitX(u), GetUnitY(u))
+    endif
+    if it == null then
+        set u = null
+        set src = null
+        return true
+    endif
+    // DLL: UnitAddItemToSlotById(u, id, 6..13) gan kho phu native cho hero (neu chua co) va dat item thang vao o
+    // (su kien nhat do cua map van chay, giong 6 o chinh khi RestoreUnit; item khong hien ra dat)
+    if u != null and GetUnitTypeId(u) != 0 and wc3bp_HasExt(u) and UnitItemInSlot(u, s) != null then
+        // v8.31 (review L1): o goc da co do (map cho do luc dau) -> o phu trong khac
+        set s = wc3bp_FreeExt(u)
+    endif
+    if u != null and GetUnitTypeId(u) != 0 and wc3bp_HasExt(u) and s >= 6 and UnitItemInSlot(u, s) == null and UnitAddItemToSlotById(u, wc3bp_ccQt[i], s) then
+        // v8.31 (review H3): DLL da nhan mon -> khong bao gio tao ban sao vao Balo (trigger nhat do cua map co the da gop / doi cho mon)
+        set got = UnitItemInSlot(u, s)
+        if got != null and GetItemTypeId(got) == wc3bp_ccQt[i] then
+            call SetItemCharges(got, GetItemCharges(it))
+            call SetItemUserData(got, GetItemUserData(it))
+            call SetItemPawnable(got, IsItemPawnable(it))
+            if GetItemName(got) != GetItemName(it) then
+                call BlzSetItemName(got, GetItemName(it))
+            endif
+            call SetItemInvulnerable(got, invul)
+        endif
+        call RemoveItem(it)
+        set wc3bp_ccNE[pid] = wc3bp_ccNE[pid] + 1
+        set it = null
+        set got = null
+        set u = null
+        set src = null
+        return true
+    endif
+    // khong co DLL / o phu da co do / dat that bai -> vao Balo
+    call wc3bp_CcToBP(pid, it, -1, invul)
+    set it = null
+    set u = null
+    set src = null
+    return true
+endfunction
+
+function wc3bp_CcReport takes integer pid returns nothing
+    local string m
+    if wc3bp_ccNB[pid] + wc3bp_ccNE[pid] + wc3bp_ccNS[pid] + wc3bp_ccNO[pid] == 0 then
+        return
+    endif
+    set m = "|cffe8c46a[Balo]|r Mang sang chapter: " + I2S(wc3bp_ccNB[pid]) + " món vào Balo, " + I2S(wc3bp_ccNE[pid]) + " món vào Kho phụ."
+    if wc3bp_ccNO[pid] > 0 then
+        set m = m + " " + I2S(wc3bp_ccNO[pid]) + " món để dưới đất cạnh Hero (Balo đầy)."
+    endif
+    call DisplayTimedTextToPlayer(Player(pid), 0, 0, 12.0, m)
+    if wc3bp_ccNS[pid] > 0 then
+        set m = "|cffe8c46a[Balo]|r |cffff7777Bỏ qua " + I2S(wc3bp_ccNS[pid]) + " món không có trong chapter này:|r " + wc3bp_ccSk[pid]
+        if wc3bp_ccNS[pid] > 6 then
+            set m = m + ", ..."
+        endif
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 12.0, m)
+    endif
+    set wc3bp_ccNB[pid] = 0
+    set wc3bp_ccNE[pid] = 0
+    set wc3bp_ccNS[pid] = 0
+    set wc3bp_ccNO[pid] = 0
+    set wc3bp_ccSk[pid] = ""
+endfunction
+
+function wc3bp_CcTick takes nothing returns nothing
+    local integer i = 0
+    local integer j = 0
+    local integer done = 0
+    set wc3bp_ccTicks = wc3bp_ccTicks + 1
+    loop
+        // v8.31 (review M2): toi da 24 mon moi lan, tranh vuot gioi han thao tac; mon da tao duoc go khoi hang doi ngay
+        exitwhen i >= wc3bp_ccQn or done >= 24
+        // 0.5 s dau: de trigger cua map xu ly hero vua khoi phuc xong
+        if wc3bp_ccQold[i] != null then
+            if not wc3bp_ItemAlive(wc3bp_ccQold[i]) then
+                set wc3bp_ccQold[i] = null
+            endif
+        endif
+        if wc3bp_ccTicks - wc3bp_ccQw[i] < 2 then
+            if j != i then
+                call wc3bp_CcCopy(i, j)
+            endif
+            set j = j + 1
+        elseif not wc3bp_CcTry(i) then
+            if j != i then
+                call wc3bp_CcCopy(i, j)
+            endif
+            set j = j + 1
+        endif
+        set done = done + 1
+        set i = i + 1
+    endloop
+    // phan chua xet toi trong lan nay: giu nguyen
+    loop
+        exitwhen i >= wc3bp_ccQn
+        if j != i then
+            call wc3bp_CcCopy(i, j)
+        endif
+        set j = j + 1
+        set i = i + 1
+    endloop
+    loop
+        exitwhen i <= j
+        set i = i - 1
+        set wc3bp_ccQu[i] = null
+        set wc3bp_ccQsrc[i] = null
+        set wc3bp_ccQold[i] = null
+    endloop
+    set wc3bp_ccQn = j
+    if j == 0 then
+        call PauseTimer(wc3bp_ccTmr)
+        set i = 0
+        loop
+            exitwhen i >= bj_MAX_PLAYERS
+            call wc3bp_CcReport(i)
+            set i = i + 1
+        endloop
+    endif
+endfunction
+
+function wc3bp_CcRestore takes nothing returns nothing
+    local gamecache gc = wc3bp_ccCache
+    local unit u = wc3bp_ccUnit
+    local string mx = "wc3mm#x#" + wc3bp_ccMk
+    local string bm = "wc3mm#b#" + wc3bp_ccMk
+    local string key = wc3bp_ccKey
+    local integer h = StringHash(wc3bp_ccMk + "|" + key)
+    local boolean fresh
+    local integer pid
+    local integer k = 0
+    local integer n
+    local string b
+    local integer q0 = wc3bp_ccQn
+    local boolean same = false
+    local item old = null
+    if gc == null or u == null or GetUnitTypeId(u) == 0 or not HaveStoredInteger(gc, mx, key + "#v") then
+        set gc = null
+        set u = null
+        return
+    endif
+    set pid = GetPlayerId(GetOwningPlayer(u))
+    if not wc3bp_CcUser(pid) then
+        set gc = null
+        set u = null
+        return
+    endif
+    if wc3mm_ht == null then
+        set wc3mm_ht = InitHashtable()
+    endif
+    // ban ghi luu trong chinh tran nay (cung the he) -> giu user data; qua chapter / choi lai -> bo user data
+    set same = wc3bp_ccGen != 0 and HaveStoredInteger(gc, mx, key + "#g") and GetStoredInteger(gc, mx, key + "#g") == wc3bp_ccGen
+    if not LoadBoolean(wc3mm_ht, StringHash("wc3bp#ccD"), h) then
+        call SaveBoolean(wc3mm_ht, StringHash("wc3bp#ccD"), h, true)
+        loop
+            exitwhen k >= wc3mm_INV_EXT
+            set old = null
+            if same then
+                set old = LoadItemHandle(wc3mm_ht, StringHash("wc3bp#ccI" + I2S(k)), h)
+            endif
+            call wc3bp_CcEnq(gc, mx, key + "#" + I2S(k), u, LoadUnitHandle(wc3mm_ht, StringHash("wc3bp#ccU"), h), old, pid, 100 + k, same)
+            set k = k + 1
+        endloop
+    endif
+    // v8.31 (review H1): Balo luu theo tung ban ghi hero; ban ghi luu trong chinh tran nay (cung the he) -> Balo hien tai la ban moi nhat, khong khoi phuc
+    if not wc3bp_ccBpDone[pid] and IsUnitType(u, UNIT_TYPE_HERO) and HaveStoredInteger(gc, bm, key + "#n") and (not HaveStoredInteger(gc, mx, key + "#g") or GetStoredInteger(gc, mx, key + "#g") != wc3bp_ccGen) then
+        set wc3bp_ccBpDone[pid] = true
+        set n = GetStoredInteger(gc, bm, key + "#n")
+        set k = 0
+        loop
+            exitwhen k >= n or k >= wc3bp_SLOTS
+            set b = key + "#" + I2S(k)
+            call wc3bp_CcEnq(gc, bm, b, null, null, null, pid, GetStoredInteger(gc, bm, b + "#s"), same)
+            set k = k + 1
+        endloop
+    endif
+    if wc3bp_ccQn > q0 then
+        if wc3bp_ccTmr == null then
+            set wc3bp_ccTmr = CreateTimer()
+        endif
+        // chi khoi dong lai khi hang doi dang rong (timer tam dung); khong dat lai wc3bp_ccTicks (moc cho cua tung mon: wc3bp_ccQw)
+        if q0 == 0 then
+            call TimerStart(wc3bp_ccTmr, 0.25, true, function wc3bp_CcTick)
+        endif
+    endif
+    set gc = null
+    set u = null
+    set old = null
+endfunction
+
 function wc3bp_Init takes nothing returns nothing
     local trigger k = CreateTrigger()
     local trigger c = CreateTrigger()

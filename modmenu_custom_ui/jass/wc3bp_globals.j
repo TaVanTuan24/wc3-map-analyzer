@@ -113,4 +113,35 @@
     real wc3bp_qpY = 0.0
     boolean wc3bp_qpQuiet = false
     integer wc3bp_qpReqPid = -1
+    // v8.31: mang Balo + 8 o kho phu qua chapter campaign (StoreUnitBJ / RestoreUnitLocFacing*BJ goi wc3bp_CcStore / wc3bp_CcRestore)
+    gamecache wc3bp_ccCache = null
+    string wc3bp_ccMk = ""
+    string wc3bp_ccKey = ""
+    unit wc3bp_ccUnit = null
+    boolean array wc3bp_ccBpDone
+    constant integer wc3bp_CC_QMAX = 1200
+    constant integer wc3bp_CC_WAIT = 60
+    integer wc3bp_ccQn = 0
+    integer array wc3bp_ccQt
+    integer array wc3bp_ccQc
+    integer array wc3bp_ccQd
+    integer array wc3bp_ccQf
+    string array wc3bp_ccQnm
+    integer array wc3bp_ccQs
+    integer array wc3bp_ccQp
+    unit array wc3bp_ccQu
+    unit array wc3bp_ccQsrc
+    item array wc3bp_ccQold
+    real array wc3bp_ccQoldX
+    real array wc3bp_ccQoldY
+    timer wc3bp_ccTmr = null
+    integer wc3bp_ccTicks = 0
+    integer wc3bp_ccGen = 0
+    integer array wc3bp_ccQw
+    boolean array wc3bp_ccQsame
+    integer array wc3bp_ccNB
+    integer array wc3bp_ccNE
+    integer array wc3bp_ccNS
+    integer array wc3bp_ccNO
+    string array wc3bp_ccSk
     // ===== end wc3bp =====
