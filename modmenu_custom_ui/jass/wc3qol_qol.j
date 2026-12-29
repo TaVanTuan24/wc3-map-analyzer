@@ -827,6 +827,10 @@ function wc3qol_DllSync takes nothing returns nothing
         set wc3qol_dll = true
         set wc3mm_hkCount = v - 1000
         call wc3qol_DllSendState()
+        // v8.30: sau khi tai save -> moi may gui lai trang thai Kho phu +chi so cho DLL (qua kenh dong bo wc3inv)
+        if wc3mm_loadCount > 0 then
+            call BlzSendSyncData(wc3mm_INV_SYNC, "ext")
+        endif
         // v8.29: gui lai phim tat F5 + trang thai cua so co o nhap
         set wc3qol_hkSent = false
         set wc3qol_hkTmodalSent = -1

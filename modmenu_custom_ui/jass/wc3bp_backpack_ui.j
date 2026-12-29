@@ -17,6 +17,22 @@ function wc3bp_HideItem takes item it returns nothing
     call SetItemVisible(it, false)
 endfunction
 
+// v8.30: sau khi tai save, item an cua Balo hien lai o goc ban do (trang thai an khong duoc luu) -> an lai.
+function wc3sl_RehideBP takes nothing returns nothing
+    local integer i = 0
+    local integer n = bj_MAX_PLAYERS * wc3bp_SLOTS
+    local item it
+    loop
+        exitwhen i >= n
+        set it = wc3bp_items[i]
+        if it != null and wc3bp_ItemAlive(it) and not IsItemOwned(it) then
+            call wc3bp_HideItem(it)
+        endif
+        set i = i + 1
+    endloop
+    set it = null
+endfunction
+
 // item o Balo pid, o s (0..89); null neu trong / da bi map xoa / da bi trigger dua cho unit khac (ham thuan, khong doi trang thai)
 function wc3bp_Get takes integer pid, integer s returns item
     local integer i = pid * wc3bp_SLOTS + s

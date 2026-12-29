@@ -3210,12 +3210,24 @@ function wc3mm_InitCatalog takes nothing returns nothing
 endfunction
 // <<WC3MM_GENERATED_END>>
 
+// v8.30: chuoi JASS luu trong save (vd. "" cua wc3mm_filt) sau khi tai save khong con hop le voi EDITBOX:
+// BlzFrameSetText(editbox, chuoi do) roi hien editbox -> crash ACCESS_VIOLATION sau 2-4 s (F7 tab Item / Unit).
+// Tao lai chuoi moi truoc khi dua vao frame: rong -> literal "", con lai -> SubString (chuoi moi).
+function wc3mm_FreshStr takes string s returns string
+    local integer n = StringLength(s)
+    if n <= 0 then
+        return ""
+    endif
+    return SubString(s, 0, n)
+endfunction
+
 function wc3mm_SetTab takes integer pid, integer tab returns nothing
     local string f = ""
     set wc3mm_tab[pid] = tab
     set wc3mm_page[pid] = 0
     if tab == 2 or tab == 3 then
-        set f = wc3mm_filt[pid * 2 + tab - 2]
+        set f = wc3mm_FreshStr(wc3mm_filt[pid * 2 + tab - 2])
+        set wc3mm_filt[pid * 2 + tab - 2] = f
         if GetLocalPlayer() == Player(pid) then
             call BlzFrameSetText(wc3mm_filterEdit, f)
         endif
@@ -4636,6 +4648,13 @@ function wc3mm_InvOnSync takes nothing returns nothing
     endif
     if d == "ping" then
         set wc3mm_invSyncOk[pid] = true
+    elseif d == "ext" then
+        // v8.30: DLL vua san sang sau khi tai save (DLL tu dat lai = BAT) -> gui lai trang thai "Kho phu +chi so" (dong bo moi may)
+        if wc3mm_invExtStats then
+            call UnitItemInSlot(null, -18023)
+        else
+            call UnitItemInSlot(null, -18022)
+        endif
     elseif wc3mm_invSyncOk[pid] then
         call wc3mm_InvAct(pid, S2I(d))
     endif
@@ -5665,6 +5684,11 @@ function wc3sl_ResetMM takes nothing returns nothing
         call wc3mm_InvClearCarry(i)
         set wc3mm_bpOpen[i] = false
         set wc3mm_cgOpen[i] = false
+        // v8.30: chuoi loc Item / Unit tu save -> chuoi moi (xem wc3mm_FreshStr)
+        set wc3mm_filt[i * 2] = wc3mm_FreshStr(wc3mm_filt[i * 2])
+        set wc3mm_filt[i * 2 + 1] = wc3mm_FreshStr(wc3mm_filt[i * 2 + 1])
+        set wc3mm_status[i] = wc3mm_FreshStr(wc3mm_status[i])
+        set wc3mm_utilCode[i] = wc3mm_FreshStr(wc3mm_utilCode[i])
         set i = i + 1
     endloop
 endfunction

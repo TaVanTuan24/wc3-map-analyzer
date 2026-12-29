@@ -1122,7 +1122,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.29 ' in csrc
+    assert 'L("wc3_inv18 v8.30 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1183,10 +1183,10 @@ def test_v818_auto_attach_and_rehook():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat; install_inv18.bat tu bat autoload x86\version.dll
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     ins = rd("install_inv18.bat")
-    assert "v8.29" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
+    assert "v8.30" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.29 ' in csrc
+    assert 'L("wc3_inv18 v8.30 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
@@ -1313,10 +1313,10 @@ def test_v821_explorer_launch():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe khoi goi
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     assert "version_backup_truoc_inv18.dll" in rd("uninstall_inv18.bat")
-    assert "v8.29" in rd("install_inv18.bat")
+    assert "v8.30" in rd("install_inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.29 ' in rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.30 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1355,7 +1355,7 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.29 ' in csrc and csrc.startswith("// wc3_inv18 v8.29 ")
+    assert 'L("wc3_inv18 v8.30 ' in csrc and csrc.startswith("// wc3_inv18 v8.30 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr
@@ -1448,3 +1448,37 @@ def test_v829_backpack_tools_and_f5_hotkeys():
         assert not _re.search(r"\bBlzFrameSetLevel\s*\(", _re.sub(r"(?m)//.*$", "", s))
     c = open(os.path.join(os.path.dirname(CUI), "wc3_inv_dll", "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()
     assert "8100000u" in c and "BR_ACTQ" in c and "act_active()" in c and "g_hk_tmodal" in c
+
+
+def test_v830_save_load_f7_strings_balo_extstats():
+    """v8.30: chuoi loc luu trong save tao lai truoc BlzFrameSetText(editbox) (crash F7 tab Item / Unit sau khi tai save),
+    an lai item Balo sau khi tai save, gui lai trang thai Kho phu +chi so cho DLL sau khi tai save."""
+    import re as _re
+    J = os.path.join(CUI, "jass")
+    rd = lambda n: open(os.path.join(J, n), encoding="utf-8").read()
+    mm, bp, q, sl = rd("wc3mm_custom_ui.j"), rd("wc3bp_backpack_ui.j"), rd("wc3qol_qol.j"), rd("wc3sl_saveload.j")
+    fn = lambda s, n: _re.search(r"^function %s takes.*?^endfunction" % n, s, _re.S | _re.M).group(0)
+    fs = fn(mm, "wc3mm_FreshStr")
+    assert 'return ""' in fs and "SubString(s, 0, n)" in fs
+    st = fn(mm, "wc3mm_SetTab")
+    assert "set f = wc3mm_FreshStr(wc3mm_filt[pid * 2 + tab - 2])" in st
+    assert st.index("wc3mm_FreshStr") < st.index("BlzFrameSetText(wc3mm_filterEdit, f)")
+    assert mm.index("function wc3mm_FreshStr") < mm.index("function wc3mm_SetTab")
+    rs = fn(mm, "wc3sl_ResetMM")
+    assert "set wc3mm_filt[i * 2] = wc3mm_FreshStr(wc3mm_filt[i * 2])" in rs
+    assert "set wc3mm_filt[i * 2 + 1] = wc3mm_FreshStr(wc3mm_filt[i * 2 + 1])" in rs
+    # moi BlzFrameSetText vao o nhap (filterEdit) chi nhan chuoi da tao lai
+    assert len(_re.findall(r"BlzFrameSetText\(wc3mm_filterEdit,", mm)) == 1
+    rh = fn(bp, "wc3sl_RehideBP")
+    assert "bj_MAX_PLAYERS * wc3bp_SLOTS" in rh and "call wc3bp_HideItem(it)" in rh and "not IsItemOwned(it)" in rh
+    assert bp.index("function wc3bp_HideItem") < bp.index("function wc3sl_RehideBP") < bp.index("function wc3bp_Get ")
+    rb = fn(sl, "wc3sl_Rebuild")
+    assert 'call ExecuteFunc("wc3sl_RehideBP")' in rb
+    os_ = fn(mm, "wc3mm_InvOnSync")
+    assert 'elseif d == "ext" then' in os_ and "UnitItemInSlot(null, -18023)" in os_ and "UnitItemInSlot(null, -18022)" in os_
+    assert os_.index('d == "ext"') < os_.index("elseif wc3mm_invSyncOk[pid] then")
+    ds = fn(q, "wc3qol_DllSync")
+    assert 'if wc3mm_loadCount > 0 then\n            call BlzSendSyncData(wc3mm_INV_SYNC, "ext")' in ds
+    for s in (mm, bp, q, sl):
+        assert not _re.search(r"\bBlzFrameSetLevel\s*\(", _re.sub(r"(?m)//.*$", "", s))
+

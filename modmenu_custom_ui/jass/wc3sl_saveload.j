@@ -58,6 +58,10 @@ function wc3sl_Rebuild takes nothing returns nothing
     endif
 
     call ExecuteFunc("wc3mm_InvDraw")
+    if wc3mm_bpReady then
+        // v8.30: an lai item cua Balo
+        call ExecuteFunc("wc3sl_RehideBP")
+    endif
     set wc3mm_uiBootComplete = true
     set wc3mm_uiRebuilding = false
     set wc3mm_uiReady = true
