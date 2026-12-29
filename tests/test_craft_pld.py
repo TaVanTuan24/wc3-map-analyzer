@@ -1240,7 +1240,9 @@ def test_v820_match_scoped_dll():
     assert "call TimerStart(CreateTimer(), 2.00, false, function wc3qol_MatchMarker)" in fn(qol, "wc3qol_Init")
     # launcher: thu muc lam viec x86, khong nap luc khoi dong, chi nap khi marker moi hon process
     lm = att[att.index("static int launch_mode("):att.index("static int watch_mode(")]
-    assert "CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, x86dir, &si, &pi)" in lm
+    # v8.21: --launch khong con tu tao tien trinh game bang CreateProcess (gay crash tren may nguoi dung), mo qua Explorer
+    assert "CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, x86dir, &si, &pi)" not in lm
+    assert "shell_dispatch_execute(" in lm
     assert "inject_dll(" not in lm and "poll_game(&g, marker_mtime(), dll_path)" in lm
     assert "g.handled = marker_mtime();" in lm and "FreeConsole();" in lm
     pg = att[att.index("static void poll_game("):att.index("static int launch_mode(")]
@@ -1275,3 +1277,45 @@ def test_v820_match_scoped_dll():
     assert not re.search(r"0x0?0400000", csrc)                           # khong gia dinh base 0x400000
     # log co gio
     assert "lt.wHour, lt.wMinute, lt.wSecond, lt.wMilliseconds" in csrc
+
+
+def test_v821_explorer_launch():
+    """v8.21: sua crash khi mo bang Play_WC3_Inv18.bat (DLL chua nap, game la tien trinh con cua launcher v8.20).
+    --launch nho Explorer dang chay mo game (IShellDispatch2::ShellExecute, du phong explorer.exe "<file>"),
+    dung lai tham so shortcut .lnk tro toi dung x86\\Warcraft III.exe. DLL + blizzard.j giu nguyen v8.20.
+    Sau review: khoa khoi dong chong mo game 2 lan, --watch cho thay vi thoat, giu nguyen dau nhay tham so."""
+    d = os.path.join(ROOT, "wc3_inv_dll")
+    rd = lambda *a: open(os.path.join(d, *a), encoding="utf-8").read()
+    att = rd("src", "wc3_inv18_attach.c")
+    lm = att[att.index("static int launch_mode("):att.index("static int watch_mode(")]
+    assert '[v8.21 --launch]' in lm
+    assert "IShellDispatch2" in att and "FindWindowSW(psw, &ve, &ve, SWC_DESKTOP" in att and "ShellExecute(psd, bf, va, vd, vo, vs)" in att
+    assert "ok = (hr == S_OK);" in att
+    assert 'explorer.exe' in att and "explorer_exe_open(f)" in lm
+    assert "x86dir, &si, &pi" not in lm                                  # khong CreateProcess game voi thu muc x86
+    assert "find_user_shortcut()" in lm and "parse_lnk_file(" in att and "wc3_inv18_launch.lnk" in att
+    assert "--shortcut" in att and "same_path(X.target, g_exe)" in lm
+    # khong nap DLL luc khoi dong, chi khi marker tran
+    assert "inject_dll(" not in lm and "poll_game(&g, marker_mtime(), dll_path)" in lm
+    # review: chong mo game hai lan + khoa theo doi co so huu + --watch cho
+    assert "acquire_start_lock();" in lm and lm.index("acquire_start_lock();") < lm.index("list_install_pids(before, MAX_PIDS)")
+    assert "WC3Inv18_LaunchStart" in att and "WAIT_ABANDONED" in att
+    wm = att[att.index("static int watch_mode("):]
+    assert 'wait_instance_mutex(L"--watch")' in wm and "mark_watch_mode();" in wm
+    assert "watch_mode_active()" in lm and "goto watch_game;" in lm
+    assert "wcscpy(override_args, rest);" in lm and "wcslen(rest) >= 2048" in lm
+    assert "n + 9 <= MAX_PATH" in att
+    play = open(os.path.join(d, "Play_WC3_Inv18.bat"), "rb").read()
+    assert b"v8.21" in play and b"--launch %*" in play and play.count(b"\\n") == play.count(b"\\r\\n")
+    assert "v8.21" in rd("install_inv18.bat") and "v8.21" in rd("AutoAttach_WC3_Inv18.bat")
+    assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
+    assert rd("HUONG_DAN_CAI_DAT.txt").startswith("THAY ĐỔI Ở BẢN v8.21")
+    assert 'L("wc3_inv18 v8.20 ' in rd("src", "wc3_inv18_standalone.c")      # DLL giu nguyen v8.20
+    z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
+    if os.path.exists(z):
+        import zipfile
+        z21, z20 = zipfile.ZipFile(z), zipfile.ZipFile("/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.20.zip")
+        assert z21.read("wc3_inv18/wc3_inv18.dll") == z20.read("wc3_inv18/wc3_inv18.dll")
+        assert z21.read("Scripts/blizzard.j") == z20.read("Scripts/blizzard.j")
+        assert z21.read("wc3_inv18/wc3_inv18_attach.exe") != z20.read("wc3_inv18/wc3_inv18_attach.exe")
+        assert z21.read("Play_WC3_Inv18.bat") == open(os.path.join(d, "Play_WC3_Inv18.bat"), "rb").read()

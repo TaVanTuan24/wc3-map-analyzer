@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   GO CAI DAT WC3 INV14 v8.20 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
+echo   GO CAI DAT WC3 INV14 v8.21 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Cooldown/Mau/Phim tat
 echo ============================================================
 echo.
 set "ROOT="
@@ -27,6 +27,7 @@ if exist "%ROOT%\wc3_inv18\wc3_hotkeys.ini" copy /y "%ROOT%\wc3_inv18\wc3_hotkey
 for %%F in (Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat) do (
   if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" && echo [OK] Da xoa %%F
 )
+if exist "%ROOT%\wc3_inv18\wc3_inv18_launch.lnk" del /f /q "%ROOT%\wc3_inv18\wc3_inv18_launch.lnk" && echo [OK] Da xoa wc3_inv18\wc3_inv18_launch.lnk (shortcut do launcher v8.21 tao)
 if exist "%ROOT%\wc3_inv18" rd /s /q "%ROOT%\wc3_inv18" && echo [OK] Da xoa thu muc wc3_inv18\
 if exist "%ROOT%\x86\wc3_inv18.log" del /f /q "%ROOT%\x86\wc3_inv18.log"
 if exist "%ROOT%\Scripts\blizzard_backup_truoc_inv18.j" (

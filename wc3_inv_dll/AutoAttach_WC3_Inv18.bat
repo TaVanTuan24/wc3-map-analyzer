@@ -1,5 +1,5 @@
 @echo off
-rem WC3 INV18 v8.20 - theo doi Warcraft III.exe; chi nap wc3_inv18.dll khi tran da bat dau (marker), DLL tu go ra khi het tran.
+rem WC3 INV18 v8.21 - theo doi Warcraft III.exe; chi nap wc3_inv18.dll khi tran da bat dau (marker), DLL tu go ra khi het tran.
 rem De cua so nay chay trong luc choi. Dong cua so nay de dung theo doi.
 chcp 65001 >nul
 cd /d "%~dp0"
