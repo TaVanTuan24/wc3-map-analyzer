@@ -383,7 +383,7 @@ endfunction
 
 function wc3cg_Msg takes integer pid, string s returns nothing
     set wc3cg_status[pid] = s
-    if wc3cg_statusTxt != null and GetLocalPlayer() == Player(pid) then
+    if wc3mm_uiReady and wc3cg_statusTxt != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3cg_statusTxt, s)
     endif
     if not wc3mm_cgOpen[pid] then
@@ -653,6 +653,9 @@ function wc3cg_PinDraw takes integer pid returns nothing
     local unit u
     local integer cw
     local integer lines
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3cg_pinPanel == null then
         return
     endif
@@ -820,6 +823,9 @@ function wc3cg_PinMouse takes nothing returns nothing
     local real w
     local real p
     local integer n
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3cg_pinPanel == null or pid < 0 or pid >= bj_MAX_PLAYERS then
         return
     endif
@@ -1186,6 +1192,9 @@ function wc3cg_RenderDetail takes integer pid returns nothing
     local string role
     local string info = ""
     local unit u = wc3mm_sel[pid]
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3cg_panel == null or GetLocalPlayer() != Player(pid) then
         set u = null
         return
@@ -1394,6 +1403,9 @@ function wc3cg_Close takes integer pid returns nothing
 endfunction
 
 function wc3cg_Open takes integer pid returns nothing
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3cg_panel == null then
         call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Ghép đồ]|r Giao diện chưa sẵn sàng, thử lại sau 1 giây.")
         return
@@ -1605,10 +1617,15 @@ endfunction
 //               v8.1: 19 Ghim/Bo ghim | 400..402 mo the ghim | 410..412 X bo ghim | 420 thu gon/mo rong
 //               v8.2: 210..215 Tim (nguyen lieu F8) | (v8.7: bo 430..432 Tim tren the ghim)
 function wc3cg_OnClick takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 1)
+    local integer act
     local integer i
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 1)
     if GetLocalPlayer() == GetTriggerPlayer() then
         call BlzFrameSetEnable(f, false)
         call BlzFrameSetEnable(f, true)
@@ -1677,10 +1694,15 @@ function wc3cg_OnClick takes nothing returns nothing
 endfunction
 
 function wc3cg_OnHover takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 1)
+    local integer act
     local integer i
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 1)
     set f = null
     if act < 100 or act >= 125 or GetLocalPlayer() != Player(pid) then
         return
@@ -1697,9 +1719,14 @@ function wc3cg_OnHover takes nothing returns nothing
 endfunction
 
 function wc3cg_OnEdit takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local string txt = BlzGetTriggerFrameText()
+    local string txt
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set txt = BlzGetTriggerFrameText()
     if BlzGetTriggerFrameEvent() == FRAMEEVENT_EDITBOX_ENTER then
         call wc3mm_UtilUnfocus(pid, f)
     endif
@@ -1719,6 +1746,9 @@ endfunction
 
 function wc3cg_OnKey takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    if not wc3mm_uiReady then
+        return
+    endif
     if BlzGetTriggerPlayerIsKeyDown() then
         if not wc3cg_keyHeld[pid] then
             set wc3cg_keyHeld[pid] = true
@@ -1768,10 +1798,10 @@ function wc3cg_OnChat takes nothing returns nothing
     else
         set wc3cg_needle[pid] = arg
         set wc3cg_page[pid] = 0
-        if GetLocalPlayer() == Player(pid) and wc3cg_search != null then
+        if wc3mm_uiReady and GetLocalPlayer() == Player(pid) and wc3cg_search != null then
             call BlzFrameSetText(wc3cg_search, arg)
         endif
-        if wc3mm_cgOpen[pid] then
+        if wc3mm_uiReady and wc3mm_cgOpen[pid] then
             call wc3cg_Render(pid)
         else
             call wc3cg_Open(pid)
@@ -1785,6 +1815,9 @@ endfunction
 // 0.5s: lam moi [Co x/y] theo do Hero dang cam khi F8 dang mo (chi tren may cua nguoi choi)
 function wc3cg_Tick takes nothing returns nothing
     local integer pid = GetPlayerId(GetLocalPlayer())
+    if not wc3mm_uiReady then
+        return
+    endif
     if pid >= 0 and pid < bj_MAX_PLAYERS and wc3mm_cgOpen[pid] and wc3cg_cur[pid] >= 0 then
         call wc3cg_RenderDetail(pid)
     endif
@@ -1795,6 +1828,9 @@ endfunction
 function wc3cg_PinTick takes nothing returns nothing
     local integer pid = GetPlayerId(GetLocalPlayer())
     local boolean want
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3cg_pinPanel == null or pid < 0 or pid >= bj_MAX_PLAYERS then
         return
     endif
@@ -1901,7 +1937,10 @@ function wc3cg_BuildUI takes nothing returns nothing
     local framehandle h
     local integer k = 0
     local real y
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiCraftTimer != null then
+        call DestroyTimer(wc3mm_uiCraftTimer)
+        set wc3mm_uiCraftTimer = null
+    endif
     if wc3cg_panel != null then
         set g = null
         return
@@ -2009,6 +2048,10 @@ function wc3cg_BuildUI takes nothing returns nothing
     // ---- v8.1 HUD ghim cong thuc: ben trai man hinh, duoi icon Hero, tren minimap ----
     // layout-hud x 0.005..0.186 (v8.7: bo cot 'Tim', chi con 'X'), y 0.460 xuong toi da 0.213 (3 the); an khi F6 / F7 / F8 mo
     // v8.7: cha = Leaderboard rieng vo hinh (ra ngoai 4:3, keo toi sat 2 mep man hinh rong); loi -> GAME_UI (4:3)
+    if wc3cg_pinLb != null then
+        call DestroyLeaderboard(wc3cg_pinLb)
+        set wc3cg_pinLb = null
+    endif
     set wc3cg_pinLbF = wc3cg_PinRootMake(g)
     if wc3mm_custom then
         set wc3cg_pinPanel = BlzCreateFrame("WC3MM_TooltipPanel", wc3cg_pinLbF, 0, 0)
@@ -2041,9 +2084,6 @@ function wc3cg_BuildUI takes nothing returns nothing
     set wc3cg_pinGrip = wc3cg_MkBtn("WC3MM_ActionButton", "::", 0.159, -0.225, 0.017, 0.017, 441)
     call BlzFrameSetVisible(wc3cg_pinPanel, false)
     set wc3cg_par = wc3cg_panel
-    call TimerStart(CreateTimer(), 0.50, true, function wc3cg_Tick)
-    call TimerStart(CreateTimer(), 0.10, true, function wc3cg_PinTick)
-    call TimerStart(CreateTimer(), 0.025, true, function wc3cg_PinMouse)
     set g = null
     set h = null
 endfunction
@@ -2053,6 +2093,7 @@ function wc3cg_Init takes nothing returns nothing
     local trigger c = CreateTrigger()
     local trigger sy = CreateTrigger()
     local integer i = 0
+    set wc3mm_cgReady = true
     set wc3cg_ht = InitHashtable()
     // v8.2: group + rect cho nut Tim tao san o day (khong tao handle trong khoi GetLocalPlayer)
     set wc3cg_locG = CreateGroup()
@@ -2080,11 +2121,105 @@ function wc3cg_Init takes nothing returns nothing
     call TriggerAddAction(c, function wc3cg_OnChat)
     call TriggerAddAction(sy, function wc3cg_OnSync)
     // UI sau wc3mm_BuildUI (0.0s, nap TOC) va wc3mm_InvBuildUI (0.05s)
-    call TimerStart(CreateTimer(), 0.10, false, function wc3cg_BuildUI)
+    call TimerStart(CreateTimer(), 0.50, true, function wc3cg_Tick)
+    call TimerStart(CreateTimer(), 0.10, true, function wc3cg_PinTick)
+    call TimerStart(CreateTimer(), 0.025, true, function wc3cg_PinMouse)
+    set wc3mm_uiCraftTimer = CreateTimer()
+    call TimerStart(wc3mm_uiCraftTimer, 0.10, false, function wc3cg_BuildUI)
     call TimerStart(CreateTimer(), 0.60, false, function wc3cg_SyncPing)
     // tu nap cong thuc sau ~1s de lan dau bam F8 da co san du lieu
     call TimerStart(CreateTimer(), 1.00, false, function wc3cg_AutoLoad)
     set k = null
     set c = null
     set sy = null
+endfunction
+
+function wc3sl_ResetCG takes nothing returns nothing
+    local integer i
+    if wc3mm_uiCraftTimer != null then
+        call DestroyTimer(wc3mm_uiCraftTimer)
+        set wc3mm_uiCraftTimer = null
+    endif
+    if wc3cg_clickTrig != null then
+        call DestroyTrigger(wc3cg_clickTrig)
+        set wc3cg_clickTrig = null
+    endif
+    if wc3cg_editTrig != null then
+        call DestroyTrigger(wc3cg_editTrig)
+        set wc3cg_editTrig = null
+    endif
+    if wc3cg_hoverTrig != null then
+        call DestroyTrigger(wc3cg_hoverTrig)
+        set wc3cg_hoverTrig = null
+    endif
+    set wc3cg_panel = null
+    set wc3cg_title = null
+    set wc3cg_sub = null
+    set wc3cg_search = null
+    set wc3cg_pageTxt = null
+    set wc3cg_hoverTxt = null
+    set wc3cg_statusTxt = null
+    set wc3cg_selIcon = null
+    set wc3cg_selName = null
+    set wc3cg_selInfo = null
+    set wc3cg_backBtn = null
+    set wc3cg_makeBtn = null
+    set wc3cg_infoTxt = null
+    set wc3cg_par = null
+    set wc3cg_pinBtn = null
+    set wc3cg_pinPanel = null
+    set wc3cg_pinHead = null
+    set wc3cg_pinTog = null
+    set wc3cg_pinHit = null
+    set wc3cg_pinRst = null
+    set wc3cg_pinGrip = null
+    set wc3cg_pinLbF = null
+    set i = 0
+    loop
+        exitwhen i >= 3
+        set wc3cg_fBtn[i] = null
+        set wc3cg_fOn[i] = null
+        set wc3cg_useBtn[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= 25
+        set wc3cg_gBtn[i] = null
+        set wc3cg_gIcon[i] = null
+        set wc3cg_gIconP[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= 6
+        set wc3cg_ingBtn[i] = null
+        set wc3cg_ingIcon[i] = null
+        set wc3cg_ingTxt[i] = null
+        set wc3cg_ingFind[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= wc3cg_PIN_MAX
+        set wc3cg_pcBtn[i] = null
+        set wc3cg_pcIcon[i] = null
+        set wc3cg_pcTitle[i] = null
+        set wc3cg_pcBody[i] = null
+        set wc3cg_pcX[i] = null
+        set i = i + 1
+    endloop
+    set wc3cg_pinShown = false
+    set wc3cg_pinWide = false
+    set wc3cg_pinDrag = 0
+    set wc3cg_pinPrevL = false
+    set wc3cg_pinTk = 0
+    set wc3cg_pinVis = 0
+    set wc3cg_pinRt = 0
+    set i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3cg_keyHeld[i] = false
+        set i = i + 1
+    endloop
 endfunction

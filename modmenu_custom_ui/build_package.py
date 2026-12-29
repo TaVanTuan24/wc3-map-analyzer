@@ -29,7 +29,7 @@ INIT_CALL = '    call ExecuteFunc("wc3mm_Init")'
 FUNC_RE = re.compile(r"^function\s+(\w+)\s+takes.*?^endfunction[ \t]*\r?\n", re.S | re.M)
 # v7.0: cac khoi do tool chen vao: Mod Menu F7 / Kho do phu (wc3mm_) + So Tay Ghep Do F8 (wc3cg_)
 # v8.0: + Balo 90 o F6 / tran do khi nhat - mua (wc3bp_)
-OURS = ("wc3mm_", "wc3bp_", "wc3cg_")
+OURS = ("wc3mm_", "wc3bp_", "wc3cg_", "wc3sl_")
 MARKERS = ("===== wc3mm Mod Menu", "===== end wc3mm =====", "===== wc3bp ", "===== end wc3bp =====",
            "===== wc3cg ", "===== end wc3cg =====")
 EXTRA_INITS = ("wc3mm_InvInit", "wc3bp_Init", "wc3cg_Init")
@@ -157,6 +157,9 @@ def read_sources(with_craft=True):
     if with_craft and os.path.isfile(cg_g) and os.path.isfile(cg_f):
         g = g.rstrip("\n") + "\n" + _read(cg_g)
         f = f.rstrip("\n") + "\n\n" + _read(cg_f)
+    lifecycle = _read(os.path.join(HERE, "jass", "wc3sl_saveload.j"))
+    f = f.replace("function wc3mm_BootOnce takes",
+                  lifecycle.rstrip("\n") + "\n\nfunction wc3mm_BootOnce takes", 1)
     return g, f
 
 

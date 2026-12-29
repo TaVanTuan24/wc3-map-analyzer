@@ -60,7 +60,10 @@ function wc3qol_BuildCd takes nothing returns nothing
     local integer i = 0
     local integer c
     local integer r
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiCooldownTimer != null then
+        call DestroyTimer(wc3mm_uiCooldownTimer)
+        set wc3mm_uiCooldownTimer = null
+    endif
     if wc3qol_cdBuilt then
         set g = null
         return
@@ -114,6 +117,9 @@ function wc3qol_CdDraw takes nothing returns nothing
     local real rem
     local unit u
     local boolean on
+    if not wc3mm_uiReady then
+        return
+    endif
     if not wc3qol_cdBuilt or lp < 0 or lp >= bj_MAX_PLAYERS then
         return
     endif
@@ -480,6 +486,9 @@ endfunction
 function wc3qol_NativeTick takes nothing returns nothing
     local integer r
     local integer m = 0
+    if not wc3mm_uiReady then
+        return
+    endif
     if not wc3qol_dll then
         // DLL chua nap (attach sau khi vao tran) hoac DLL cu: JASS tu ve nhu v8.13
         if wc3qol_nativeMask != 0 then
@@ -606,7 +615,10 @@ endfunction
 // v8.20: marker cho wc3_inv18_attach.exe - tran da that su bat dau ~2 giay -> ghi CustomMapData\wc3inv18_match.pld
 // (file cuc bo cua tung may, khong dong bo mang). attach.exe chi nap wc3_inv18.dll khi thay marker moi nay.
 function wc3qol_MatchMarker takes nothing returns nothing
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiMarkerTimer != null then
+        call DestroyTimer(wc3mm_uiMarkerTimer)
+        set wc3mm_uiMarkerTimer = null
+    endif
     call PreloadGenClear()
     call PreloadGenStart()
     call Preload("wc3inv18 match running")
@@ -647,8 +659,10 @@ function wc3qol_Init takes nothing returns nothing
     set wc3qol_natCdOn = false
     set wc3mm_nativeMask = -1
     call TimerStart(CreateTimer(), 0.03, true, function wc3qol_NativeTick)
-    call TimerStart(CreateTimer(), 2.00, false, function wc3qol_MatchMarker)
-    call TimerStart(CreateTimer(), 0.40, false, function wc3qol_BuildCd)
+    set wc3mm_uiMarkerTimer = CreateTimer()
+    call TimerStart(wc3mm_uiMarkerTimer, 2.00, false, function wc3qol_MatchMarker)
+    set wc3mm_uiCooldownTimer = CreateTimer()
+    call TimerStart(wc3mm_uiCooldownTimer, 0.40, false, function wc3qol_BuildCd)
     call TimerStart(CreateTimer(), 0.50, false, function wc3qol_BuildTags)
     call TimerStart(CreateTimer(), wc3qol_CD_TICK, true, function wc3qol_CdTick)
     call TimerStart(CreateTimer(), wc3qol_HP_PICK, true, function wc3qol_HpPick)
@@ -656,4 +670,24 @@ function wc3qol_Init takes nothing returns nothing
     set c = null
     set z = null
     set r = null
+endfunction
+
+function wc3sl_ResetQOL takes nothing returns nothing
+    local integer i
+    if wc3mm_uiCooldownTimer != null then
+        call DestroyTimer(wc3mm_uiCooldownTimer)
+        set wc3mm_uiCooldownTimer = null
+    endif
+    set i = 0
+    loop
+        exitwhen i >= 12
+        set wc3qol_CdTxt[i] = null
+        set i = i + 1
+    endloop
+    set wc3qol_cdBuilt = false
+    set wc3qol_natCleared = false
+    set wc3qol_dll = false
+    set wc3qol_probeT = 19
+    set wc3qol_modalSent = -1
+    set wc3qol_maskSent = -1
 endfunction

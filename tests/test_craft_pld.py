@@ -945,10 +945,11 @@ def test_v811_autocast_fix_glow_revert_and_f7_kho_toggle():
     # nut Kho + khung ghim = v8.9
     v89 = lambda f: subprocess.run(["git", "-C", ROOT, "show", "d0921f3:modmenu_custom_ui/jass/%s" % f], capture_output=True, text=True, encoding="utf-8").stdout
     if v89("wc3cg_craft_ui.j"):
-        # v8.17: cho phep them dong dong bo HUD khi mo / dong F8; phan con lai van bang v8.9
-        cg_now = rd("wc3cg_craft_ui.j")
-        cg_cmp = re.sub(r"\n    // v8\.17:[^\n]*\n    call wc3mm_SyncModalHud(?:For|Req)\(pid\)", "", cg_now)
-        assert cg_cmp == v89("wc3cg_craft_ui.j") and rd("wc3cg_globals.j") == v89("wc3cg_globals.j")
+        before = v89("wc3cg_craft_ui.j")
+        after = rd("wc3cg_craft_ui.j")
+        for helper in ("wc3cg_PinRootMake", "wc3cg_PinLayout", "wc3cg_PinMoveTo"):
+            assert fn(after, helper) == fn(before, helper)
+        assert rd("wc3cg_globals.j") == v89("wc3cg_globals.j")
     # v8.12: nut Kho chuyen len tren minimap (xem test_v812_*); van khong co code widescreen v8.10
     assert "PlaceToggle" not in uv and "wc3uv_cliW" not in ug and "BlzFrameSetAbsPoint(wc3uv_toggle, FRAMEPOINT_BOTTOMLEFT, 0.084, 0.1628)" in uv
     # F7 bat / tat nut Kho
@@ -1162,7 +1163,8 @@ def test_v817_modal_hud_zorder():
     assert "call wc3uv_Close(pid)" in uvh and "call wc3uv_ApplyBtnLocal()" in uvh
     assert "wc3mm_IsModalOpen(pid)" in uvh
     # tick 0.20s khong hien lai thanh kho phu khi F7 / F8 mo
-    assert "if show and wc3mm_IsModalOpen(pid) then" in nocom(fn(mm, "wc3mm_InvRender"))
+    assert 'ExecuteFunc("wc3mm_InvDraw")' in nocom(fn(mm, "wc3mm_InvRender"))
+    assert "if show and wc3mm_IsModalOpen(pid) then" in nocom(fn(mm, "wc3mm_InvDraw"))
     # bat/tat nut trong F7 > Tien ich chi doi co; nut van an khi modal
     assert "BlzFrameSetVisible(wc3bp_toggle, (not wc3mm_bpBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))" in nocom(fn(bp, "wc3bp_ApplyBtnLocal"))
     assert "BlzFrameSetVisible(wc3uv_toggle, (not wc3mm_uvBtnOff[lp]) and (not wc3mm_IsModalOpen(lp)))" in nocom(fn(uv, "wc3uv_ApplyBtnLocal"))
@@ -1237,7 +1239,10 @@ def test_v820_match_scoped_dll():
     # JASS marker: 2 s sau khi tran bat dau, ghi file cuc bo
     mk = fn(qol, "wc3qol_MatchMarker")
     assert "PreloadGenClear()" in mk and "PreloadGenStart()" in mk and 'PreloadGenEnd("wc3inv18_match.pld")' in mk
-    assert "call TimerStart(CreateTimer(), 2.00, false, function wc3qol_MatchMarker)" in fn(qol, "wc3qol_Init")
+    assert "call TimerStart(wc3mm_uiMarkerTimer, 2.00, false, function wc3qol_MatchMarker)" in fn(qol, "wc3qol_Init")
+    sl = open(os.path.join(CUI, "jass", "wc3sl_saveload.j"), encoding="utf-8").read()
+    assert "call TimerStart(wc3mm_uiMarkerTimer, 2.00, false, function wc3sl_MatchMarker)" in fn(sl, "wc3sl_OnLoaded")
+    assert 'ExecuteFunc("wc3qol_MatchMarker")' in fn(sl, "wc3sl_MatchMarker")
     # launcher: thu muc lam viec x86, khong nap luc khoi dong, chi nap khi marker moi hon process
     lm = att[att.index("static int launch_mode("):att.index("static int watch_mode(")]
     # v8.21: --launch khong con tu tao tien trinh game bang CreateProcess (gay crash tren may nguoi dung), mo qua Explorer

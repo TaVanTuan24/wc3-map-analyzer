@@ -598,6 +598,9 @@ function wc3ac_UpdateGlow takes integer pid returns nothing
     local integer a
     local boolean on
     local boolean ok = wc3ac_Alive(u) and GetOwningPlayer(u) == Player(pid) and not IsUnitHidden(u)
+    if not wc3mm_uiReady then
+        return
+    endif
     if not wc3ac_glowBuilt then
         set u = null
         return
@@ -735,7 +738,7 @@ function wc3ac_DllPoll takes nothing returns nothing
         return
     endif
     set wc3ac_dllOn = true
-    if v >= 100 and v <= 111 then
+    if wc3mm_uiReady and v >= 100 and v <= 111 then
         set slot = v - 100
         if wc3ac_syncOk[pid] then
             call BlzSendSyncData(wc3ac_SYNC, I2S(slot))
@@ -748,7 +751,7 @@ function wc3ac_DllPoll takes nothing returns nothing
     if v > 0 then
         set wc3ac_dllL = true
     endif
-    if v >= 100 and v <= 111 and wc3ac_syncOk[pid] then
+    if wc3mm_uiReady and v >= 100 and v <= 111 and wc3ac_syncOk[pid] then
         call BlzSendSyncData(wc3ac_SYNC, "L" + I2S(v - 100))
     endif
 endfunction
@@ -762,10 +765,10 @@ function wc3ac_OnSync takes nothing returns nothing
     endif
     if d == "ping" then
         set wc3ac_syncOk[pid] = true
-    elseif wc3ac_syncOk[pid] and SubString(d, 0, 1) == "L" then
+    elseif wc3mm_uiReady and wc3ac_syncOk[pid] and SubString(d, 0, 1) == "L" then
         // v8.12: chuot trai tren o ky nang (DLL 7794)
         call wc3ac_OnLeftClick(pid, S2I(SubString(d, 1, StringLength(d))))
-    elseif wc3ac_syncOk[pid] then
+    elseif wc3mm_uiReady and wc3ac_syncOk[pid] then
         call wc3ac_ToggleSlotForPlayer(Player(pid), S2I(d))
     endif
     set d = null
@@ -777,10 +780,15 @@ function wc3ac_SyncPing takes nothing returns nothing
 endfunction
 
 function wc3ac_OnHover takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
     local integer i = 0
-    local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
+    local boolean enter
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
     loop
         exitwhen i >= 12
         if f == BlzGetOriginFrame(ORIGIN_FRAME_COMMAND_BUTTON, i) then
@@ -798,6 +806,9 @@ endfunction
 
 function wc3ac_OnMouseDown takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    if not wc3mm_uiReady then
+        return
+    endif
     // v8.10: duong du phong. Tren 1.31.1 su kien nay khong toi o ky nang (SIMPLEBUTTON nuot chuot phai); khong dua vao bien cuc bo de tranh lech.
     if BlzGetTriggerPlayerMouseButton() == MOUSE_BUTTON_TYPE_RIGHT and wc3ac_HoverSlot[pid] >= 0 then
         call wc3ac_ToggleSlot(pid)
@@ -805,6 +816,9 @@ function wc3ac_OnMouseDown takes nothing returns nothing
 endfunction
 
 function wc3ac_OnChat takes nothing returns nothing
+    if not wc3mm_uiReady then
+        return
+    endif
     call wc3ac_ToggleSlot(GetPlayerId(GetTriggerPlayer()))
 endfunction
 
@@ -1126,7 +1140,10 @@ function wc3ac_BuildUI takes nothing returns nothing
     local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
     local framehandle btn
     local framehandle gl
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiAutocastTimer != null then
+        call DestroyTimer(wc3mm_uiAutocastTimer)
+        set wc3mm_uiAutocastTimer = null
+    endif
     if wc3ac_glowBuilt then
         set g = null
         return
@@ -1241,12 +1258,14 @@ function wc3ac_Init takes nothing returns nothing
     call TriggerAddAction(c, function wc3ac_OnChat)
     call TriggerAddAction(sy, function wc3ac_OnSync)
     call TriggerAddAction(inf, function wc3ac_OnInfo)
+    set wc3mm_acReady = true
     call TimerStart(CreateTimer(), 0.25, true, function wc3ac_Tick)
     // v8.10: chuot phai tren khung ky nang qua DLL 7793 (0.03s, giong bo doc chuot 7771 cua kho phu); v8.12: + chuot trai 7794 (hoc o that)
     call TimerStart(CreateTimer(), 0.03, true, function wc3ac_DllPoll)
     call TimerStart(CreateTimer(), 0.50, false, function wc3ac_SyncPing)
     // UI sau khi cac module khac da nap TOC
-    call TimerStart(CreateTimer(), 0.30, false, function wc3ac_BuildUI)
+    set wc3mm_uiAutocastTimer = CreateTimer()
+    call TimerStart(wc3mm_uiAutocastTimer, 0.30, false, function wc3ac_BuildUI)
     set o = null
     set sp = null
     set ch = null
@@ -1257,4 +1276,30 @@ function wc3ac_Init takes nothing returns nothing
     set c = null
     set sy = null
     set inf = null
+endfunction
+
+function wc3sl_ResetAC takes nothing returns nothing
+    local integer i
+    if wc3mm_uiAutocastTimer != null then
+        call DestroyTimer(wc3mm_uiAutocastTimer)
+        set wc3mm_uiAutocastTimer = null
+    endif
+    if wc3ac_hoverTrig != null then
+        call DestroyTrigger(wc3ac_hoverTrig)
+        set wc3ac_hoverTrig = null
+    endif
+    set i = 0
+    loop
+        exitwhen i >= 12
+        set wc3ac_glow[i] = null
+        set i = i + 1
+    endloop
+    set wc3ac_glowBuilt = false
+    set i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3ac_HoverSlot[i] = -1
+        set wc3ac_LcTime[i] = -100.0
+        set i = i + 1
+    endloop
 endfunction

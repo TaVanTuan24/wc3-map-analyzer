@@ -198,7 +198,7 @@ endfunction
 function wc3bp_Msg takes integer pid, string s returns nothing
     set wc3bp_status[pid] = s
     if wc3mm_bpOpen[pid] then
-        if wc3bp_statusTxt != null and GetLocalPlayer() == Player(pid) then
+        if wc3mm_uiReady and wc3bp_statusTxt != null and GetLocalPlayer() == Player(pid) then
             call BlzFrameSetText(wc3bp_statusTxt, s)
         endif
     else
@@ -534,6 +534,9 @@ function wc3bp_Render takes integer pid returns nothing
     local string body
     local string info = ""
     local integer pr
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3bp_panel == null or not wc3mm_bpOpen[pid] then
         return
     endif
@@ -1395,6 +1398,9 @@ endfunction
 // ---------------------------------------------------------------- v8.12: nut nho "Balo X/90" (thay phim F6)
 // ve chu nut + tooltip (chi frame cua nguoi choi tai cho)
 function wc3bp_DrawToggle takes integer pid, integer n returns nothing
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3bp_toggle == null or GetLocalPlayer() != Player(pid) then
         return
     endif
@@ -1498,11 +1504,16 @@ endfunction
 // Ma: 1 dong | 2 sap xep | 3 Ban do TAT/BAT (v8.6) | 10..12 trang | 20 -> kho chinh | 21 -> kho phu | 22 tha ra dat
 //     100..129 o Balo (trang dang xem) | 200..213 o Hero C1..C6, P1..P8
 function wc3bp_OnClick takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer a = LoadInteger(wc3mm_ht, GetHandleId(f), 2)
+    local integer a
     local integer s
     local item it
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set a = LoadInteger(wc3mm_ht, GetHandleId(f), 2)
     if GetLocalPlayer() == GetTriggerPlayer() then
         call BlzFrameSetEnable(f, false)
         call BlzFrameSetEnable(f, true)
@@ -1575,10 +1586,15 @@ function wc3bp_OnClick takes nothing returns nothing
 endfunction
 
 function wc3bp_OnHover takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer a = LoadInteger(wc3mm_ht, GetHandleId(f), 2)
+    local integer a
     local integer h = -1
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set a = LoadInteger(wc3mm_ht, GetHandleId(f), 2)
     if a == 5 then
         // v8.12: tooltip nut nho "Balo X/90"
         if wc3bp_tip != null and GetLocalPlayer() == Player(pid) then
@@ -1604,6 +1620,9 @@ endfunction
 
 function wc3bp_OnKey takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    if not wc3mm_uiReady then
+        return
+    endif
     if BlzGetTriggerPlayerIsKeyDown() then
         if not wc3bp_keyHeld[pid] then
             set wc3bp_keyHeld[pid] = true
@@ -1615,11 +1634,17 @@ function wc3bp_OnKey takes nothing returns nothing
 endfunction
 
 function wc3bp_OnChat takes nothing returns nothing
+    if not wc3mm_uiReady then
+        return
+    endif
     call wc3bp_Toggle(GetPlayerId(GetTriggerPlayer()))
 endfunction
 
 function wc3bp_OnEsc takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    if not wc3mm_uiReady then
+        return
+    endif
     call wc3bp_Unpark(pid)
     set wc3bp_shopArm[pid] = false
     if wc3mm_bpOpen[pid] then
@@ -1836,7 +1861,10 @@ function wc3bp_BuildUI takes nothing returns nothing
     local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
     local framehandle h
     local integer k = 0
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiBackpackTimer != null then
+        call DestroyTimer(wc3mm_uiBackpackTimer)
+        set wc3mm_uiBackpackTimer = null
+    endif
     if wc3bp_panel != null then
         set g = null
         return
@@ -1985,7 +2013,8 @@ function wc3bp_Init takes nothing returns nothing
     call TimerStart(CreateTimer(), 0.05, true, function wc3bp_SellTick)
     call TimerStart(CreateTimer(), 0.25, true, function wc3bp_Tick)
     // UI sau wc3mm_BuildUI (0.0s, nap TOC), wc3mm_InvBuildUI (0.05s), wc3cg_BuildUI (0.10s)
-    call TimerStart(CreateTimer(), 0.15, false, function wc3bp_BuildUI)
+    set wc3mm_uiBackpackTimer = CreateTimer()
+    call TimerStart(wc3mm_uiBackpackTimer, 0.15, false, function wc3bp_BuildUI)
     set k = null
     set c = null
     set o = null
@@ -2061,4 +2090,70 @@ function wc3mm_SyncModalHud takes nothing returns nothing
     local integer pid = wc3mm_modalPid
     set wc3mm_modalPid = -1
     call wc3mm_SyncModalHudFor(pid)
+endfunction
+
+function wc3sl_ResetBP takes nothing returns nothing
+    local integer i
+    if wc3mm_uiBackpackTimer != null then
+        call DestroyTimer(wc3mm_uiBackpackTimer)
+        set wc3mm_uiBackpackTimer = null
+    endif
+    if wc3bp_clickTrig != null then
+        call DestroyTrigger(wc3bp_clickTrig)
+        set wc3bp_clickTrig = null
+    endif
+    if wc3bp_hoverTrig != null then
+        call DestroyTrigger(wc3bp_hoverTrig)
+        set wc3bp_hoverTrig = null
+    endif
+    set wc3bp_panel = null
+    set wc3bp_title = null
+    set wc3bp_selIcon = null
+    set wc3bp_selName = null
+    set wc3bp_selInfo = null
+    set wc3bp_body = null
+    set wc3bp_heroTxt = null
+    set wc3bp_hint = null
+    set wc3bp_statusTxt = null
+    set wc3bp_sellBtn = null
+    set wc3bp_toggle = null
+    set wc3bp_tip = null
+    set wc3bp_tipTxt = null
+    set i = 0
+    loop
+        exitwhen i >= 3
+        set wc3bp_pageBtn[i] = null
+        set wc3bp_actBtn[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= wc3bp_PER_PAGE
+        set wc3bp_sBg[i] = null
+        set wc3bp_sIcon[i] = null
+        set wc3bp_sBtn[i] = null
+        set wc3bp_sSel[i] = null
+        set wc3bp_sChg[i] = null
+        set i = i + 1
+    endloop
+    set i = 100
+    loop
+        exitwhen i >= 100 + 6 + wc3mm_INV_EXT
+        set wc3bp_sBg[i] = null
+        set wc3bp_sIcon[i] = null
+        set wc3bp_sBtn[i] = null
+        set wc3bp_sSel[i] = null
+        set wc3bp_sChg[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3bp_sel[i] = -1
+        set wc3bp_hov[i] = -1
+        set wc3bp_keyHeld[i] = false
+        set wc3bp_sellOn[i] = false
+        set wc3bp_btnCnt[i] = -1
+        set i = i + 1
+    endloop
 endfunction

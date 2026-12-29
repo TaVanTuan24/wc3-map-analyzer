@@ -320,7 +320,7 @@ function wc3uv_Render takes integer pid returns nothing
     local integer s
     local integer hv
     local unit u
-    if GetLocalPlayer() == Player(pid) then
+    if wc3mm_uiReady and GetLocalPlayer() == Player(pid) then
         call wc3uv_DrawToggle(pid)
         if wc3uv_panel != null and wc3uv_open[pid] then
             set pg = wc3uv_page[pid]
@@ -426,7 +426,7 @@ endfunction
 function wc3uv_Close takes integer pid returns nothing
     set wc3uv_open[pid] = false
     set wc3uv_hov[pid] = -1
-    if wc3uv_panel != null and GetLocalPlayer() == Player(pid) then
+    if wc3mm_uiReady and wc3uv_panel != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetVisible(wc3uv_panel, false)
     endif
 endfunction
@@ -470,10 +470,15 @@ endfunction
 // ---------------------------------------------------------------- su kien (dong bo)
 // Ma: 1 dong | 2 nut nho mo/dong | 10..12 trang | 20 cat dang chon | 21 cat tat ca | 22 tu cat (-rev) | 100..129 o
 function wc3uv_OnClick takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer a = LoadInteger(wc3mm_ht, GetHandleId(f), 30)
+    local integer a
     local integer s
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set a = LoadInteger(wc3mm_ht, GetHandleId(f), 30)
     if GetLocalPlayer() == GetTriggerPlayer() then
         call BlzFrameSetEnable(f, false)
         call BlzFrameSetEnable(f, true)
@@ -514,11 +519,17 @@ function wc3uv_OnClick takes nothing returns nothing
 endfunction
 
 function wc3uv_OnHover takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer a = LoadInteger(wc3mm_ht, GetHandleId(f), 30)
-    local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
+    local integer a
+    local boolean enter
     local integer n
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set a = LoadInteger(wc3mm_ht, GetHandleId(f), 30)
+    set enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
     set f = null
     if a == 2 then
         if wc3uv_tip != null and GetLocalPlayer() == Player(pid) then
@@ -540,6 +551,9 @@ endfunction
 
 function wc3uv_OnEsc takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3uv_open[pid] then
         call wc3uv_Close(pid)
     endif
@@ -716,7 +730,10 @@ function wc3uv_BuildUI takes nothing returns nothing
     local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
     local framehandle h
     local integer k = 0
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiVaultTimer != null then
+        call DestroyTimer(wc3mm_uiVaultTimer)
+        set wc3mm_uiVaultTimer = null
+    endif
     if wc3uv_panel != null then
         set g = null
         return
@@ -817,7 +834,8 @@ function wc3uv_Init takes nothing returns nothing
     set wc3mm_uvReady = true
     call TimerStart(CreateTimer(), 0.25, true, function wc3uv_Tick)
     // UI sau wc3bp_BuildUI (0.15s)
-    call TimerStart(CreateTimer(), 0.20, false, function wc3uv_BuildUI)
+    set wc3mm_uiVaultTimer = CreateTimer()
+    call TimerStart(wc3mm_uiVaultTimer, 0.20, false, function wc3uv_BuildUI)
     set e = null
 endfunction
 
@@ -839,4 +857,54 @@ function wc3uv_SyncModalHud takes nothing returns nothing
     if lp == pid and wc3uv_toggle != null then
         call wc3uv_ApplyBtnLocal()
     endif
+endfunction
+
+function wc3sl_ResetUV takes nothing returns nothing
+    local integer i
+    if wc3mm_uiVaultTimer != null then
+        call DestroyTimer(wc3mm_uiVaultTimer)
+        set wc3mm_uiVaultTimer = null
+    endif
+    if wc3uv_clickTrig != null then
+        call DestroyTrigger(wc3uv_clickTrig)
+        set wc3uv_clickTrig = null
+    endif
+    if wc3uv_hoverTrig != null then
+        call DestroyTrigger(wc3uv_hoverTrig)
+        set wc3uv_hoverTrig = null
+    endif
+    set wc3uv_panel = null
+    set wc3uv_title = null
+    set wc3uv_toggle = null
+    set wc3uv_tip = null
+    set wc3uv_tipTxt = null
+    set wc3uv_autoBtn = null
+    set wc3uv_dIcon = null
+    set wc3uv_dName = null
+    set wc3uv_dBody = null
+    set wc3uv_statusTxt = null
+    set i = 0
+    loop
+        exitwhen i >= 3
+        set wc3uv_pageBtn[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= wc3uv_PER_PAGE
+        set wc3uv_sBg[i] = null
+        set wc3uv_sIcon[i] = null
+        set wc3uv_sBtn[i] = null
+        set wc3uv_sSel[i] = null
+        set wc3uv_sLvl[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3uv_open[i] = false
+        set wc3uv_hov[i] = -1
+        set wc3uv_btnCnt[i] = -1
+        set i = i + 1
+    endloop
 endfunction

@@ -5,6 +5,22 @@
     boolean wc3mm_inIB = false
     boolean wc3mm_bootArmed = false
     boolean wc3mm_custom = false
+    boolean wc3mm_uiReady = false
+    boolean wc3mm_uiRebuilding = false
+    integer wc3mm_loadCount = 0
+    integer wc3mm_saveGen = 0
+    boolean wc3mm_uiBootComplete = false
+    boolean wc3mm_cgReady = false
+    boolean wc3mm_acReady = false
+    timer wc3mm_uiRebuildTimer = null
+    timer wc3mm_uiMenuTimer = null
+    timer wc3mm_uiInventoryTimer = null
+    timer wc3mm_uiBackpackTimer = null
+    timer wc3mm_uiCraftTimer = null
+    timer wc3mm_uiVaultTimer = null
+    timer wc3mm_uiAutocastTimer = null
+    timer wc3mm_uiCooldownTimer = null
+    timer wc3mm_uiMarkerTimer = null
     integer wc3mm_iN = 0
     integer array wc3mm_iId
     string array wc3mm_iCode

@@ -454,7 +454,7 @@ endfunction
 
 function wc3mm_Msg takes integer pid, string s returns nothing
     set wc3mm_status[pid] = s
-    if wc3mm_statusTxt != null and GetLocalPlayer() == Player(pid) then
+    if wc3mm_uiReady and wc3mm_statusTxt != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_statusTxt, s)
     endif
     if not wc3mm_open[pid] then
@@ -949,7 +949,7 @@ function wc3mm_UtilTick takes nothing returns nothing
         set p = p + 1
     endloop
     set p = 0
-    if wc3mm_utilBox == null then
+    if not wc3mm_uiReady or wc3mm_utilBox == null then
         return
     endif
     loop
@@ -1287,7 +1287,7 @@ endfunction
 function wc3mm_FogOnChat takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
     call wc3mm_FogToggle(pid)
-    if wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+    if wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
         call wc3mm_UtilRender(pid)
     endif
 endfunction
@@ -1421,6 +1421,9 @@ endfunction
 
 function wc3mm_ScanRefresh takes nothing returns nothing
     local integer p = 0
+    if not wc3mm_uiReady then
+        return
+    endif
     loop
         exitwhen p >= bj_MAX_PLAYERS
         if wc3mm_open[p] then
@@ -2852,6 +2855,9 @@ function wc3mm_SyncModalHudReq takes integer pid returns nothing
 endfunction
 
 function wc3mm_Open takes integer pid, integer tab returns nothing
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3mm_panel == null then
         call wc3mm_Msg(pid, "Giao diện Mod Menu chưa sẵn sàng, thử lại sau 1 giây.")
         return
@@ -2899,7 +2905,7 @@ function wc3mm_Toggle takes integer pid returns nothing
 endfunction
 
 function wc3mm_Refresh takes integer pid returns nothing
-    if wc3mm_open[pid] then
+    if wc3mm_uiReady and wc3mm_open[pid] then
         call wc3mm_Render(pid)
     endif
 endfunction
@@ -3075,7 +3081,7 @@ endfunction
 function wc3mm_OnSelect takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
     set wc3mm_sel[pid] = GetTriggerUnit()
-    if wc3mm_open[pid] then
+    if wc3mm_uiReady and wc3mm_open[pid] then
         call wc3mm_Refresh(pid)
     endif
 endfunction
@@ -3090,13 +3096,18 @@ function wc3mm_ApplyInput takes integer pid, integer r returns nothing
 endfunction
 
 function wc3mm_OnClick takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
+    local integer act
     local integer mode = wc3mm_tab[pid] - 2
     local integer r
     local integer op
     local integer i
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
     if GetLocalPlayer() == GetTriggerPlayer() then
         call BlzFrameSetEnable(f, false)
         call BlzFrameSetEnable(f, true)
@@ -3174,10 +3185,16 @@ function wc3mm_OnClick takes nothing returns nothing
 endfunction
 
 function wc3mm_OnHover takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
-    local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
+    local integer act
+    local boolean enter
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
+    set enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
     set f = null
     if act < 200 or act >= 240 then
         return
@@ -3190,11 +3207,18 @@ function wc3mm_OnHover takes nothing returns nothing
 endfunction
 
 function wc3mm_OnEdit takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
-    local string txt = BlzGetTriggerFrameText()
-    local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_EDITBOX_ENTER
+    local integer act
+    local string txt
+    local boolean enter
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
+    set txt = BlzGetTriggerFrameText()
+    set enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_EDITBOX_ENTER
     if act == 510 and enter then
         call wc3mm_UtilUnfocus(pid, f)
     endif
@@ -3231,6 +3255,9 @@ endfunction
 
 function wc3mm_OnKey takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
+    if not wc3mm_uiReady then
+        return
+    endif
     if BlzGetTriggerPlayerIsKeyDown() then
         if not wc3mm_keyHeld[pid] then
             set wc3mm_keyHeld[pid] = true
@@ -3438,16 +3465,20 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     set wc3mm_utilQcBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "QuickCast: BẬT", 0.178, -0.446, 0.144, 0.028, 670)
     set wc3mm_utilHkTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.330, -0.446, 0.144, 0.028)
     call BlzFrameSetVisible(wc3mm_utilBox, false)
-    call TimerStart(CreateTimer(), 0.50, true, function wc3mm_UtilTick)
 endfunction
 
 function wc3mm_BuildUI takes nothing returns nothing
     local framehandle g = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
     local integer r = 0
     local real y
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiMenuTimer != null then
+        call DestroyTimer(wc3mm_uiMenuTimer)
+        set wc3mm_uiMenuTimer = null
+    endif
     // Nap TOC cho TAT CA nguoi choi (khong nam trong GetLocalPlayer)
-    set wc3mm_custom = BlzLoadTOCFile("UI\\wc3mm.toc")
+    if not wc3mm_uiRebuilding then
+        set wc3mm_custom = BlzLoadTOCFile("UI\\wc3mm.toc")
+    endif
     if not wc3mm_custom then
         call TimerStart(CreateTimer(), 2.0, false, function wc3mm_WarnTOC)
     endif
@@ -3524,7 +3555,9 @@ function wc3mm_InitUI takes nothing returns nothing
         set i = i + 1
     endloop
     call TriggerAddAction(t, function wc3mm_OnKey)
-    call TimerStart(CreateTimer(), 0.0, false, function wc3mm_BuildUI)
+    call TimerStart(CreateTimer(), 0.50, true, function wc3mm_UtilTick)
+    set wc3mm_uiMenuTimer = CreateTimer()
+    call TimerStart(wc3mm_uiMenuTimer, 0.0, false, function wc3mm_BuildUI)
     set t = null
 endfunction
 
@@ -3591,6 +3624,9 @@ function wc3mm_InvSlotName takes integer s returns string
 endfunction
 
 function wc3mm_InvHideTip takes nothing returns nothing
+    if not wc3mm_uiReady then
+        return
+    endif
     if wc3mm_invTip != null then
         call BlzFrameSetVisible(wc3mm_invTip, false)
     endif
@@ -3601,6 +3637,9 @@ function wc3mm_InvShowTip takes integer pid, integer s returns nothing
     local unit u
     local item it = null
     local string body
+    if not wc3mm_uiReady then
+        return
+    endif
     if GetLocalPlayer() != Player(pid) then
         return
     endif
@@ -3640,69 +3679,10 @@ function wc3mm_InvShowTip takes integer pid, integer s returns nothing
 endfunction
 
 function wc3mm_InvRender takes nothing returns nothing
-    local integer pid = GetPlayerId(GetLocalPlayer())
-    local unit u
-    local item it
-    local integer k = 0
-    local boolean show
-    local string ic
-    local integer carry
-    if not wc3mm_invUIReady then
+    if not wc3mm_uiReady then
         return
     endif
-    // chi doc du lieu va doi hien thi cho nguoi choi tai cho (khong doi trang thai game)
-    set u = wc3mm_InvHero(pid)
-    set show = u != null
-    // v8.17: F7 / F8 dang mo -> an thanh kho phu 8 o (tick 0.20s khong duoc hien lai)
-    if show and wc3mm_IsModalOpen(pid) then
-        set show = false
-    endif
-    if show != wc3mm_invShown then
-        set wc3mm_invShown = show
-        call BlzFrameSetVisible(wc3mm_invPanel, show)
-        if not show then
-            call wc3mm_InvHideTip()
-        endif
-    endif
-    if not show then
-        return
-    endif
-    set carry = wc3mm_invCarry[pid]
-    if wc3mm_invCarryU[pid] != u then
-        set carry = -1
-    endif
-    loop
-        exitwhen k >= wc3mm_INV_EXT
-        set it = UnitItemInSlot(u, 6 + k)
-        if it == null then
-            call BlzFrameSetVisible(wc3mm_invIcon[k], false)
-            call BlzFrameSetText(wc3mm_invChg[k], "")
-        else
-            set ic = wc3mm_InvItemIcon(it)
-            call BlzFrameSetTexture(wc3mm_invIcon[k], ic, 0, true)
-            call BlzFrameSetVisible(wc3mm_invIcon[k], true)
-            if GetItemCharges(it) > 0 then
-                call BlzFrameSetText(wc3mm_invChg[k], I2S(GetItemCharges(it)))
-            else
-                call BlzFrameSetText(wc3mm_invChg[k], "")
-            endif
-        endif
-        call BlzFrameSetVisible(wc3mm_invSel[k], carry == 6 + k)
-        set k = k + 1
-    endloop
-    // lop phu tren 6 o kho chinh: chi bat khi dang cam item (de chuot trai = doi cho, khong dung item)
-    set k = 0
-    loop
-        exitwhen k >= 6
-        call BlzFrameSetVisible(wc3mm_invNatOv[k], carry >= 6)
-        call BlzFrameSetVisible(wc3mm_invNatSel[k], carry == k)
-        set k = k + 1
-    endloop
-    if wc3mm_invHov[pid] >= 6 then
-        call wc3mm_InvShowTip(pid, wc3mm_invHov[pid])
-    endif
-    set u = null
-    set it = null
+    call ExecuteFunc("wc3mm_InvDraw")
 endfunction
 
 function wc3mm_InvRenderLocal takes integer pid returns nothing
@@ -4169,7 +4149,7 @@ function wc3mm_InvAct takes integer pid, integer ev returns nothing
         return
     endif
     // v8.17: F7 / F8 dang mo -> bo qua click chuot theo toa do cua DLL len o kho (thanh kho phu dang an); 900 = dung item dang cho
-    if ev != 900 and wc3mm_IsModalOpen(pid) then
+    if ev != 900 and (not wc3mm_uiReady or wc3mm_IsModalOpen(pid)) then
         return
     endif
     if ev >= 100 and ev <= 113 then
@@ -4327,9 +4307,14 @@ function wc3mm_InvLeftSlot takes integer pid, integer s returns nothing
 endfunction
 
 function wc3mm_InvOnClick takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
+    local integer act
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
     if GetLocalPlayer() == GetTriggerPlayer() then
         call BlzFrameSetEnable(f, false)
         call BlzFrameSetEnable(f, true)
@@ -4387,10 +4372,15 @@ function wc3mm_InvOnMouseUp takes nothing returns nothing
 endfunction
 
 function wc3mm_InvOnFrameMouse takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
+    local integer act
     local integer s = -1
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
     set f = null
     if act >= 600 and act < 600 + wc3mm_INV_EXT then
         set s = 6 + act - 600
@@ -4401,11 +4391,17 @@ function wc3mm_InvOnFrameMouse takes nothing returns nothing
 endfunction
 
 function wc3mm_InvOnHover takes nothing returns nothing
-    local framehandle f = BlzGetTriggerFrame()
+    local framehandle f
     local integer pid = GetPlayerId(GetTriggerPlayer())
-    local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
+    local integer act
     local integer s = -1
-    local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
+    local boolean enter
+    if not wc3mm_uiReady then
+        return
+    endif
+    set f = BlzGetTriggerFrame()
+    set act = LoadInteger(wc3mm_ht, GetHandleId(f), 0)
+    set enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
     set f = null
     if act >= 600 and act < 600 + wc3mm_INV_EXT then
         set s = 6 + act - 600
@@ -4572,7 +4568,10 @@ function wc3mm_InvBuildUI takes nothing returns nothing
     local real nx
     local real ny
     local real nh
-    call DestroyTimer(GetExpiredTimer())
+    if wc3mm_uiInventoryTimer != null then
+        call DestroyTimer(wc3mm_uiInventoryTimer)
+        set wc3mm_uiInventoryTimer = null
+    endif
     if wc3mm_invUIReady then
         return
     endif
@@ -4727,7 +4726,6 @@ function wc3mm_InvBuildUI takes nothing returns nothing
     call BlzFrameSetVisible(wc3mm_invTip, false)
     call BlzFrameSetVisible(wc3mm_invPanel, false)
     set wc3mm_invUIReady = true
-    call TimerStart(CreateTimer(), 0.20, true, function wc3mm_InvRender)
     set g = null
     set nb = null
 endfunction
@@ -4848,6 +4846,7 @@ function wc3mm_InvInit takes nothing returns nothing
     call TriggerAddAction(ui, function wc3mm_InvOnUseItem)
     call TriggerAddAction(pw, function wc3mm_InvOnPawn)
     call TriggerAddAction(sy, function wc3mm_InvOnSync)
+    call TimerStart(CreateTimer(), 0.20, true, function wc3mm_InvRender)
     call TimerStart(CreateTimer(), 0.1, true, function wc3mm_InvPickTick)
     call TimerStart(CreateTimer(), 0.05, true, function wc3mm_InvUseTick)
     call TimerStart(CreateTimer(), 0.5, true, function wc3mm_InvHealTick)
@@ -4856,7 +4855,8 @@ function wc3mm_InvInit takes nothing returns nothing
     // kenh dong bo: moi may gui "ping"; khi nhan duoc thi su kien chuot cua nguoi choi do di qua BlzSendSyncData
     call TimerStart(CreateTimer(), 0.50, false, function wc3mm_InvSyncPing)
     // UI tao sau khi wc3mm_BuildUI da nap TOC (wc3mm_custom)
-    call TimerStart(CreateTimer(), 0.05, false, function wc3mm_InvBuildUI)
+    set wc3mm_uiInventoryTimer = CreateTimer()
+    call TimerStart(wc3mm_uiInventoryTimer, 0.05, false, function wc3mm_InvBuildUI)
     set s = null
     set c = null
     set o = null
@@ -4933,6 +4933,7 @@ function wc3mm_BootOnce takes nothing returns nothing
     call ExecuteFunc("wc3mm_InvInit")
     call ExecuteFunc("wc3bp_Init")
     call ExecuteFunc("wc3cg_Init")
+    call ExecuteFunc("wc3sl_Init")
 endfunction
 
 function wc3mm_BootTimer takes nothing returns nothing
@@ -4952,4 +4953,206 @@ function wc3mm_BootArm takes nothing returns nothing
     endif
     set wc3mm_bootArmed = true
     call TimerStart(CreateTimer(), 0.00, false, function wc3mm_BootTimer)
+endfunction
+
+function wc3sl_ResetMM takes nothing returns nothing
+    local integer i
+    if wc3mm_uiMenuTimer != null then
+        call DestroyTimer(wc3mm_uiMenuTimer)
+        set wc3mm_uiMenuTimer = null
+    endif
+    if wc3mm_uiInventoryTimer != null then
+        call DestroyTimer(wc3mm_uiInventoryTimer)
+        set wc3mm_uiInventoryTimer = null
+    endif
+    if wc3mm_clickTrig != null then
+        call DestroyTrigger(wc3mm_clickTrig)
+        set wc3mm_clickTrig = null
+    endif
+    if wc3mm_editTrig != null then
+        call DestroyTrigger(wc3mm_editTrig)
+        set wc3mm_editTrig = null
+    endif
+    if wc3mm_hoverTrig != null then
+        call DestroyTrigger(wc3mm_hoverTrig)
+        set wc3mm_hoverTrig = null
+    endif
+    if wc3mm_invClickTrig != null then
+        call DestroyTrigger(wc3mm_invClickTrig)
+        set wc3mm_invClickTrig = null
+    endif
+    if wc3mm_invFrameMouseTrig != null then
+        call DestroyTrigger(wc3mm_invFrameMouseTrig)
+        set wc3mm_invFrameMouseTrig = null
+    endif
+    if wc3mm_invHoverTrig != null then
+        call DestroyTrigger(wc3mm_invHoverTrig)
+        set wc3mm_invHoverTrig = null
+    endif
+    set wc3mm_panel = null
+    set wc3mm_header = null
+    set wc3mm_title = null
+    set wc3mm_statBox = null
+    set wc3mm_listBox = null
+    set wc3mm_filterEdit = null
+    set wc3mm_ownerBtn = null
+    set wc3mm_stepBtn = null
+    set wc3mm_pageTxt = null
+    set wc3mm_statusTxt = null
+    set wc3mm_tipBox = null
+    set wc3mm_tipIcon = null
+    set wc3mm_tipTitle = null
+    set wc3mm_tipBody = null
+    set wc3mm_typeBtn = null
+    set wc3mm_scanBtn = null
+    set wc3mm_invPanel = null
+    set wc3mm_invTip = null
+    set wc3mm_invTipTitle = null
+    set wc3mm_invTipBody = null
+    set wc3mm_utilBox = null
+    set wc3mm_utilRevBtn = null
+    set wc3mm_utilSmBtn = null
+    set wc3mm_utilPullTxt = null
+    set wc3mm_utilCreateEdit = null
+    set wc3mm_uCtrlBtn = null
+    set wc3mm_cgPanel = null
+    set wc3mm_utilExtStatBtn = null
+    set wc3mm_utilCamTxt = null
+    set wc3mm_utilCamLockBtn = null
+    set wc3mm_bpPanel = null
+    set wc3mm_utilFogBtn = null
+    set wc3mm_utilKhoBtn = null
+    set wc3mm_utilBaloBtn = null
+    set wc3mm_utilCdBtn = null
+    set wc3mm_utilHpBtn = null
+    set wc3mm_utilHkBtn = null
+    set wc3mm_utilQcBtn = null
+    set wc3mm_utilHkTxt = null
+    set i = 1
+    loop
+        exitwhen i >= 5
+        set wc3mm_tabBtn[i] = null
+        set wc3mm_tabOn[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= 10
+        set wc3mm_statTxt[i] = null
+        set wc3mm_statVal[i] = null
+        set wc3mm_statEdit[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= 40
+        set wc3mm_slotBg[i] = null
+        set wc3mm_slotBtn[i] = null
+        set wc3mm_slotIcon[i] = null
+        set wc3mm_slotIconP[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= wc3mm_INV_EXT
+        set wc3mm_invBtn[i] = null
+        set wc3mm_invIcon[i] = null
+        set wc3mm_invBg[i] = null
+        set wc3mm_invSel[i] = null
+        set wc3mm_invChg[i] = null
+        set i = i + 1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= 6
+        set wc3mm_invNatOv[i] = null
+        set wc3mm_invNatSel[i] = null
+        set i = i + 1
+    endloop
+    set wc3mm_custom = false
+    set wc3mm_invUIReady = false
+    set wc3mm_invShown = false
+    set wc3mm_invSuppressClickT = 0.0
+    set i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3mm_open[i] = false
+        set wc3mm_hover[i] = -1
+        set wc3mm_keyHeld[i] = false
+        set wc3mm_invHov[i] = -1
+        set wc3mm_invHovAny[i] = -1
+        set wc3mm_invMBtn[i] = 0
+        set wc3mm_invMOk[i] = false
+        // Carry only selects an item in its existing slot.
+        call wc3mm_InvClearCarry(i)
+        set wc3mm_bpOpen[i] = false
+        set wc3mm_cgOpen[i] = false
+        set i = i + 1
+    endloop
+endfunction
+
+function wc3mm_InvDraw takes nothing returns nothing
+    local integer pid = GetPlayerId(GetLocalPlayer())
+    local unit u
+    local item it
+    local integer k = 0
+    local boolean show
+    local string ic
+    local integer carry
+    if not wc3mm_invUIReady then
+        return
+    endif
+    // Called by the guarded render tick or after rebuilding the new frames.
+    set u = wc3mm_InvHero(pid)
+    set show = u != null
+    // v8.17: F7 / F8 dang mo -> an thanh kho phu 8 o (tick 0.20s khong duoc hien lai)
+    if show and wc3mm_IsModalOpen(pid) then
+        set show = false
+    endif
+    if show != wc3mm_invShown then
+        set wc3mm_invShown = show
+        call BlzFrameSetVisible(wc3mm_invPanel, show)
+        if not show then
+            call wc3mm_InvHideTip()
+        endif
+    endif
+    if not show then
+        return
+    endif
+    set carry = wc3mm_invCarry[pid]
+    if wc3mm_invCarryU[pid] != u then
+        set carry = -1
+    endif
+    loop
+        exitwhen k >= wc3mm_INV_EXT
+        set it = UnitItemInSlot(u, 6 + k)
+        if it == null then
+            call BlzFrameSetVisible(wc3mm_invIcon[k], false)
+            call BlzFrameSetText(wc3mm_invChg[k], "")
+        else
+            set ic = wc3mm_InvItemIcon(it)
+            call BlzFrameSetTexture(wc3mm_invIcon[k], ic, 0, true)
+            call BlzFrameSetVisible(wc3mm_invIcon[k], true)
+            if GetItemCharges(it) > 0 then
+                call BlzFrameSetText(wc3mm_invChg[k], I2S(GetItemCharges(it)))
+            else
+                call BlzFrameSetText(wc3mm_invChg[k], "")
+            endif
+        endif
+        call BlzFrameSetVisible(wc3mm_invSel[k], carry == 6 + k)
+        set k = k + 1
+    endloop
+    // lop phu tren 6 o kho chinh: chi bat khi dang cam item (de chuot trai = doi cho, khong dung item)
+    set k = 0
+    loop
+        exitwhen k >= 6
+        call BlzFrameSetVisible(wc3mm_invNatOv[k], carry >= 6)
+        call BlzFrameSetVisible(wc3mm_invNatSel[k], carry == k)
+        set k = k + 1
+    endloop
+    if wc3mm_invHov[pid] >= 6 then
+        call wc3mm_InvShowTip(pid, wc3mm_invHov[pid])
+    endif
+    set u = null
+    set it = null
 endfunction
