@@ -819,6 +819,13 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilPullTxt, s)
     endif
+    // v8.27: so loai dang dat hoi sinh tai Hero
+    if wc3mm_utilRsTxt != null then
+        set s = "|cffffcc00" + I2S(wc3mm_rs_n[pid]) + " / " + I2S(wc3mm_rs_MAX) + "|r loại"
+        if GetLocalPlayer() == Player(pid) then
+            call BlzFrameSetText(wc3mm_utilRsTxt, s)
+        endif
+    endif
     if wc3mm_invExtStats then
         set s = "Kho phụ +chỉ số: |cff00ff00ON|r"
     else
@@ -987,6 +994,358 @@ function wc3mm_UtilReviveStep takes player p, integer pid, integer d returns not
         set c = 100
     endif
     call udh_SetRevive(p, pid, I2S(c))
+endfunction
+
+//===========================================================================
+// wc3mm v8.27 - Hoi sinh tai vi tri Hero F1 (-respawn / -unrespawn / -unrespawn all)
+// Chon 1 unit dich + -respawn: ghi loai unit do vao danh sach cua nguoi choi, luu vi tri hero F1 (KEOQUAI_FirstHero) luc do.
+// Unit CUNG LOAI ma map tu tao moi (su kien vao vung ca ban do) hoac map tu hoi sinh lai (unit da chet song lai)
+// se duoc chuyen toi diem da luu (SetUnitPosition), trong ~0.6 s sau do chi ap dung lai neu map doi unit ra xa > 300 khoi diem luu.
+// Khong tu tao unit. Unit dang song luc go lenh khong bi chuyen.
+//===========================================================================
+function wc3mm_rs_Find takes integer pid, integer tid returns integer
+    local integer i = 0
+    loop
+        exitwhen i >= wc3mm_rs_n[pid]
+        if wc3mm_rs_t[pid * wc3mm_rs_MAX + i] == tid then
+            return i
+        endif
+        set i = i + 1
+    endloop
+    return -1
+endfunction
+
+function wc3mm_rs_RemoveAt takes integer pid, integer i returns nothing
+    local integer b = pid * wc3mm_rs_MAX
+    local integer last = wc3mm_rs_n[pid] - 1
+    set wc3mm_rs_n[pid] = last
+    set wc3mm_rs_t[b + i] = wc3mm_rs_t[b + last]
+    set wc3mm_rs_x[b + i] = wc3mm_rs_x[b + last]
+    set wc3mm_rs_y[b + i] = wc3mm_rs_y[b + last]
+    set wc3mm_rs_t[b + last] = 0
+endfunction
+
+// Loai unit co the theo doi: hop le nhu -pull voi it nhat 1 nguoi choi, khong phai ao anh / unit trieu hoi
+function wc3mm_rs_Trackable takes unit u returns boolean
+    local integer pid = 0
+    local boolean ok = false
+    if u == null or GetUnitTypeId(u) == 0 then
+        return false
+    endif
+    if IsUnitIllusion(u) or IsUnitType(u, UNIT_TYPE_SUMMONED) then
+        return false
+    endif
+    if not KEOQUAI_Pullable(u) then
+        return false
+    endif
+    loop
+        exitwhen pid >= bj_MAX_PLAYERS or ok
+        if wc3mm_rs_n[pid] > 0 and KEOQUAI_IsUser(Player(pid)) and IsUnitEnemy(u, Player(pid)) then
+            set ok = true
+        endif
+        set pid = pid + 1
+    endloop
+    return ok
+endfunction
+
+function wc3mm_rs_AnyListed takes nothing returns boolean
+    local integer pid = 0
+    loop
+        exitwhen pid >= bj_MAX_PLAYERS
+        if wc3mm_rs_n[pid] > 0 then
+            return true
+        endif
+        set pid = pid + 1
+    endloop
+    return false
+endfunction
+
+// Dua unit vao danh sach cho chuyen (neu chua co). known = true: unit vua duoc tao / vua song lai -> chuyen ngay o nhip ke.
+function wc3mm_rs_Watch takes unit u, boolean known returns nothing
+    local integer i = 0
+    if wc3mm_rs_wn >= wc3mm_rs_WATCH_MAX then
+        return
+    endif
+    loop
+        exitwhen i >= wc3mm_rs_wn
+        if wc3mm_rs_wu[i] == u then
+            if known then
+                set wc3mm_rs_wk[i] = true
+            endif
+            return
+        endif
+        set i = i + 1
+    endloop
+    set wc3mm_rs_wu[wc3mm_rs_wn] = u
+    set wc3mm_rs_wk[wc3mm_rs_wn] = known
+    set wc3mm_rs_wa[wc3mm_rs_wn] = 0
+    set wc3mm_rs_wn = wc3mm_rs_wn + 1
+endfunction
+
+function wc3mm_rs_Unwatch takes integer i returns nothing
+    set wc3mm_rs_wn = wc3mm_rs_wn - 1
+    set wc3mm_rs_wu[i] = wc3mm_rs_wu[wc3mm_rs_wn]
+    set wc3mm_rs_wk[i] = wc3mm_rs_wk[wc3mm_rs_wn]
+    set wc3mm_rs_wa[i] = wc3mm_rs_wa[wc3mm_rs_wn]
+    set wc3mm_rs_wu[wc3mm_rs_wn] = null
+endfunction
+
+// v8.27: unit dang o xa (> 300) diem hoi sinh da luu cua no?
+function wc3mm_rs_FarFromPoint takes unit u returns boolean
+    local integer pid = 0
+    local integer idx
+    local integer b
+    local integer tid = GetUnitTypeId(u)
+    local real dx
+    local real dy
+    loop
+        exitwhen pid >= bj_MAX_PLAYERS
+        if wc3mm_rs_n[pid] > 0 and KEOQUAI_IsUser(Player(pid)) and IsUnitEnemy(u, Player(pid)) then
+            set idx = wc3mm_rs_Find(pid, tid)
+            if idx >= 0 then
+                set b = pid * wc3mm_rs_MAX + idx
+                set dx = GetUnitX(u) - wc3mm_rs_x[b]
+                set dy = GetUnitY(u) - wc3mm_rs_y[b]
+                return dx * dx + dy * dy > 90000.
+            endif
+        endif
+        set pid = pid + 1
+    endloop
+    return false
+endfunction
+
+// Chuyen unit toi diem da luu cua nguoi choi dau tien co loai nay trong danh sach (unit phai la dich cua nguoi do)
+function wc3mm_rs_Relocate takes unit u returns boolean
+    local integer pid = 0
+    local integer idx
+    local integer tid = GetUnitTypeId(u)
+    loop
+        exitwhen pid >= bj_MAX_PLAYERS
+        if wc3mm_rs_n[pid] > 0 and KEOQUAI_IsUser(Player(pid)) and IsUnitEnemy(u, Player(pid)) then
+            set idx = wc3mm_rs_Find(pid, tid)
+            if idx >= 0 then
+                call SetUnitPosition(u, wc3mm_rs_x[pid * wc3mm_rs_MAX + idx], wc3mm_rs_y[pid * wc3mm_rs_MAX + idx])
+                return true
+            endif
+        endif
+        set pid = pid + 1
+    endloop
+    return false
+endfunction
+
+function wc3mm_rs_Tick takes nothing returns nothing
+    local integer i = 0
+    local unit u
+    local boolean alive
+    loop
+        exitwhen i >= wc3mm_rs_wn
+        set u = wc3mm_rs_wu[i]
+        if u == null or GetUnitTypeId(u) == 0 then
+            call wc3mm_rs_Unwatch(i)
+        else
+            set alive = not IsUnitType(u, UNIT_TYPE_DEAD) and GetWidgetLife(u) >= 0.405
+            if not alive then
+                // dang chet: cho map hoi sinh lai chinh unit nay
+                set wc3mm_rs_wk[i] = true
+                set wc3mm_rs_wa[i] = 0
+                set i = i + 1
+            elseif wc3mm_rs_wk[i] then
+                // vua duoc tao / vua song lai
+                set wc3mm_rs_wk[i] = false
+                if wc3mm_rs_Trackable(u) and wc3mm_rs_Relocate(u) then
+                    set wc3mm_rs_wa[i] = wc3mm_rs_REAPPLY
+                    set i = i + 1
+                else
+                    call wc3mm_rs_Unwatch(i)
+                endif
+            elseif wc3mm_rs_wa[i] > 0 then
+                // ap dung lai de viec chuyen cho dinh (map co the doi cho unit ngay sau khi tao)
+                set wc3mm_rs_wa[i] = wc3mm_rs_wa[i] - 1
+                // v8.27: chi ap dung lai khi map da doi unit ra xa diem luu (> 300); unit tu di chuyen / bi -pull gan do thi khong bi giat lai
+                if wc3mm_rs_Trackable(u) and wc3mm_rs_FarFromPoint(u) then
+                    call wc3mm_rs_Relocate(u)
+                endif
+                if wc3mm_rs_wa[i] <= 0 and not IsUnitType(u, UNIT_TYPE_HERO) then
+                    call wc3mm_rs_Unwatch(i)
+                else
+                    set i = i + 1
+                endif
+            elseif IsUnitType(u, UNIT_TYPE_HERO) then
+                // hero dich: giu theo doi de bat luc map hoi sinh lai chinh hero do
+                set i = i + 1
+            else
+                call wc3mm_rs_Unwatch(i)
+            endif
+        endif
+    endloop
+    set u = null
+endfunction
+
+function wc3mm_rs_OnEnter takes nothing returns nothing
+    local unit u = GetTriggerUnit()
+    if wc3mm_rs_AnyListed() and wc3mm_rs_Trackable(u) then
+        call wc3mm_rs_Watch(u, true)
+    endif
+    set u = null
+endfunction
+
+function wc3mm_rs_OnDeath takes nothing returns nothing
+    local unit u = GetTriggerUnit()
+    local integer pid = 0
+    local boolean hit = false
+    if u != null and GetUnitTypeId(u) != 0 and not IsUnitIllusion(u) and not IsUnitType(u, UNIT_TYPE_SUMMONED) then
+        loop
+            exitwhen pid >= bj_MAX_PLAYERS or hit
+            if wc3mm_rs_n[pid] > 0 and wc3mm_rs_Find(pid, GetUnitTypeId(u)) >= 0 then
+                set hit = true
+            endif
+            set pid = pid + 1
+        endloop
+        if hit then
+            call wc3mm_rs_Watch(u, false)
+        endif
+    endif
+    set u = null
+endfunction
+
+function wc3mm_rs_TimerStart takes nothing returns nothing
+    if wc3mm_rs_timer == null then
+        set wc3mm_rs_timer = CreateTimer()
+    endif
+    call TimerStart(wc3mm_rs_timer, wc3mm_rs_INTERVAL, true, function wc3mm_rs_Tick)
+endfunction
+
+// -respawn / nut "Dat hoi sinh"
+function wc3mm_rs_DoSet takes player p returns nothing
+    local integer pid = GetPlayerId(p)
+    local unit u
+    local unit h
+    local integer tid
+    local integer idx
+    local integer b
+    if not KEOQUAI_IsUser(p) then
+        set p = null
+        return
+    endif
+    set u = KEOQUAI_Selected(p)
+    if u == null then
+        call KEOQUAI_Msg(p, "|cffffcc00Hãy chọn một đơn vị địch rồi gõ -respawn|r")
+        set p = null
+        return
+    endif
+    if not KEOQUAI_ValidTarget(u, p) or IsUnitIllusion(u) or IsUnitType(u, UNIT_TYPE_SUMMONED) then
+        call KEOQUAI_Msg(p, "|cffff0000Đơn vị đã chọn không hợp lệ: phải là kẻ địch (quái/boss), không phải đồng minh, đơn vị của bạn, ảo ảnh, unit triệu hồi hoặc đơn vị bất tử/dummy|r")
+        set u = null
+        set p = null
+        return
+    endif
+    set h = KEOQUAI_FirstHero(p)
+    if h == null then
+        call KEOQUAI_Msg(p, "|cffff0000Không tìm thấy Hero F1 của bạn để lưu vị trí hồi sinh|r")
+        set u = null
+        set p = null
+        return
+    endif
+    set tid = GetUnitTypeId(u)
+    set idx = wc3mm_rs_Find(pid, tid)
+    set b = pid * wc3mm_rs_MAX
+    if idx >= 0 then
+        set wc3mm_rs_x[b + idx] = GetUnitX(h)
+        set wc3mm_rs_y[b + idx] = GetUnitY(h)
+        call KEOQUAI_Msg(p, "|cff00ff00Đã cập nhật vị trí hồi sinh của |r" + GetUnitName(u) + "|cff00ff00 về chỗ Hero F1 đang đứng|r")
+    elseif wc3mm_rs_n[pid] >= wc3mm_rs_MAX then
+        call KEOQUAI_Msg(p, "|cffff0000Đã đạt giới hạn " + I2S(wc3mm_rs_MAX) + " loại hồi sinh. Hãy dùng -unrespawn trước|r")
+    else
+        set wc3mm_rs_t[b + wc3mm_rs_n[pid]] = tid
+        set wc3mm_rs_x[b + wc3mm_rs_n[pid]] = GetUnitX(h)
+        set wc3mm_rs_y[b + wc3mm_rs_n[pid]] = GetUnitY(h)
+        set wc3mm_rs_n[pid] = wc3mm_rs_n[pid] + 1
+        call KEOQUAI_Msg(p, "|cff00ff00Đã đặt hồi sinh: |r" + GetUnitName(u) + "|cff00ff00 - khi map hồi sinh, loại này sẽ xuất hiện tại vị trí Hero F1 hiện tại. Gõ -unrespawn để bỏ|r")
+    endif
+    call wc3mm_rs_TimerStart()
+    set u = null
+    set h = null
+    set p = null
+endfunction
+
+function wc3mm_rs_DoClear takes player p returns nothing
+    set wc3mm_rs_n[GetPlayerId(p)] = 0
+    call KEOQUAI_Msg(p, "|cffffcc00Đã bỏ hồi sinh tại Hero cho tất cả loại|r")
+endfunction
+
+// -unrespawn: bo loai dang chon; khong chon loai nao trong danh sach thi bo tat ca (giong -unpull)
+function wc3mm_rs_DoUnset takes player p returns nothing
+    local integer pid = GetPlayerId(p)
+    local unit u
+    local integer idx
+    if not KEOQUAI_IsUser(p) then
+        set p = null
+        return
+    endif
+    set u = KEOQUAI_Selected(p)
+    if u != null and GetUnitTypeId(u) != 0 then
+        set idx = wc3mm_rs_Find(pid, GetUnitTypeId(u))
+        if idx >= 0 then
+            call wc3mm_rs_RemoveAt(pid, idx)
+            call KEOQUAI_Msg(p, "|cffffcc00Đã bỏ hồi sinh tại Hero: |r" + GetUnitName(u) + "|cffffcc00 - loại này sẽ hồi sinh ở chỗ cũ của map|r")
+            set u = null
+            set p = null
+            return
+        endif
+    endif
+    call wc3mm_rs_DoClear(p)
+    set u = null
+    set p = null
+endfunction
+
+function wc3mm_rs_DoUnsetAll takes player p returns nothing
+    if not KEOQUAI_IsUser(p) then
+        set p = null
+        return
+    endif
+    call wc3mm_rs_DoClear(p)
+    set p = null
+endfunction
+
+function wc3mm_rs_OnChat takes nothing returns nothing
+    local player p = GetTriggerPlayer()
+    local string s = StringCase(GetEventPlayerChatString(), false)
+    if s == "-respawn" then
+        call wc3mm_rs_DoSet(p)
+    elseif s == "-unrespawn" then
+        call wc3mm_rs_DoUnset(p)
+    elseif s == "-unrespawn all" then
+        call wc3mm_rs_DoUnsetAll(p)
+    endif
+    set s = null
+    set p = null
+endfunction
+
+function wc3mm_rs_Init takes nothing returns nothing
+    local trigger tc = CreateTrigger()
+    local trigger te = CreateTrigger()
+    local trigger td = CreateTrigger()
+    local region re = CreateRegion()
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if GetPlayerController(Player(i)) == MAP_CONTROL_USER and GetPlayerSlotState(Player(i)) == PLAYER_SLOT_STATE_PLAYING then
+            call TriggerRegisterPlayerChatEvent(tc, Player(i), "-respawn", true)
+            call TriggerRegisterPlayerChatEvent(tc, Player(i), "-unrespawn", false)
+        endif
+        set i = i + 1
+    endloop
+    call TriggerAddAction(tc, function wc3mm_rs_OnChat)
+    call RegionAddRect(re, GetWorldBounds())
+    call TriggerRegisterEnterRegion(te, re, null)
+    call TriggerAddAction(te, function wc3mm_rs_OnEnter)
+    call TriggerRegisterAnyUnitEventBJ(td, EVENT_PLAYER_UNIT_DEATH)
+    call TriggerAddAction(td, function wc3mm_rs_OnDeath)
+    call wc3mm_rs_TimerStart()
+    set tc = null
+    set te = null
+    set td = null
+    set re = null
 endfunction
 
 // ---- Kéo quái: cùng logic KEOQUAI_DoPull, nhưng nhận player p trực tiếp ----
@@ -1245,6 +1604,12 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call wc3mm_UtilUnpull(p)
     elseif act == 622 then
         call wc3mm_UtilUnpullAll(p)
+    elseif act == 672 then
+        call wc3mm_rs_DoSet(p)
+    elseif act == 673 then
+        call wc3mm_rs_DoUnset(p)
+    elseif act == 674 then
+        call wc3mm_rs_DoUnsetAll(p)
     elseif act == 631 then
         call wc3mm_UtilToggleTempCtrl(p)
     elseif act == 640 then
@@ -3099,6 +3464,8 @@ endfunction
 function wc3mm_OnSelect takes nothing returns nothing
     local integer pid = GetPlayerId(GetTriggerPlayer())
     set wc3mm_sel[pid] = GetTriggerUnit()
+    // v8.27: udh_InitTrig_Selection chi ghi Player(0); ghi cho moi slot de -create cua slot khac dung unit dang chon cua chinh nguoi do
+    set udh_SelectedUnit[pid] = GetTriggerUnit()
     if wc3mm_uiReady and wc3mm_open[pid] then
         call wc3mm_Refresh(pid)
     endif
@@ -3505,12 +3872,12 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.261, 0.220, 0.026, 643)
     set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.026, -0.290, 0.220, 0.026, 631)
     set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.254, -0.290, 0.220, 0.026, 664)
-    // ---- Tạo & quét (left) ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aTạo & quét|r |cffb8a27a(-create)|r", 0.026, -0.322, 0.220, 0.014)
-    set wc3mm_utilCreateEdit = wc3mm_MkEdit(wc3mm_utilBox, 0.026, -0.339, 0.130, 0.026, 510)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tạo", 0.160, -0.339, 0.086, 0.026, 650)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Item", 0.026, -0.368, 0.108, 0.026, 651)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Quét Unit", 0.138, -0.368, 0.108, 0.026, 652)
+    // ---- v8.27: Hoi sinh tai Hero (left) - thay nhom Tao & quet (-create); -create / -sitem / -sunit van dung bang chat ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aHồi sinh tại Hero|r |cffb8a27a(-respawn)|r", 0.026, -0.322, 0.150, 0.014)
+    set wc3mm_utilRsTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.178, -0.322, 0.068, 0.014)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Đặt hồi sinh", 0.026, -0.339, 0.220, 0.026, 672)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.026, -0.368, 0.108, 0.026, 673)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ hết", 0.138, -0.368, 0.108, 0.026, 674)
     // ---- Camera (phai); tieu de chinh la o gia tri, UtilRender ghi "Camera <so>" ----
     set wc3mm_utilCamTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aCamera|r |cfff5e6b31650|r", 0.254, -0.322, 0.220, 0.014)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Gần -200", 0.254, -0.339, 0.070, 0.026, 660)
@@ -4972,6 +5339,8 @@ function wc3mm_Init takes nothing returns nothing
     set cf = null
     // v8.25: Super Move toc do (-smove <toc do>, nap wc3mm_smove.pld)
     call ExecuteFunc("wc3mm_SmInit")
+    // v8.27: hoi sinh tai vi tri Hero F1 (-respawn / -unrespawn)
+    call ExecuteFunc("wc3mm_rs_Init")
     call wc3mm_InitUI()
     set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
@@ -5222,6 +5591,7 @@ function wc3sl_ResetMM takes nothing returns nothing
     set wc3mm_utilSmSpdTxt = null
     set wc3mm_utilPullTxt = null
     set wc3mm_utilCreateEdit = null
+    set wc3mm_utilRsTxt = null
     set wc3mm_uCtrlBtn = null
     set wc3mm_cgPanel = null
     set wc3mm_utilExtStatBtn = null

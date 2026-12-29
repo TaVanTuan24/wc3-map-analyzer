@@ -3,8 +3,8 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.26 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
-echo   DLL nap tu ben ngoai (attach), KHONG dat DLL nao vao x86\
+echo   CAI DAT WC3 INV14 v8.27 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
+echo   Mod tu dong nap khi mo game qua x86\version.dll (install_inv18.bat tu bat)
 echo ============================================================
 echo.
 
@@ -39,18 +39,29 @@ if not exist "%~dp0wc3_inv18\wc3_inv18.dll" (
   exit /b 1
 )
 
-rem --- Don dep DLL proxy cu trong x86\ (nguyen nhan mat danh sach map Custom Game) ---
-rem --- v8.26: x86\version.dll do install_autoload_inv18.bat cai (tuy chon) -> cap nhat; ban proxy cu khac -> xoa ---
-if exist "%X86DIR%\version.dll" if exist "%ROOT%\wc3_inv18\autoload_on.txt" (
-  if exist "%~dp0wc3_inv18\autoload\version.dll" copy /y "%~dp0wc3_inv18\autoload\version.dll" "%X86DIR%\version.dll" >nul
-  echo [OK] Tu dong nap mod ^(x86\version.dll^) dang bat - da cap nhat len v8.26
-  goto :after_version
+rem --- v8.27: tu dong nap mod mac dinh: chep wc3_inv18\autoload\version.dll vao x86\version.dll (nhu install_autoload_inv18.bat) ---
+rem --- x86\version.dll la cua mod khac / ban cu (khong co wc3_inv18\autoload_on.txt) -> sao luu truoc khi thay ---
+if not exist "%~dp0wc3_inv18\autoload\version.dll" (
+  echo [LOI] Thieu file wc3_inv18\autoload\version.dll trong goi.
+  pause
+  exit /b 1
 )
-if exist "%X86DIR%\version.dll" (
-  del /f /q "%X86DIR%\version.dll"
-  echo [OK] Da xoa x86\version.dll con sot lai tu ban cu
+if exist "%X86DIR%\version.dll" if not exist "%ROOT%\wc3_inv18\autoload_on.txt" (
+  if not exist "%X86DIR%\version_backup_truoc_inv18.dll" (
+    copy /y "%X86DIR%\version.dll" "%X86DIR%\version_backup_truoc_inv18.dll" >nul
+    echo [OK] Da sao luu x86\version.dll dang co -^> x86\version_backup_truoc_inv18.dll
+  )
 )
-:after_version
+copy /y "%~dp0wc3_inv18\autoload\version.dll" "%X86DIR%\version.dll" >nul
+if not exist "%X86DIR%\version.dll" (
+  echo [LOI] Khong chep duoc x86\version.dll. Neu Windows Defender chan, hay cho phep file trong Protection history roi chay lai.
+  pause
+  exit /b 1
+)
+if not exist "%ROOT%\wc3_inv18" mkdir "%ROOT%\wc3_inv18"
+> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_inv18.bat cai ^(WC3 Inv18 v8.27^). Go bang uninstall_autoload_inv18.bat hoac uninstall_inv18.bat.
+if exist "%ROOT%\wc3_inv18\proxy_off.txt" echo [LUU Y] Dang co wc3_inv18\proxy_off.txt - tu dong nap mod dang tam tat. Xoa file nay de bat lai.
+echo [OK] Da bat tu dong nap mod: x86\version.dll ^(v8.27^)
 if exist "%X86DIR%\ClientSdk_orig.dll" (
   copy /y "%X86DIR%\ClientSdk_orig.dll" "%X86DIR%\ClientSdk.dll" >nul
   if errorlevel 1 (
@@ -98,7 +109,7 @@ if /i "%SRC_D%"=="%DST_D%" (
     copy /y "%DST_D%\wc3_hotkeys.ini" "%TEMP%\wc3_hotkeys_user_keep.ini" >nul && set "HK_KEEP=1"
   )
   xcopy /y /e /i "%SRC_D%" "%DST_D%" >nul
-  if errorlevel 1 (echo [LOI] Khong chep duoc wc3_inv18\) else (echo [OK] Da chep wc3_inv18\wc3_inv18.dll, wc3_inv18_attach.exe va wc3_hotkeys.ini)
+  if errorlevel 1 (echo [LOI] Khong chep duoc wc3_inv18\) else (echo [OK] Da chep wc3_inv18\wc3_inv18.dll va wc3_hotkeys.ini)
   if defined HK_KEEP (
     copy /y "%SRC_D%\wc3_hotkeys.ini" "%DST_D%\wc3_hotkeys.mac_dinh.ini" >nul
     copy /y "%TEMP%\wc3_hotkeys_user_keep.ini" "%DST_D%\wc3_hotkeys.ini" >nul
@@ -145,37 +156,23 @@ if exist "%ROOT%\pld_probe\" rd /s /q "%ROOT%\pld_probe" >nul 2>nul && set "PCLE
 for %%F in (PLDTEST_HUONG_DAN.txt PLDTEST2_HUONG_DAN.txt) do if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" >nul 2>nul && set "PCLEAN=1"
 if "%PCLEAN%"=="1" echo [OK] Da don cac file tham do Preloader cu - pldtest v1/v2
 
-rem --- v8.19/v8.20: chep 2 file khoi dong tu dong nap DLL ra thu muc goc game ---
+rem --- v8.27: khong con Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe - xoa ban con sot lai ---
 for %%F in (Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat) do (
-  if exist "%~dp0%%F" (
-    for %%I in ("%~dp0%%F") do set "SRC_B=%%~fI"
-    for %%I in ("%ROOT%\%%F") do set "DST_B=%%~fI"
-    if /i "%SRC_B%"=="%DST_B%" (
-      echo [OK] %%F da nam san trong thu muc goc game
-    ) else (
-      copy /y "%SRC_B%" "%ROOT%\%%F" >nul
-      if exist "%ROOT%\%%F" (echo [OK] Da chep %%F vao thu muc goc game) else (echo [CANH BAO] Khong chep duoc %%F)
-    )
-  ) else (
-    echo [CANH BAO] Thieu %%F trong goi
-  )
+  if exist "%ROOT%\%%F" del /f /q "%ROOT%\%%F" && echo [OK] Da xoa %%F cu trong thu muc goc game
 )
+if exist "%ROOT%\wc3_inv18\wc3_inv18_attach.exe" del /f /q "%ROOT%\wc3_inv18\wc3_inv18_attach.exe" && echo [OK] Da xoa wc3_inv18\wc3_inv18_attach.exe cu
 
 reg add "HKCU\Software\Blizzard Entertainment\Warcraft III" /v "Allow Local Files" /t REG_DWORD /d 1 /f >nul
 if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 1 trong regedit.) else (echo [OK] Da bat Allow Local Files = 1)
 
 echo.
 echo ============================================================
-echo   CAI DAT XONG (v8.26 - tu dong nap DLL khi tran bat dau).
-echo   TUY CHON MOI v8.26: chay install_autoload_inv18.bat de mod tu nap ngay khi mo game ^(x86\version.dll^),
-echo           so mau native hien ngay tu dau tran. Go: uninstall_autoload_inv18.bat
-echo   Cach 1: mo game bang Play_WC3_Inv18.bat trong thu muc goc game.
-echo           Main Menu / Custom Game: KHONG co DLL. DLL tu nap ngay khi tran bat dau, het tran tu go ra.
-echo   Cach 2: chay AutoAttach_WC3_Inv18.bat, roi mo Warcraft III.exe nhu binh thuong.
-echo           De cua so AutoAttach chay trong luc choi.
-echo   Cach 3 (thu cong, nhu ban cu): vao tran roi chay wc3_inv18\wc3_inv18_attach.exe.
-echo   Tran sau tu nap lai, KHONG can bam F9. Log DLL: x86\wc3_inv18.log, log nap: wc3_inv18\wc3_inv18_attach.log
-echo   Danh sach Custom Map van hien binh thuong vi khong co DLL nao trong x86\.
+echo   CAI DAT XONG (v8.27).
+echo   Mod tu dong nap khi mo game ^(x86\version.dll^). Mo game bang shortcut / Warcraft III.exe nhu binh thuong.
+echo   Main Menu / Custom Game: mod ngu yen; tran bat dau thi mod tu kich hoat. KHONG can launcher hay attach.
+echo   Log: wc3_inv18\wc3_inv18_proxy.log va x86\wc3_inv18.log
+echo   Tam tat tu dong nap: tao file wc3_inv18\proxy_off.txt. Go rieng phan tu dong nap: uninstall_autoload_inv18.bat
+echo   Neu Custom Game mat danh sach map hoac game loi: chay uninstall_autoload_inv18.bat
 echo   Chon Hero: 8 o kho do phu hien ngang phia tren thong tin Hero.
 echo   Phim tat / QuickCast: sua wc3_inv18\wc3_hotkeys.ini, F7 ^> Tien ich ^> Nap lai INI.
 echo   v8.14 native: ClickMode=native trong wc3_hotkeys.ini; kiem tra x86\wc3_inv18.log dong "[native] resolve done".

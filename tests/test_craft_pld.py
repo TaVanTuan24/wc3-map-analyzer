@@ -1122,7 +1122,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.26 ' in csrc
+    assert 'L("wc3_inv18 v8.27 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1180,21 +1180,19 @@ def test_v818_auto_attach_and_rehook():
     assert '"--launch"' in att and '"--watch"' in att
     assert "launch_mode(dll_path)" in att and "watch_mode(dll_path)" in att and "manual_attach(dll_path)" in att
     assert 'L"wc3_inv18.dll"' in att
-    play = open(os.path.join(d, "Play_WC3_Inv18.bat"), "rb").read()
-    auto = open(os.path.join(d, "AutoAttach_WC3_Inv18.bat"), "rb").read()
-    assert b"--launch" in play and b"wc3_inv18\\wc3_inv18_attach.exe" in play
-    assert b"--watch" in auto and b"wc3_inv18\\wc3_inv18_attach.exe" in auto
+    # v8.27: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat; install_inv18.bat tu bat autoload x86\version.dll
+    assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     ins = rd("install_inv18.bat")
-    assert "v8.20" in ins and "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in ins
+    assert "v8.27" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.26 ' in csrc
+    assert 'L("wc3_inv18 v8.27 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
         assert old not in csrc, old
     # v8.20: DLL chi song trong tran (CGameUI on dinh 1 s), kich hoat 1 lan, F9 = thu lai thu cong
-    # v8.26: on dinh 300 ms (marker da chung minh tran dang chay); vong trong tran nam trong match_session()
+    # v8.27: on dinh 300 ms (marker da chung minh tran dang chay); vong trong tran nam trong match_session()
     ms = csrc[csrc.index("static int match_session("):csrc.index("static unsigned long long self_ctime(")]
     assert "wait_stable_ui(300, 8000)" in it and "Sleep(250);" in ms
     assert "activate_with_retries(ui," in ms and "hooks installed: %d/%d" in csrc
@@ -1312,12 +1310,13 @@ def test_v821_explorer_launch():
     assert "watch_mode_active()" in lm and "goto watch_game;" in lm
     assert "wcscpy(override_args, rest);" in lm and "wcslen(rest) >= 2048" in lm
     assert "n + 9 <= MAX_PATH" in att
-    play = open(os.path.join(d, "Play_WC3_Inv18.bat"), "rb").read()
-    assert b"v8.23" in play and b"--launch %*" in play and play.count(b"\\n") == play.count(b"\\r\\n")
-    assert "v8.26" in rd("install_inv18.bat") and "v8.23" in rd("AutoAttach_WC3_Inv18.bat")
+    # v8.27: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe khoi goi
+    assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
+    assert "version_backup_truoc_inv18.dll" in rd("uninstall_inv18.bat")
+    assert "v8.27" in rd("install_inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.26 ' in rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.27 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1356,7 +1355,7 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.26 ' in csrc and csrc.startswith("// wc3_inv18 v8.26 ")
+    assert 'L("wc3_inv18 v8.27 ' in csrc and csrc.startswith("// wc3_inv18 v8.27 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr
@@ -1383,7 +1382,7 @@ def test_v822_extra_slot_stats_and_sell_price():
 
 
 def test_v826_resident_proxy_and_fallback_hold():
-    """v8.26: x86\\version.dll tuy chon nap wc3_inv18.dll ngay khi mo game (resident, ngu yen o menu), marker 0.05 s /
+    """v8.27: x86\\version.dll tuy chon nap wc3_inv18.dll ngay khi mo game (resident, ngu yen o menu), marker 0.05 s /
     0.30 s sau khi tai save, an so mau / cooldown JASS du phong toi da 5 s trong luc cho DLL."""
     d = os.path.join(ROOT, "wc3_inv_dll")
     csrc = open(os.path.join(d, "src", "wc3_inv18_standalone.c"), encoding="utf-8").read()

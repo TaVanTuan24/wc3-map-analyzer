@@ -1,4 +1,4 @@
-// wc3_inv18 v8.26 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.27 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -182,8 +182,8 @@ static int g_session;
 static int g_ext_stats_on = 1;
 static int g_ilog;
 static volatile LONG g_pending_reset;
-static volatile LONG g_first_tick_logged = 1; static DWORD g_act_tick;   /* v8.26 timing log */
-static int g_resident;   /* v8.26: loaded at game start by the optional x86\version.dll proxy (env WC3INV18_RESIDENT=1) */
+static volatile LONG g_first_tick_logged = 1; static DWORD g_act_tick;   /* v8.27 timing log */
+static int g_resident;   /* v8.27: loaded at game start by the optional x86\version.dll proxy (env WC3INV18_RESIDENT=1) */
 static volatile LONG g_match_active;       /* v8.19: 1 while a match is hooked; hk_thread stays idle while 0 */
 static volatile LONG g_nat_forget_req; /* v8.14 */
 
@@ -2368,7 +2368,7 @@ static unsigned long long marker_mtime(void) {
     if (!init) {
         init = 1;
         static const GUID FID_Docs = { 0xFDD39AD0, 0x238F, 0x46AF, { 0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7 } };
-        HMODULE sh = LoadLibraryW(L"shell32.dll"); HMODULE ole = LoadLibraryW(L"ole32.dll");   /* v8.26: resident from game start -> may not be loaded yet */
+        HMODULE sh = LoadLibraryW(L"shell32.dll"); HMODULE ole = LoadLibraryW(L"ole32.dll");   /* v8.27: resident from game start -> may not be loaded yet */
         sgkfp_t f = sh ? (sgkfp_t)(void *)GetProcAddress(sh, "SHGetKnownFolderPath") : NULL;
         typedef void (WINAPI *ctf_t)(LPVOID);
         ctf_t fr = ole ? (ctf_t)(void *)GetProcAddress(ole, "CoTaskMemFree") : NULL;
@@ -2390,7 +2390,7 @@ static void unload_self(const char *why) {
     FreeLibraryAndExitThread(g_self, 0);
 }
 
-/* v8.26: static AOB / RTTI resolve (read-only inside the exe image) - once per process, deferred to the first match */
+/* v8.27: static AOB / RTTI resolve (read-only inside the exe image) - once per process, deferred to the first match */
 static int g_resolved;
 static void resolve_once(void) {
     if (g_resolved) return;
@@ -2421,7 +2421,7 @@ static unsigned long long self_ctime(void) {
     if (!GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) return 0;
     return ((unsigned long long)c.dwHighDateTime << 32) | c.dwLowDateTime;
 }
-/* v8.26 resident mode (loaded at game start by x86\version.dll): in menus only the match marker file time is read
+/* v8.27 resident mode (loaded at game start by x86\version.dll): in menus only the match marker file time is read
    (GetFileAttributesEx every 100 ms) - no AOB resolve, no memory scan, no VEH, no hooks, no window subclass, no hotkey
    thread. A new marker (newer than the game process and than the last handled one) activates the match at once;
    at match end everything is restored and the DLL goes back to dormant instead of unloading. */
@@ -2458,7 +2458,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.26 (resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.27 (resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
