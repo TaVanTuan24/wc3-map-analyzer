@@ -270,4 +270,7 @@
     framehandle wc3mm_utilRsTxt = null
     group wc3mm_selGrp = null    // v8.32 (review #20): nhom chon dung chung + bien tam cua wc3mm_GetSelRO
     unit wc3mm_selTmp = null
+    // ---- wc3mm_ v8.33: Khong giam vang (No Upkeep) tung nguoi choi; false = BAT (mac dinh) ----
+    boolean array wc3mm_upkOff
+    framehandle wc3mm_utilUpkBtn = null
     // ===== end wc3mm =====

@@ -340,5 +340,40 @@ class SaveSafeStrings(unittest.TestCase):
         self.assertIn("set items = wc3mm_Fit(items, StringLength(s) + 40)", uv)
 
 
+
+class NoUpkeep(unittest.TestCase):
+    """v8.33: Khong giam vang - game tinh lai PLAYER_STATE_GOLD_UPKEEP_RATE moi khi food used doi;
+    su kien player state (ti le > 0) dat lai 0 cho nguoi choi that; HUD "No Upkeep" chi trong khoi GetLocalPlayer."""
+
+    J = os.path.join(CUI, "jass")
+
+    def fn(self, src, name):
+        return re.search(r"^function %s takes.*?^endfunction" % name, src, re.S | re.M).group(0)
+
+    def test_no_upkeep(self):
+        mm = rd(self.J, "wc3mm_custom_ui.j")
+        g = rd(self.J, "wc3mm_globals.j")
+        self.assertIn("boolean array wc3mm_upkOff", g)
+        self.assertIn("framehandle wc3mm_utilUpkBtn = null", g)
+        init = self.fn(mm, "wc3mm_UpkInit")
+        self.assertIn("if wc3mm_UpkHuman(i) then", init)
+        for st in ("PLAYER_STATE_GOLD_UPKEEP_RATE", "PLAYER_STATE_LUMBER_UPKEEP_RATE"):
+            self.assertIn("TriggerRegisterPlayerStateEvent(t, Player(i), %s, GREATER_THAN, 0.)" % st, init)
+        self.assertIn('TriggerRegisterPlayerChatEvent(c, Player(i), "-noupkeep", false)', init)
+        self.assertIn("MAP_CONTROL_USER", self.fn(mm, "wc3mm_UpkHuman"))
+        hud = self.fn(mm, "wc3mm_UpkHud")
+        self.assertLess(hud.index('BlzGetFrameByName("ResourceBarUpkeepText", 0)'), hud.index("GetLocalPlayer()"))
+        self.assertLess(hud.index("GetLocalPlayer()"), hud.index('GetLocalizedString("UPKEEP_NONE")'))
+        self.assertIn("PLAYER_STATE_RESOURCE_FOOD_USED, fu + 1", self.fn(mm, "wc3mm_UpkRecalc"))
+        self.assertIn("call wc3mm_UpkInit()", self.fn(mm, "wc3mm_Init"))
+        self.assertIn("call wc3mm_UpkSet(pid, wc3mm_upkOff[pid])", self.fn(mm, "wc3mm_UtilClick"))
+        self.assertIn("set wc3mm_utilUpkBtn = null", self.fn(mm, "wc3sl_ResetMM"))
+        self.assertIn('"Không giảm vàng: BẬT", 0.302, -0.290, 0.172, 0.026, 675)', self.fn(mm, "wc3mm_UtilBuildUI"))
+        self.assertIn('call ExecuteFunc("wc3mm_UpkReload")', rd(self.J, "wc3sl_saveload.j"))
+        # dinh nghia truoc khi dung
+        self.assertLess(mm.index("function wc3mm_UpkSet takes"), mm.index("function wc3mm_UtilClick takes"))
+        self.assertLess(mm.index("function wc3mm_UpkInit takes"), mm.index("function wc3mm_Init takes"))
+
+
 if __name__ == "__main__":
     unittest.main()

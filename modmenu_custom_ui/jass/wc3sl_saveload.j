@@ -58,6 +58,8 @@ function wc3sl_Rebuild takes nothing returns nothing
     endif
 
     call ExecuteFunc("wc3mm_InvDraw")
+    // v8.33: HUD moi sau khi tai -> ghi lai chu "No Upkeep" (ti le upkeep da luu trong save)
+    call ExecuteFunc("wc3mm_UpkReload")
     if wc3mm_bpReady then
         // v8.30: an lai item cua Balo
         call ExecuteFunc("wc3sl_RehideBP")

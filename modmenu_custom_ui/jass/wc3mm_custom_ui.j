@@ -681,6 +681,7 @@ endfunction
 //   660 Camera Gần -200 | 661 Camera Xa +200 | 662 Camera Mặc định | 663 bật/tắt Khóa camera (v7.4)
 //   664 bật/tắt Mở Map (Remove Fog) cho người bấm (v8.2, chat -nofog / -momap)
 //   665 bật/tắt nút nhỏ "Kho X/90" (Kho Unit) cho người bấm (v8.11; v8.12: nút nằm trên minimap, mặc định TẮT)
+//   675 bật/tắt Không giảm vàng (No Upkeep) cho người bấm (v8.33, chat -noupkeep, mặc định BẬT)
 //   666 bật/tắt nút nhỏ "Balo X/90" (Balo 90 ô, thay phím F6 trùng Quick Save) cho người bấm (v8.12, trên minimap, mặc định TẮT)
 
 function wc3mm_UtilUnfocus takes integer pid, framehandle f returns nothing
@@ -835,6 +836,75 @@ function wc3mm_FogToggle takes integer pid returns nothing
     endif
 endfunction
 
+// wc3mm v8.33 - Khong giam vang (No Upkeep) cho TUNG nguoi choi that (F7 > Tien ich act 675 + chat -noupkeep [on|off]).
+// Game tu tinh lai PLAYER_STATE_GOLD_UPKEEP_RATE (30 / 60) moi khi so linh (food used) doi -> su kien player state
+// "ti le upkeep > 0" dat lai 0 ngay trong luong do (do tren 1.31.1: Peasant van mang ve du 10 vang o 85/100 linh).
+// Hang so gameplay (moc 50 / 80 linh, 30% / 60%) chi doc tu map, JASS khong doi duoc luc chay -> dat lai ti le thay vi doi moc.
+// HUD: chi doi chu "Low / High Upkeep" cua nguoi do thanh chu "No Upkeep" cua game (GetLocalizedString, trong khoi GetLocalPlayer);
+// khung lay lai bang BlzGetFrameByName moi lan (khong luu framehandle -> an toan sau khi tai save). May tinh (AI) khong bi anh huong.
+function wc3mm_UpkHuman takes integer pid returns boolean
+    return GetPlayerController(Player(pid)) == MAP_CONTROL_USER and GetPlayerSlotState(Player(pid)) == PLAYER_SLOT_STATE_PLAYING
+endfunction
+
+function wc3mm_UpkHud takes integer pid returns nothing
+    local framehandle f
+    if wc3mm_upkOff[pid] or not wc3mm_UpkHuman(pid) then
+        return
+    endif
+    set f = BlzGetFrameByName("ResourceBarUpkeepText", 0)
+    if f != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(f, GetLocalizedString("UPKEEP_NONE"))
+    endif
+    set f = null
+endfunction
+
+function wc3mm_UpkApply takes integer pid returns nothing
+    if wc3mm_upkOff[pid] or not wc3mm_UpkHuman(pid) then
+        return
+    endif
+    if GetPlayerState(Player(pid), PLAYER_STATE_GOLD_UPKEEP_RATE) != 0 then
+        call SetPlayerState(Player(pid), PLAYER_STATE_GOLD_UPKEEP_RATE, 0)
+    endif
+    if GetPlayerState(Player(pid), PLAYER_STATE_LUMBER_UPKEEP_RATE) != 0 then
+        call SetPlayerState(Player(pid), PLAYER_STATE_LUMBER_UPKEEP_RATE, 0)
+    endif
+    call wc3mm_UpkHud(pid)
+endfunction
+
+// TAT: cho game tu tinh lai ti le that theo so linh hien tai (doi food used +1 roi tra lai -> game cap nhat ca ti le lan chu HUD)
+function wc3mm_UpkRecalc takes integer pid returns nothing
+    local player p = Player(pid)
+    local integer fu = GetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_USED)
+    call SetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_USED, fu + 1)
+    call SetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_USED, fu)
+    set p = null
+endfunction
+
+function wc3mm_UpkSet takes integer pid, boolean on returns nothing
+    set wc3mm_upkOff[pid] = not on
+    if on then
+        call wc3mm_UpkApply(pid)
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Không giảm vàng: |cff00ff00BẬT|r - đào vàng luôn nhận 100% dù nhiều lính (gõ -noupkeep để tắt)")
+    else
+        call wc3mm_UpkRecalc(pid)
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Không giảm vàng: |cffff4040TẮT|r - vàng giảm theo số lính như game gốc (70% / 40%)")
+    endif
+endfunction
+
+function wc3mm_UpkOnState takes nothing returns nothing
+    call wc3mm_UpkApply(GetPlayerId(GetTriggerPlayer()))
+endfunction
+
+// Sau khi tai save (wc3sl_Rebuild) va 1 giay sau khi vao tran: dat lai ti le + chu HUD
+function wc3mm_UpkReload takes nothing returns nothing
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        call wc3mm_UpkApply(i)
+        set i = i + 1
+    endloop
+endfunction
+
 // Hiện trạng thái thật (kể cả khi người chơi vừa gõ lệnh chat -rev / -smove / -pull...)
 function wc3mm_UtilRender takes integer pid returns nothing
     local string s
@@ -906,6 +976,15 @@ function wc3mm_UtilRender takes integer pid returns nothing
     endif
     if wc3mm_utilFogBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilFogBtn, s)
+    endif
+    // v8.33: Khong giam vang (No Upkeep)
+    if not wc3mm_upkOff[pid] then
+        set s = "Không giảm vàng: |cff00ff00BẬT|r"
+    else
+        set s = "Không giảm vàng: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilUpkBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilUpkBtn, s)
     endif
     // v8.11: nut nho "Kho X/90" (Kho Unit) BAT / TAT
     if not wc3mm_uvBtnOff[pid] then
@@ -1695,6 +1774,9 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call wc3mm_CamToggleLock(pid)
     elseif act == 664 then
         call wc3mm_FogToggle(pid)
+    elseif act == 675 then
+        // v8.33: Khong giam vang (No Upkeep) bat / tat cho nguoi bam
+        call wc3mm_UpkSet(pid, wc3mm_upkOff[pid])
     elseif act == 665 then
         // v8.11: wc3uv nam SAU wc3mm trong blizzard.j -> goi qua ExecuteFunc (luong dong bo cua su kien bam); chi khi co module Kho Unit
         if wc3mm_uvReady then
@@ -1732,6 +1814,47 @@ function wc3mm_FogOnChat takes nothing returns nothing
     if wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
         call wc3mm_UtilRender(pid)
     endif
+endfunction
+
+// v8.33: chat -noupkeep (bat / tat) | -noupkeep on | -noupkeep off
+function wc3mm_UpkOnChat takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    local string s = StringCase(GetEventPlayerChatString(), false)
+    if s == "-noupkeep" then
+        call wc3mm_UpkSet(pid, wc3mm_upkOff[pid])
+    elseif s == "-noupkeep on" then
+        call wc3mm_UpkSet(pid, true)
+    elseif s == "-noupkeep off" then
+        call wc3mm_UpkSet(pid, false)
+    elseif SubString(s, 0, 10) == "-noupkeep " then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "Dùng: -noupkeep (bật / tắt) | -noupkeep on | -noupkeep off")
+    endif
+    if wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
+    set s = null
+endfunction
+
+function wc3mm_UpkInit takes nothing returns nothing
+    local trigger t = CreateTrigger()
+    local trigger c = CreateTrigger()
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3mm_upkOff[i] = false
+        if wc3mm_UpkHuman(i) then
+            call TriggerRegisterPlayerStateEvent(t, Player(i), PLAYER_STATE_GOLD_UPKEEP_RATE, GREATER_THAN, 0.)
+            call TriggerRegisterPlayerStateEvent(t, Player(i), PLAYER_STATE_LUMBER_UPKEEP_RATE, GREATER_THAN, 0.)
+            call TriggerRegisterPlayerChatEvent(c, Player(i), "-noupkeep", false)
+            call wc3mm_UpkApply(i)
+        endif
+        set i = i + 1
+    endloop
+    call TriggerAddAction(t, function wc3mm_UpkOnState)
+    call TriggerAddAction(c, function wc3mm_UpkOnChat)
+    call TimerStart(CreateTimer(), 1.00, false, function wc3mm_UpkReload)
+    set t = null
+    set c = null
 endfunction
 
 function wc3mm_Render takes integer pid returns nothing
@@ -3943,8 +4066,10 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.232, 0.220, 0.026, 641)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.261, 0.220, 0.026, 642)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.261, 0.220, 0.026, 643)
-    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.026, -0.290, 0.220, 0.026, 631)
-    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.254, -0.290, 0.220, 0.026, 664)
+    // v8.33: hang 3 = 3 nut (DK tam phe khac | Mo Map | Khong giam vang)
+    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.026, -0.290, 0.170, 0.026, 631)
+    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.200, -0.290, 0.098, 0.026, 664)
+    set wc3mm_utilUpkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Không giảm vàng: BẬT", 0.302, -0.290, 0.172, 0.026, 675)
     // ---- v8.27: Hoi sinh tai Hero (left) - thay nhom Tao & quet (-create); -create / -sitem / -sunit van dung bang chat ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aHồi sinh tại Hero|r |cffb8a27a(-respawn)|r", 0.026, -0.322, 0.150, 0.014)
     set wc3mm_utilRsTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.178, -0.322, 0.068, 0.014)
@@ -5433,6 +5558,8 @@ function wc3mm_Init takes nothing returns nothing
     call ExecuteFunc("wc3mm_SmInit")
     // v8.27: hoi sinh tai vi tri Hero F1 (-respawn / -unrespawn)
     call ExecuteFunc("wc3mm_rs_Init")
+    // v8.33: Khong giam vang (No Upkeep), mac dinh BAT cho moi nguoi choi that
+    call wc3mm_UpkInit()
     call wc3mm_InitUI()
     set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
@@ -5691,6 +5818,7 @@ function wc3sl_ResetMM takes nothing returns nothing
     set wc3mm_utilCamLockBtn = null
     set wc3mm_bpPanel = null
     set wc3mm_utilFogBtn = null
+    set wc3mm_utilUpkBtn = null
     set wc3mm_utilKhoBtn = null
     set wc3mm_utilBaloBtn = null
     set wc3mm_utilCdBtn = null
