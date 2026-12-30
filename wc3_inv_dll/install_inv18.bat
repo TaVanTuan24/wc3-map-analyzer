@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.35 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.36 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
 echo   Mod tu dong nap khi mo game qua x86\version.dll (install_inv18.bat tu bat)
 echo ============================================================
 echo.
@@ -63,9 +63,9 @@ if defined V_FAIL (
   exit /b 1
 )
 if not exist "%ROOT%\wc3_inv18" mkdir "%ROOT%\wc3_inv18"
-> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_inv18.bat cai ^(WC3 Inv18 v8.35^). Go bang uninstall_autoload_inv18.bat hoac uninstall_inv18.bat.
+> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_inv18.bat cai ^(WC3 Inv18 v8.36^). Go bang uninstall_autoload_inv18.bat hoac uninstall_inv18.bat.
 if exist "%ROOT%\wc3_inv18\proxy_off.txt" echo [LUU Y] Dang co wc3_inv18\proxy_off.txt - tu dong nap mod dang tam tat. Xoa file nay de bat lai.
-echo [OK] Da bat tu dong nap mod: x86\version.dll ^(v8.35^)
+echo [OK] Da bat tu dong nap mod: x86\version.dll ^(v8.36^)
 if exist "%X86DIR%\ClientSdk_orig.dll" (
   copy /y "%X86DIR%\ClientSdk_orig.dll" "%X86DIR%\ClientSdk.dll" >nul
   if errorlevel 1 (
@@ -171,7 +171,7 @@ if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 
 
 echo.
 echo ============================================================
-echo   CAI DAT XONG (v8.35).
+echo   CAI DAT XONG (v8.36).
 echo   Mod tu dong nap khi mo game ^(x86\version.dll^). Mo game bang shortcut / Warcraft III.exe nhu binh thuong.
 echo   Main Menu / Custom Game: mod ngu yen; tran bat dau thi mod tu kich hoat. KHONG can launcher hay attach.
 echo   Log: wc3_inv18\wc3_inv18_proxy.log va x86\wc3_inv18.log

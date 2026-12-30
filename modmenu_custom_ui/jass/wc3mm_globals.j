@@ -281,6 +281,9 @@
     integer array wc3mm_hvCnt
     integer array wc3mm_hvTot
     group wc3mm_hvGrp = CreateGroup()
+    boolean array wc3mm_fastOn
+    integer array wc3mm_fastCnt
+    framehandle wc3mm_utilFastBtn = null
     timer wc3mm_hvTimer = null
     framehandle wc3mm_utilHvBtn = null
     framehandle wc3mm_utilHvTxt = null

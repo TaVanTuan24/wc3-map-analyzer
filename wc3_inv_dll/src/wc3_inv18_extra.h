@@ -404,20 +404,30 @@ static void extra_dump(u32 u, ventry *e) {
             L("[inventory] attack %d cooldown %.4f", attack, f_of(O2(N_BlzGetUnitAttackCooldown, u, attack)));
 }
 
-/* v8.35 harvest capacity. 1.31.1.12164: CAbilityHarvest (Ahar / Ahrl) copies Har2 (gold) and Har3 (lumber) of its level
-   into the instance at creation (+0x198 gold, +0x19C lumber) and every trip reads those members, so
-   BlzSetAbilityIntegerLevelField (per-instance level data at +0x58) never reaches a worker. Writing the members gives the
-   real per-trip amount: the worker carries it, the mine / tree lose it and the gathered score counts it.
-   JASS: UnitDropItemSlot(worker, null, HV_CODE + n) -> n per trip (1..1000), n = 0 -> the map value again. */
+/* v8.35 / v8.36 harvest rates. 1.31.1.12164 harvest abilities copy their object data (level 1) into the instance at Init and
+   every trip / chop / tick reads those members, so BlzSetAbilityIntegerLevelField (per-instance level data at +0x58) never
+   reaches a worker. Members (class checked by RTTI, value = map value x multiplier):
+     Ahar CAbilityHarvest       +0x198 gold per trip (DataC), +0x19C lumber per trip (DataB), +0x1DC lumber per chop (DataA)
+     Ahrl CAbilityHarvestLumber +0x19C lumber per trip (DataB), +0x1DC lumber per chop (DataA)
+     Awha CAbilityWispHarvest   +0x1A8 lumber per tick (DataA)
+     Aegm CAbilityEntangledGoldMine / Abgm CAbilityBlightedGoldMine (on the player's mine) +0x94 gold per tick (DataA)
+   The worker really carries it, the mine / tree loses it, the gathered score counts it, F10 saves keep it.
+   JASS: UnitDropItemSlot(unit, null, HV_CODE + n) -> multiplier n (1..100), n = 0 -> the map values again. */
 #define HV_CODE 7820000u
-#define HV_MAX 1000u
-#define HV_GOLD 0x198
-#define HV_LUMBER 0x19C
-static int hv_is_harvest(uintptr_t ab) {
-    static const char want[] = ".?AVCAbilityHarvest@@";
-    char name[sizeof want];
+#define HV_MAX 100u
+typedef struct { u32 id; const char *rtti; unsigned short off[3]; unsigned char data[3]; } hv_kind;
+static const hv_kind hv_kinds[] = {
+    { FC('A','h','a','r'), ".?AVCAbilityHarvest@@",             { 0x198, 0x19C, 0x1DC }, { 0x60, 0x40, 0x20 } },
+    { FC('A','h','r','l'), ".?AVCAbilityHarvestLumber@@",       { 0x19C, 0x1DC, 0 },     { 0x40, 0x20, 0 } },
+    { FC('A','w','h','a'), ".?AVCAbilityWispHarvest@@",         { 0x1A8, 0, 0 },         { 0x20, 0, 0 } },
+    { FC('A','e','g','m'), ".?AVCAbilityEntangledGoldMine@@",   { 0x94, 0, 0 },          { 0x20, 0, 0 } },
+    { FC('A','b','g','m'), ".?AVCAbilityBlightedGoldMine@@",    { 0x94, 0, 0 },          { 0x20, 0, 0 } },
+};
+static int hv_is_class(uintptr_t ab, const char *want) {
+    char name[48];
+    size_t n = strlen(want) + 1;
     u32 vt = rdu(ab), col = vt ? rdu(vt - 4) : 0, td = col ? rdu(col + 12) : 0;
-    return td && rd(td + 8, name, sizeof name) && !memcmp(name, want, sizeof want);
+    return n <= sizeof name && td && rd(td + 8, name, n) && !memcmp(name, want, n);
 }
 static uintptr_t hv_rec(uintptr_t data, u32 level) {
     if (!data) return 0;
@@ -425,27 +435,94 @@ static uintptr_t hv_rec(uintptr_t data, u32 level) {
     if (count == UINT32_MAX) { count = rdu(data + 0x4C); base = rdu(data + 0x50); }
     return base && level < count && level < 256 ? base + level * 0x18C : 0;
 }
-static u32 hv_apply(u32 u, u32 amount) {
-    static const u32 ids[] = { FC('A','h','a','r'), FC('A','h','r','l') };
-    void *cu = inv_ready && amount <= HV_MAX ? inv_unit(u) : NULL;
+/* returns how many harvest / mine abilities of the unit now run at the multiplier */
+static u32 hv_apply(u32 u, u32 mult) {
+    void *cu = inv_ready && mult <= HV_MAX ? inv_unit(u) : NULL;
     u32 ok = 0;
     if (!cu) return 0;
-    for (unsigned k = 0; k < sizeof ids / sizeof ids[0]; k++) {
-        uintptr_t ab = (uintptr_t)inv_ability(cu, ids[k], 0, 1, 1, 1, 0);
-        if (!ab || rdu(ab + 0x34) != ids[k] || !hv_is_harvest(ab)) continue;
-        u32 cg = rdu(ab + HV_GOLD), cl = rdu(ab + HV_LUMBER);
-        /* the map's own value: shared level data, variant int (tag 2) Har2 at +0x40, Har3 at +0x60 */
+    for (unsigned k = 0; k < sizeof hv_kinds / sizeof hv_kinds[0]; k++) {
+        const hv_kind *h = &hv_kinds[k];
+        uintptr_t ab = (uintptr_t)inv_ability(cu, h->id, 0, 1, 1, 1, 0);
+        if (!ab || rdu(ab + 0x34) != h->id || !hv_is_class(ab, h->rtti)) continue;
         uintptr_t r = hv_rec(rdu(ab + 0x54), rdu(ab + 0x50));
-        if (!r || rdu(r + 0x5C) != 2 || rdu(r + 0x7C) != 2) continue;
-        u32 mg = rdu(r + 0x40), ml = rdu(r + 0x60), g = amount ? amount : mg, l = amount ? amount : ml;
-        /* layout guard: an untouched instance mirrors the map data, a patched one holds gold == lumber <= HV_MAX */
-        if (mg > 100000 || ml > 100000 || !((cg == mg && cl == ml) || (cg == cl && cg <= HV_MAX))) continue;
-        if (cg == g && cl == l) { ok = 1; continue; }
-        if (inv_heap_write(ab + HV_GOLD, g, 4) && inv_heap_write(ab + HV_LUMBER, l, 4)) {
-            ok = 1;
-            L("[harvest] unit %08X %c%c%c%c gold %u -> %u, lumber %u -> %u", u,
-              (int)(ids[k] >> 24), (int)(ids[k] >> 16 & 255), (int)(ids[k] >> 8 & 255), (int)(ids[k] & 255), cg, g, cl, l);
+        if (!r) continue;
+        u32 want[3] = { 0, 0, 0 }, cur[3] = { 0, 0, 0 }, n = 0, bad = 0, chg = 0;
+        for (n = 0; n < 3 && h->off[n]; n++) {
+            u32 m = rdu(r + h->data[n]);   /* variant int: tag 2 at +0x1C */
+            if (rdu(r + h->data[n] + 0x1C) != 2 || m > 100000) { bad = 1; break; }
+            want[n] = mult ? m * mult : m;
+            if (want[n] > 100000) want[n] = 100000;
+            cur[n] = rdu(ab + h->off[n]);
+            if (cur[n] > 1000000) { bad = 1; break; }
+            chg |= cur[n] != want[n];
+        }
+        if (bad) continue;
+        if (!chg) { ok++; continue; }
+        int w = 1;
+        for (u32 i = 0; i < n; i++) if (cur[i] != want[i]) w &= inv_heap_write(ab + h->off[i], want[i], 4);
+        if (w) {
+            ok++;
+            L("[harvest] unit %08X %c%c%c%c x%u: %u/%u/%u -> %u/%u/%u", u, (int)(h->id >> 24), (int)(h->id >> 16 & 255),
+              (int)(h->id >> 8 & 255), (int)(h->id & 255), mult, cur[0], cur[1], cur[2], want[0], want[1], want[2]);
         }
     }
     return ok;
+}
+
+/* v8.36 fast build / research / train for chosen units (structures of the players who turned it on).
+   0xFD94C0 is the progress-rate factor every construction (CAbilityBuildInProgress vt+0x3A0 0x7AF1A0), training
+   (CAbilityTrain 0x939960) and research (CAbilityResearch 0xABAEB0) rate update asks for, with ecx = the unit doing the work;
+   the game returns 1.0, or 16.0 under the global WarpTen cheat (CCheatData +4 bit 0x04). The DLL replaces it with the same
+   logic plus x FB_MULT for registered units, so AI / other players keep their speed. Only on 12164 (bytes checked).
+   JASS: UnitDropItemSlot(u, null, FB_ADD) registers u, FB_DEL removes it, UnitDropItemSlot(null, null, FB_CLEAR) clears all. */
+#define FB_ADD 7822000u
+#define FB_DEL 7822001u
+#define FB_CLEAR 7822002u
+#define FB_MULT 100.0f
+#define FB_FN 0xFD94C0u
+#define FB_MAXU 1024
+static const unsigned char fb_orig[16] = { 0x55, 0x8B, 0xEC, 0xA1, 0x04, 0xC8, 0xF7, 0x01, 0x56, 0x8B, 0x75, 0x08, 0x6A, 0x0D, 0x89, 0x06 };
+static struct { u32 cu, id; } fb_set[FB_MAXU];
+static int fb_n, fb_hooked;
+static int fb_hit(u32 obj) {
+    for (int i = 0; i < fb_n; i++) if (fb_set[i].cu == obj) return rdu(obj + 0xC) == fb_set[i].id;
+    return 0;
+}
+static float *__attribute__((thiscall)) fb_factor(void *obj, float *out) {
+    typedef void *(CD *root_fn)(u32);
+    float f = *(volatile float *)0x1F7C804u;
+    uintptr_t root = (uintptr_t)((root_fn)0x6BF7D0u)(0xD), ctx = root ? *(u32 *)(root + 0x14) : 0, cheat = ctx ? *(u32 *)(ctx + 0x58) : 0;
+    if (cheat && (*(unsigned char *)(cheat + 4) & 4)) f *= *(volatile float *)0x1F7C808u;
+    if (fb_n && obj && fb_hit((u32)(uintptr_t)obj)) f *= FB_MULT;
+    *out = f;
+    return out;
+}
+static int fb_hook(void) {
+    unsigned char cur[16], jmp[5];
+    DWORD old;
+    if (fb_hooked) return fb_hooked > 0;
+    fb_hooked = -1;
+    if (!rd(FB_FN, cur, sizeof cur) || memcmp(cur, fb_orig, sizeof cur)) { L("[fast] rate factor bytes differ, fast build unavailable"); return 0; }
+    int32_t rel = (int32_t)((uintptr_t)fb_factor - (FB_FN + 5));
+    jmp[0] = 0xE9; memcpy(jmp + 1, &rel, 4);
+    if (!VirtualProtect((void *)FB_FN, 5, PAGE_EXECUTE_READWRITE, &old)) return 0;
+    memcpy((void *)FB_FN, jmp, 5);
+    VirtualProtect((void *)FB_FN, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void *)FB_FN, 5);
+    fb_hooked = 1;
+    L("[fast] rate factor 0x%X hooked (x%.0f for registered units)", FB_FN, (double)FB_MULT);
+    return 1;
+}
+static u32 fb_cmd(u32 u, u32 s) {
+    if (s == FB_CLEAR) { if (fb_n) L("[fast] cleared %d units", fb_n); fb_n = 0; return 1; }
+    void *cu = inv_ready ? inv_unit(u) : NULL;
+    u32 c = (u32)(uintptr_t)cu;
+    if (!c) return 0;
+    for (int i = 0; i < fb_n; i++) if (fb_set[i].cu == c || rdu(fb_set[i].cu + 0xC) != fb_set[i].id) {
+        fb_set[i] = fb_set[--fb_n]; i--;   /* drop this unit and stale entries (dead / reused memory) */
+    }
+    if (s == FB_DEL) return 1;
+    if (!fb_hook() || fb_n >= FB_MAXU) return 0;
+    fb_set[fb_n].cu = c; fb_set[fb_n].id = rdu(c + 0xC); fb_n++;
+    return 1;
 }

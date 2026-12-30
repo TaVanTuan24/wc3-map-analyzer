@@ -396,13 +396,16 @@ class HarvestAndF5(unittest.TestCase):
         self.assertIn("UnitDropItemSlot(u, null, 7820000 + n)", ap)
         self.assertIn("call GroupEnumUnitsOfPlayer(wc3mm_hvGrp, Player(pid), null)", ap)
         wk = self.fn(mm, "wc3mm_HvWorker")
-        self.assertIn("'Ahar'", wk)
+        for ab in ("'Ahar'", "'Ahrl'", "'Awha'", "'Aegm'", "'Abgm'"):
+            self.assertIn(ab, wk)
         sw = self.fn(mm, "wc3mm_HvSweep")
         self.assertIn("if wc3mm_hvOn[pid] and (wc3mm_hvAmt[pid] > 0 or wc3mm_hvSent[pid] > 0) then", sw)
         self.assertLess(mm.index("function wc3mm_UtilRender takes"), mm.index("function wc3mm_HvSweep takes"))
         init = self.fn(mm, "wc3mm_HvInit")
         self.assertIn("set wc3mm_hvOn[i] = wc3mm_UpkHuman(i)", init)
-        self.assertIn("set wc3mm_hvAmt[i] = 100", init)
+        self.assertIn("set wc3mm_hvAmt[i] = 10", init)
+        self.assertIn("set wc3mm_fastOn[i] = false", init)
+        self.assertIn('TriggerRegisterPlayerChatEvent(f, Player(i), "-fast", false)', init)
         self.assertIn('TriggerRegisterPlayerChatEvent(c, Player(i), "-harvest", false)', init)
         self.assertIn("call TimerStart(wc3mm_hvTimer, 1.00, true, function wc3mm_HvSweep)", init)
         self.assertIn("call TriggerRegisterEnterRectSimple(e, bj_mapInitialPlayableArea)", init)
@@ -414,10 +417,20 @@ class HarvestAndF5(unittest.TestCase):
         self.assertIn("call wc3mm_HvToggle(pid)", click)
         self.assertIn("call wc3mm_HvStep(pid, act == 678)", click)
         ext = rd(ROOT, "wc3_inv_dll", "src", "wc3_inv18_extra.h")
-        for need in ("#define HV_CODE 7820000u", "#define HV_GOLD 0x198", "#define HV_LUMBER 0x19C", '".?AVCAbilityHarvest@@"'):
+        for need in ("#define HV_CODE 7820000u", "{ 0x198, 0x19C, 0x1DC }", "{ 0x1A8, 0, 0 }", "{ 0x94, 0, 0 }", '".?AVCAbilityHarvest@@"',
+                     '".?AVCAbilityWispHarvest@@"', '".?AVCAbilityBlightedGoldMine@@"', "#define FB_FN 0xFD94C0u", "#define FB_ADD 7822000u"):
             self.assertIn(need, ext)
         c = rd(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c")
         self.assertIn("if (u && !it && s >= HV_CODE && s <= HV_CODE + HV_MAX) return hv_apply(u, s - HV_CODE);", c)
+        self.assertIn("return fb_cmd(u, s);", c)
+        fs = self.fn(mm, "wc3mm_FastSet")
+        self.assertIn("call UnitDropItemSlot(null, null, 7822002)", fs)
+        self.assertIn("UnitDropItemSlot(u, null, 7822000)", self.fn(mm, "wc3mm_FastApply"))
+        self.assertIn("call wc3mm_FastSet(pid, not wc3mm_fastOn[pid])", click)
+        self.assertIn("call wc3mm_FastApply(pid)", sw)
+        hst = self.fn(mm, "wc3mm_HvStep")
+        self.assertIn("set n = 100", hst)
+        self.assertNotIn("set n = 1000", hst + hs)
         self.assertNotIn("HV_PROBE", c)
 
     def test_combat_moved_to_f5(self):
