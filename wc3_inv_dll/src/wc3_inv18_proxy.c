@@ -1,4 +1,4 @@
-/* WC3_Inv18 v8.42 optional autoload proxy: x86\version.dll (Warcraft III 1.31.1 x86).
+/* WC3_Inv18 v8.43 optional autoload proxy: x86\version.dll (Warcraft III 1.31.1 x86).
    All 17 version.dll exports jump to the real System32\version.dll.
    Default (resident): a background thread LoadLibrary()s <game>\wc3_inv18\wc3_inv18.dll right at game start with
    WC3INV18_RESIDENT=1. The mod then stays DORMANT in menus (it only reads the match marker file time every 100 ms:
@@ -71,7 +71,7 @@ static ULONGLONG marker_mtime(void) {
 
 static DWORD WINAPI loader_thread(LPVOID u) {
     int marker_mode = (int)(INT_PTR)u;
-    L("==== WC3_Inv18 v8.42 proxy (version.dll) pid %lu, real version.dll %s, mode %s, mod: %ls", GetCurrentProcessId(),
+    L("==== WC3_Inv18 v8.43 proxy (version.dll) pid %lu, real version.dll %s, mode %s, mod: %ls", GetCurrentProcessId(),
       g_real ? "ok" : "MISSING", marker_mode ? "marker (proxy_marker_mode.txt)" : "resident", g_moddll);
     if (GetFileAttributesW(g_moddll) == INVALID_FILE_ATTRIBUTES) { L("wc3_inv18.dll not found -> nothing to load"); return 0; }
     if (!marker_mode) {

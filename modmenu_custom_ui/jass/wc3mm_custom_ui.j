@@ -1189,6 +1189,17 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if wc3mm_utilNfBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilNfBtn, s)
     endif
+    // v8.43: Chon toi da 24 unit
+    if wc3mm_selOff[pid] then
+        set s = "Chọn 24 unit: |cffff4040TẮT|r"
+    elseif wc3mm_selDllOk then
+        set s = "Chọn 24 unit: |cff00ff00BẬT|r"
+    else
+        set s = "Chọn 24 unit: |cffffcc00LỖI|r"
+    endif
+    if wc3mm_utilSelBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilSelBtn, s)
+    endif
     // v8.11: nut nho "Kho X/90" (Kho Unit) BAT / TAT
     if not wc3mm_uvBtnOff[pid] then
         set s = "Nút Kho Unit: |cff00ff00BẬT|r"
@@ -2130,6 +2141,131 @@ function wc3mm_NfInit takes nothing returns nothing
     set c = null
 endfunction
 
+// wc3mm v8.43 - Chon toi da 24 unit (F7 > Tien ich act 681 + chat -sel24 [on|off]), mac dinh BAT.
+// Gioi han 12 nam trong engine: wc3_inv18.dll doi 19 hang so 12 -> 24 va chay lenh theo dot 12 unit
+// (UnitDropItemSlot(null, null, 7825000 bat / 7825001 tat / 7825002 trang thai) -> 1 neu dang 24).
+// Load save (F10) / het tran: DLL tra byte goc -> tick 1 s thay 7825002 = false thi gui lai 7825000.
+// DLL khong ghi duoc code (VirtualProtect 998 ...) -> DLL tu tat sach, JASS bao 1 lan "khong bat duoc, xem wc3_inv18.log".
+// Gioi han la cua ca tran (lenh mang) -> BAT neu con it nhat 1 nguoi choi that BAT; choi mang moi may phai cung DLL v8.43.
+function wc3mm_SelAnyOn takes nothing returns boolean
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if wc3mm_NfHuman(i) and not wc3mm_selOff[i] then
+            return true
+        endif
+        set i = i + 1
+    endloop
+    return false
+endfunction
+
+function wc3mm_SelFailText takes nothing returns string
+    return "|cffe8c46a[Mod Menu]|r Chọn 24 unit: |cffff4040không bật được|r, vẫn chọn tối đa 12 - xem wc3_inv18.log (cần wc3_inv18.dll v8.43)"
+endfunction
+
+function wc3mm_SelWarn takes nothing returns nothing
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if wc3mm_NfHuman(i) and not wc3mm_selOff[i] then
+            call DisplayTimedTextToPlayer(Player(i), 0, 0, 10.0, wc3mm_SelFailText())
+        endif
+        set i = i + 1
+    endloop
+endfunction
+
+function wc3mm_SelDll takes boolean refresh returns nothing
+    local boolean ok
+    if wc3mm_SelAnyOn() then
+        if refresh or not wc3mm_selDllOn or not wc3mm_selDllOk then
+            set ok = UnitDropItemSlot(null, null, 7825000)
+        else
+            // sau khi load F10 DLL da tra byte goc -> bat lai
+            set ok = UnitDropItemSlot(null, null, 7825002)
+            if not ok then
+                set ok = UnitDropItemSlot(null, null, 7825000)
+            endif
+        endif
+        set wc3mm_selDllOn = true
+        set wc3mm_selDllOk = ok
+        if ok then
+            set wc3mm_selWarned = false
+        elseif not wc3mm_selWarned and wc3mm_selTicks >= 3 then
+            // cho 3 s dau tran: DLL resident co the nap sau JASS
+            set wc3mm_selWarned = true
+            call wc3mm_SelWarn()
+        endif
+    elseif wc3mm_selDllOn then
+        call UnitDropItemSlot(null, null, 7825001)
+        set wc3mm_selDllOn = false
+    endif
+endfunction
+
+function wc3mm_SelMsg takes integer pid returns nothing
+    if wc3mm_selOff[pid] then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Chọn 24 unit: |cffff4040TẮT|r - chọn tối đa 12 như gốc (gõ -sel24 để bật)")
+    elseif not wc3mm_selDllOk then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 10.0, wc3mm_SelFailText())
+    else
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Chọn 24 unit: |cff00ff00BẬT|r - kéo chọn / Ctrl+số tối đa 24 unit, khung chân dung vẫn hiện 12 (gõ -sel24 để tắt)")
+    endif
+endfunction
+
+function wc3mm_SelSet takes integer pid, boolean on returns nothing
+    set wc3mm_selOff[pid] = not on
+    call wc3mm_SelDll(true)
+    set wc3mm_selWarned = true
+    call wc3mm_SelMsg(pid)
+endfunction
+
+function wc3mm_SelOnChat takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    local string s = StringCase(GetEventPlayerChatString(), false)
+    if s == "-sel24" then
+        call wc3mm_SelSet(pid, wc3mm_selOff[pid])
+    elseif s == "-sel24 on" then
+        call wc3mm_SelSet(pid, true)
+    elseif s == "-sel24 off" then
+        call wc3mm_SelSet(pid, false)
+    elseif SubString(s, 0, 7) == "-sel24 " then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "Dùng: -sel24 (bật / tắt) | -sel24 on | -sel24 off")
+    endif
+    if wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
+    set s = null
+endfunction
+
+function wc3mm_SelTick takes nothing returns nothing
+    set wc3mm_selTicks = wc3mm_selTicks + 1
+    call wc3mm_SelDll(false)
+endfunction
+
+// Sau khi tai save (wc3sl_Rebuild): bao DLL bat lai
+function wc3mm_SelReload takes nothing returns nothing
+    set wc3mm_selDllOn = false
+    call wc3mm_SelDll(true)
+endfunction
+
+function wc3mm_SelInit takes nothing returns nothing
+    local trigger c = CreateTrigger()
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3mm_selOff[i] = false
+        if wc3mm_NfHuman(i) then
+            call TriggerRegisterPlayerChatEvent(c, Player(i), "-sel24", false)
+        endif
+        set i = i + 1
+    endloop
+    call TriggerAddAction(c, function wc3mm_SelOnChat)
+    set wc3mm_selTicks = 0
+    call wc3mm_SelDll(false)
+    set wc3mm_selTimer = CreateTimer()
+    call TimerStart(wc3mm_selTimer, 1.00, true, function wc3mm_SelTick)
+    set c = null
+endfunction
+
 function wc3mm_UtilClick takes integer pid, integer act returns boolean
     local player p = Player(pid)
     if act == 600 then
@@ -2200,6 +2336,9 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
     elseif act == 680 then
         // v8.42: Khong gioi han food bat / tat cho nguoi bam
         call wc3mm_NfSet(pid, wc3mm_nfOff[pid])
+    elseif act == 681 then
+        // v8.43: Chon toi da 24 unit bat / tat
+        call wc3mm_SelSet(pid, wc3mm_selOff[pid])
     elseif act == 675 then
         // v8.33: Khong giam vang (No Upkeep) bat / tat cho nguoi bam
         call wc3mm_UpkSet(pid, wc3mm_upkOff[pid])
@@ -4589,13 +4728,15 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Bỏ loại chọn", 0.178, -0.183, 0.144, 0.026, 621)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Tắt kéo hết", 0.330, -0.183, 0.144, 0.026, 622)
     // ---- Thao tác unit ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên)|r", 0.026, -0.215, 0.448, 0.014)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aThao tác unit|r |cffb8a27a(4 phím mũi tên / -sel24)|r", 0.026, -0.215, 0.448, 0.014)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kéo unit về Hero [->]", 0.026, -0.232, 0.220, 0.026, 640)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.232, 0.220, 0.026, 641)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.261, 0.220, 0.026, 642)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.261, 0.220, 0.026, 643)
     set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.026, -0.290, 0.220, 0.026, 631)
-    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.254, -0.290, 0.220, 0.026, 664)
+    // v8.43: Mo Map thu gon, ben phai la nut Chon 24 unit
+    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.254, -0.290, 0.098, 0.026, 664)
+    set wc3mm_utilSelBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chọn 24 unit: BẬT", 0.356, -0.290, 0.118, 0.026, 681)
     // ---- v8.27: Hoi sinh tai Hero (left) - thay nhom Tao & quet (-create); -create / -sitem / -sunit van dung bang chat ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aHồi sinh tại Hero|r |cffb8a27a(-respawn)|r", 0.026, -0.322, 0.150, 0.014)
     set wc3mm_utilRsTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.178, -0.322, 0.068, 0.014)
@@ -6092,6 +6233,8 @@ function wc3mm_Init takes nothing returns nothing
     call wc3mm_HvInit()
     // v8.42: Khong gioi han food (mac dinh BAT cho nguoi choi that)
     call wc3mm_NfInit()
+    // v8.43: Chon toi da 24 unit (mac dinh BAT)
+    call wc3mm_SelInit()
     call wc3mm_InitUI()
     set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
@@ -6356,6 +6499,7 @@ function wc3sl_ResetMM takes nothing returns nothing
     set wc3mm_utilHvAddTxt = null
     set wc3mm_utilFastBtn = null
     set wc3mm_utilNfBtn = null
+    set wc3mm_utilSelBtn = null
     set wc3mm_utilKhoBtn = null
     set wc3mm_utilBaloBtn = null
     set wc3mm_utilCdBtn = null

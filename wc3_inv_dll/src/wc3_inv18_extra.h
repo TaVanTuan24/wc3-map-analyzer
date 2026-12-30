@@ -611,10 +611,10 @@ static void fb_hw_refresh(void) {
     if (j.set || j.fail) L("[fast] hwbp: %d new thread(s) armed, %d failed (error %lu), %ld calls answered so far", j.set, j.fail, j.err, (long)fb_hw_hits);
 }
 static int fb_env_hwbp(void) { wchar_t v[4]; DWORD n = GetEnvironmentVariableW(L"WC3INV18_FB_HWBP", v, 4); return n == 1 && v[0] == L'1'; }
-static void fb_diag(uintptr_t fn, DWORD vp_err, DWORD wpm_err) {
+static void hk_diag(const char *tg, uintptr_t fn, DWORD vp_err, DWORD wpm_err) {
     MEMORY_BASIC_INFORMATION mbi; memset(&mbi, 0, sizeof mbi);
     SIZE_T q = VirtualQuery((void *)fn, &mbi, sizeof mbi);
-    L("[fast] diag: VirtualProtect error %lu, WriteProcessMemory error %lu; page %08X: query=%u State=%lX Protect=%lX AllocationProtect=%lX Type=%lX AllocationBase=%08X",
+    L("%s diag: VirtualProtect error %lu, WriteProcessMemory error %lu; page %08X: query=%u State=%lX Protect=%lX AllocationProtect=%lX Type=%lX AllocationBase=%08X", tg,
       vp_err, wpm_err, (unsigned)(uintptr_t)mbi.BaseAddress, (unsigned)q, mbi.State, mbi.Protect, mbi.AllocationProtect, mbi.Type, (unsigned)(uintptr_t)mbi.AllocationBase);
     typedef BOOL (WINAPI *gpmp_t)(HANDLE, int, PVOID, SIZE_T);
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll"), nt = GetModuleHandleW(L"ntdll.dll");
@@ -622,20 +622,21 @@ static void fb_diag(uintptr_t fn, DWORD vp_err, DWORD wpm_err) {
     static const struct { int id; const char *name; } pol[] = { { 2, "DynamicCode" }, { 3, "StrictHandleCheck" }, { 8, "Signature" } };
     for (unsigned i = 0; i < sizeof pol / sizeof pol[0]; i++) {
         DWORD v = 0;
-        if (!g) { L("[fast] diag: GetProcessMitigationPolicy not available"); break; }
-        if (g(GetCurrentProcess(), pol[i].id, &v, sizeof v)) L("[fast] diag: mitigation %s flags=%08lX", pol[i].name, v);
-        else L("[fast] diag: mitigation %s query failed (error %lu)", pol[i].name, GetLastError());
+        if (!g) { L("%s diag: GetProcessMitigationPolicy not available", tg); break; }
+        if (g(GetCurrentProcess(), pol[i].id, &v, sizeof v)) L("%s diag: mitigation %s flags=%08lX", tg, pol[i].name, v);
+        else L("%s diag: mitigation %s query failed (error %lu)", tg, pol[i].name, GetLastError());
     }
     static const struct { int ntdll; const char *name; } fns[] = { { 0, "VirtualProtect" }, { 0, "VirtualProtectEx" }, { 1, "NtProtectVirtualMemory" }, { 1, "NtWriteVirtualMemory" } };
     for (unsigned i = 0; i < sizeof fns / sizeof fns[0]; i++) {
         HMODULE m = fns[i].ntdll ? nt : k32;
         unsigned char *b = m ? (unsigned char *)(void *)GetProcAddress(m, fns[i].name) : NULL;
         unsigned char x[8] = { 0 };
-        if (!b || !rd((uintptr_t)b, x, sizeof x)) { L("[fast] diag: %s not found", fns[i].name); continue; }
-        L("[fast] diag: %s at %08X starts %02X %02X %02X %02X %02X %02X %02X %02X%s", fns[i].name, (unsigned)(uintptr_t)b, x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7],
+        if (!b || !rd((uintptr_t)b, x, sizeof x)) { L("%s diag: %s not found", tg, fns[i].name); continue; }
+        L("%s diag: %s at %08X starts %02X %02X %02X %02X %02X %02X %02X %02X%s", tg, fns[i].name, (unsigned)(uintptr_t)b, x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7],
           (x[0] == 0xE9 || (x[0] == 0xFF && x[1] == 0x25)) ? "  <- jump at entry (hooked or a forwarding stub)" : "");
     }
 }
+static void fb_diag(uintptr_t fn, DWORD vp_err, DWORD wpm_err) { hk_diag("[fast]", fn, vp_err, wpm_err); }
 static int fb_hook(void) {
     unsigned char cur[16], want[16], jmp[5];
     DWORD old;
@@ -804,3 +805,253 @@ static void nf_end(void) {
     }
     nf_on = 0; nf_saved = 0; nf_bad_logged = 0;
 }
+
+/* v8.43: Chon toi da 24 unit (thay vi 12). Engine 1.31.1 luu selection bang danh sach lien ket, gioi han 12 la cac hang so
+   rai rac (them unit cuc bo / dong bo, CSelectionManager, gui / nhan lenh mang 0x16 0x17 0x18, nhom Ctrl+so) -> doi 0x0C thanh 0x18.
+   6 ham xu ly lenh order (0x10..0x15) chep cac unit dang chon vao MANG 12 PHAN TU TREN STACK (callback them khong kiem tra) ->
+   >12 unit se ghi de cookie / SEH / dia chi tra ve (crash 0x01344EDE). Giai phap: bao ham xu ly + callback (jmp 5/6 byte):
+   lenh duoc chay lai theo tung dot <= 12 unit (dot k chi cho callback nhan unit thu tu [12k, 12k+12) trong lan duyet).
+   Lenh "chi 1 unit" (co 0x0004 o cmd+0x18) chi chay dot dau. Tat ca may cung DLL -> ket qua giong nhau (khong lech).
+   JASS: UnitDropItemSlot(null, null, 7825000) = bat, 7825001 = tat (chi tra hang so ve 12; giu bao ham den het tran), 7825002 = trang thai.
+   Het tran: tra lai toan bo byte goc. Kiem tra byte goc truoc khi ghi; ghi loi -> khoi phuc va tat. */
+#define SEL_ON 7825000u
+#define SEL_OFF 7825001u
+#define SEL_STATE 7825002u
+#define SEL_N 24
+#define SEL_CHUNK 12
+static const struct { u32 va; unsigned char n, k; unsigned char b[7]; } sel_imm[] = {
+    { 0x0D2890Cu, 4, 3, { 0x83, 0x7B, 0x10, 0x0C } },
+    { 0x0D28CB4u, 7, 6, { 0x83, 0xBB, 0xF8, 0x01, 0x00, 0x00, 0x0C } },
+    { 0x0D2D910u, 3, 2, { 0x83, 0xFE, 0x0C } },
+    { 0x0D2D970u, 3, 2, { 0x83, 0xFE, 0x0C } },
+    { 0x0F462BCu, 5, 1, { 0xBA, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x0F469B5u, 5, 1, { 0xBF, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x0F476C9u, 5, 1, { 0xBA, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x0F44F24u, 2, 1, { 0x6A, 0x0C } },
+    { 0x0D29B92u, 2, 1, { 0x6A, 0x0C } },
+    { 0x105E4C0u, 5, 1, { 0xBA, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x105E661u, 3, 2, { 0x83, 0xFB, 0x0C } },
+    { 0x105EC1Cu, 3, 2, { 0x83, 0xF8, 0x0C } },
+    { 0x105ED7Fu, 5, 1, { 0xB9, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x105EDB2u, 3, 2, { 0x83, 0xF8, 0x0C } },
+    { 0x105EDB5u, 5, 1, { 0xB8, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x105EDBDu, 3, 2, { 0x83, 0xFF, 0x0C } },
+    { 0x105EF7Bu, 5, 1, { 0xBB, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x105F25Bu, 5, 1, { 0xBB, 0x0C, 0x00, 0x00, 0x00 } },
+    { 0x105AD9Au, 3, 2, { 0x83, 0xF8, 0x0C } },
+};
+#define SEL_NIMM ((int)(sizeof sel_imm / sizeof sel_imm[0]))
+static const u32 sel_hva[6] = { 0x105B0E0u, 0x105B4A0u, 0x105BC40u, 0x105C870u, 0x105CF10u, 0x105D940u };   /* order handlers, cdecl (cmd) */
+/* ForEach callbacks used inside the 6 handlers, cdecl (unit, ctx): 6 append callbacks + 2 pre-passes (0x105EF30, 0x105A470).
+   All are windowed, so every pass of one batch sees exactly the same <= 12 units (as if only they were selected). */
+#define SEL_NCB 8
+static const struct { u32 va; unsigned char n; unsigned char b[7]; } sel_cb[SEL_NCB] = {
+    { 0x105B3C0u, 5, { 0x55, 0x8B, 0xEC, 0x51, 0x53 } },
+    { 0x105C3A0u, 6, { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20 } },
+    { 0x105C600u, 6, { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x18 } },
+    { 0x105D590u, 6, { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C } },
+    { 0x105D750u, 6, { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C } },
+    { 0x105DFB0u, 6, { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C } },
+    { 0x105EF30u, 6, { 0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08 } },
+    { 0x105A470u, 7, { 0x55, 0x8B, 0xEC, 0x56, 0x8B, 0x75, 0x0C } },
+};
+static const unsigned char sel_hpro[5] = { 0x55, 0x8B, 0xEC, 0x6A, 0xFF };
+typedef unsigned char (CD *sel_h_fn)(u32, u32, u32, u32);
+typedef unsigned char (CD *sel_c_fn)(void *, void *);
+static sel_h_fn sel_horig[6];
+static sel_c_fn sel_corig[SEL_NCB];
+static unsigned char sel_hsave[6][8], sel_csave[SEL_NCB][8];
+static unsigned char *sel_tramp;
+static int sel_hooked, sel_immon, sel_on, sel_fail;
+static void *sel_u[128];
+static int sel_nu, sel_lo, sel_hi, sel_act, sel_first;
+static long sel_chunks;
+/* ghi code: VirtualProtect, loi thi WriteProcessMemory; luu loi + dia chi cho dong diag.
+   WC3INV18_SEL_FAILAT=n (chi de test): gia lap loi 998 o lan ghi thu n (dem ca lan ghi thu) -> kiem tra tat sach / khoi phuc. */
+static long sel_wrn, sel_failat;
+static DWORD sel_vperr, sel_wpmerr;
+static uintptr_t sel_erra;
+static int sel_wr(uintptr_t a, const void *src, size_t n, DWORD *err) {
+    DWORD old; SIZE_T w = 0;
+    sel_wrn++;
+    if (sel_failat > 0 && sel_wrn == sel_failat) {
+        sel_vperr = sel_wpmerr = ERROR_NOACCESS; sel_erra = a; *err = (ERROR_NOACCESS << 16) | ERROR_NOACCESS;
+        L("[sel] test: gia lap loi 998 o lan ghi %ld (%08X)", sel_wrn, (unsigned)a);
+        return 0;
+    }
+    if (VirtualProtect((void *)a, n, PAGE_EXECUTE_READWRITE, &old)) {
+        memcpy((void *)a, src, n); VirtualProtect((void *)a, n, old, &old);
+    } else {
+        DWORD e1 = GetLastError();
+        if (!WriteProcessMemory(GetCurrentProcess(), (void *)a, src, n, &w) || w != n) {
+            sel_vperr = e1; sel_wpmerr = GetLastError(); sel_erra = a; *err = (e1 << 16) | (sel_wpmerr & 0xFFFF);
+            return 0;
+        }
+    }
+    FlushInstructionCache(GetCurrentProcess(), (void *)a, n);
+    if (memcmp((void *)a, src, n)) { sel_vperr = sel_wpmerr = 0; sel_erra = a; *err = 0; return 0; }
+    return 1;
+}
+static int sel_pass(void *u) {
+    int k;
+    for (k = 0; k < sel_nu; k++) if (sel_u[k] == u) break;
+    if (k == sel_nu) { if (!sel_first || sel_nu >= 128) return 0; sel_u[sel_nu++] = u; }
+    return k >= sel_lo && k < sel_hi;
+}
+#define SEL_CB(i) static unsigned char CD sel_cb##i(void *u, void *c) { if (sel_act && !sel_pass(u)) return 1; return sel_corig[i](u, c); }
+SEL_CB(0) SEL_CB(1) SEL_CB(2) SEL_CB(3) SEL_CB(4) SEL_CB(5) SEL_CB(6) SEL_CB(7)
+static unsigned char sel_run(int i, u32 a, u32 b, u32 c, u32 d) {
+    unsigned char r;
+    int tot, lo;
+    if (sel_act || !a) return sel_horig[i](a, b, c, d);   /* long nhau: chay thang */
+    sel_act = 1; sel_first = 1; sel_nu = 0; sel_lo = 0; sel_hi = SEL_CHUNK;
+    r = sel_horig[i](a, b, c, d);
+    tot = sel_nu; sel_first = 0;
+    if (tot > SEL_CHUNK && !(*(volatile unsigned short *)(uintptr_t)(a + 0x18) & 4)) {
+        for (lo = SEL_CHUNK; lo < tot; lo += SEL_CHUNK) {
+            sel_lo = lo; sel_hi = lo + SEL_CHUNK; sel_chunks++;
+            r = (unsigned char)(sel_horig[i](a, b, c, d) | r);
+        }
+    }
+    sel_act = 0;
+    return r;
+}
+#define SEL_H(i) static unsigned char CD sel_h##i(u32 a, u32 b, u32 c, u32 d) { return sel_run(i, a, b, c, d); }
+SEL_H(0) SEL_H(1) SEL_H(2) SEL_H(3) SEL_H(4) SEL_H(5)
+static void *const sel_hw[6] = { (void *)sel_h0, (void *)sel_h1, (void *)sel_h2, (void *)sel_h3, (void *)sel_h4, (void *)sel_h5 };
+static void *const sel_cw[SEL_NCB] = { (void *)sel_cb0, (void *)sel_cb1, (void *)sel_cb2, (void *)sel_cb3, (void *)sel_cb4, (void *)sel_cb5, (void *)sel_cb6, (void *)sel_cb7 };
+/* check every site first (nothing is written unless all bytes match) */
+static int sel_check(void) {
+    unsigned char cur[8];
+    for (int j = 0; j < SEL_NIMM; j++) {
+        uintptr_t a = FB_VA(sel_imm[j].va);
+        if (!rd(a, cur, sel_imm[j].n)) { L("[sel] diag: khong doc duoc %08X (RVA %07X)", (unsigned)a, FB_RVA(sel_imm[j].va)); return -1 - j; }
+        if (memcmp(cur, sel_imm[j].b, sel_imm[j].k) || memcmp(cur + sel_imm[j].k + 1, sel_imm[j].b + sel_imm[j].k + 1, sel_imm[j].n - sel_imm[j].k - 1) ||
+            (cur[sel_imm[j].k] != 0x0C && cur[sel_imm[j].k] != SEL_N)) {
+            L("[sel] byte khac o %08X (RVA %07X): %02X %02X %02X %02X -> khong patch", (unsigned)a, FB_RVA(sel_imm[j].va), cur[0], cur[1], cur[2], cur[3]);
+            return -1 - j;
+        }
+    }
+    for (int i = 0; i < 6; i++) {
+        uintptr_t h = FB_VA(sel_hva[i]);
+        if (!rd(h, cur, 5) || memcmp(cur, sel_hpro, 5)) { L("[sel] dau ham lenh %08X khac (%02X %02X %02X %02X %02X) -> khong patch", (unsigned)h, cur[0], cur[1], cur[2], cur[3], cur[4]); return -100 - i; }
+    }
+    for (int i = 0; i < SEL_NCB; i++) {
+        uintptr_t c = FB_VA(sel_cb[i].va);
+        if (!rd(c, cur, sel_cb[i].n) || memcmp(cur, sel_cb[i].b, sel_cb[i].n)) { L("[sel] dau callback %08X khac (%02X %02X %02X %02X) -> khong patch", (unsigned)c, cur[0], cur[1], cur[2], cur[3]); return -200 - i; }
+    }
+    return 1;
+}
+/* so cho (tren 33) dang mang dung byte goc cua game: dung de xac nhan "tat sach" sau loi */
+static int sel_orig_ok(void) {
+    int ok = 0;
+    for (int j = 0; j < SEL_NIMM; j++) { const unsigned char *a = (const unsigned char *)FB_VA(sel_imm[j].va); ok += !memcmp(a, sel_imm[j].b, sel_imm[j].n); }
+    for (int i = 0; i < 6; i++) ok += !memcmp((const void *)FB_VA(sel_hva[i]), sel_hpro, 5);
+    for (int i = 0; i < SEL_NCB; i++) ok += !memcmp((const void *)FB_VA(sel_cb[i].va), sel_cb[i].b, sel_cb[i].n);
+    return ok;
+}
+#define SEL_NSITE (SEL_NIMM + 6 + SEL_NCB)
+static void sel_fail_diag(const char *stage) {
+    L("[sel] diag: ghi code that bai (%s) o %08X (RVA %07X): VirtualProtect loi %lu, WriteProcessMemory loi %lu",
+      stage, (unsigned)sel_erra, sel_erra ? (unsigned)(sel_erra - g_base) : 0u, sel_vperr, sel_wpmerr);
+    if (sel_erra) hk_diag("[sel]", sel_erra, sel_vperr, sel_wpmerr);
+    L("[sel] diag: da tat chon 24 - %d/%d cho dang la byte goc cua game%s", sel_orig_ok(), SEL_NSITE, sel_orig_ok() == SEL_NSITE ? " (sach, khong va do)" : " (CANH BAO: con cho chua tra lai)");
+}
+/* thu ghi lai dung byte dang co o moi cho -> biet truoc co ghi duoc khong ma chua doi gi */
+static int sel_probe(void) {
+    unsigned char cur[8];
+    DWORD err = 0;
+    for (int j = 0; j < SEL_NIMM; j++) { uintptr_t a = FB_VA(sel_imm[j].va); memcpy(cur, (void *)a, sel_imm[j].n); if (!sel_wr(a, cur, sel_imm[j].n, &err)) return 0; }
+    for (int i = 0; i < 6; i++) { uintptr_t a = FB_VA(sel_hva[i]); memcpy(cur, (void *)a, 5); if (!sel_wr(a, cur, 5, &err)) return 0; }
+    for (int i = 0; i < SEL_NCB; i++) { uintptr_t a = FB_VA(sel_cb[i].va); memcpy(cur, (void *)a, sel_cb[i].n); if (!sel_wr(a, cur, sel_cb[i].n, &err)) return 0; }
+    return 1;
+}
+static int sel_detour(uintptr_t at, int len, void *to, unsigned char *tr, unsigned char *save, DWORD *err) {
+    unsigned char j[8];
+    int32_t rel;
+    memcpy(save, (void *)at, len);
+    memcpy(tr, (void *)at, len);
+    tr[len] = 0xE9; rel = (int32_t)((at + len) - ((uintptr_t)tr + len + 5)); memcpy(tr + len + 1, &rel, 4);
+    j[0] = 0xE9; rel = (int32_t)((uintptr_t)to - (at + 5)); memcpy(j + 1, &rel, 4);
+    for (int k = 5; k < len; k++) j[k] = 0x90;
+    return sel_wr(at, j, len, err);
+}
+/* doi 19 hang so; loi giua chung khi BAT -> tra lai cac cho da doi (khong de nua 12 nua 24) */
+static int sel_imm_set(int on) {
+    DWORD err = 0;
+    unsigned char v = on ? SEL_N : 0x0C, back = 0x0C;
+    int ok = 1;
+    for (int j = 0; j < SEL_NIMM; j++) {
+        uintptr_t a = FB_VA(sel_imm[j].va) + sel_imm[j].k;
+        if (*(volatile unsigned char *)a == v) continue;
+        if (!sel_wr(a, &v, 1, &err)) {
+            L("[sel] ghi %08X THAT BAI (loi %lu / %lu)", (unsigned)a, err >> 16, err & 0xFFFF);
+            ok = 0;
+            if (on) {
+                for (int i = 0; i < j; i++) { uintptr_t b = FB_VA(sel_imm[i].va) + sel_imm[i].k; if (*(volatile unsigned char *)b != back && !sel_wr(b, &back, 1, &err)) L("[sel] CANH BAO: khong tra lai duoc %08X", (unsigned)b); }
+                sel_immon = 0;
+                return 0;
+            }
+        }
+    }
+    sel_immon = on;
+    return ok;
+}
+static void sel_unhook(const char *why) {
+    DWORD err = 0;
+    if (sel_immon) sel_imm_set(0);
+    if (sel_hooked) {
+        for (int i = 0; i < 6; i++) { if (sel_horig[i] && !sel_wr(FB_VA(sel_hva[i]), sel_hsave[i], 5, &err)) L("[sel] CANH BAO: khong tra lai duoc ham lenh %08X", (unsigned)FB_VA(sel_hva[i])); sel_horig[i] = 0; }
+        for (int i = 0; i < SEL_NCB; i++) { if (sel_corig[i] && !sel_wr(FB_VA(sel_cb[i].va), sel_csave[i], sel_cb[i].n, &err)) L("[sel] CANH BAO: khong tra lai duoc callback %08X", (unsigned)FB_VA(sel_cb[i].va)); sel_corig[i] = 0; }
+        L("[sel] go bo (%s): tra byte goc, %ld dot chia lenh", why, sel_chunks);
+    }
+    sel_hooked = 0;   /* trampolines stay allocated (a game thread may still be returning through one) */
+}
+static int sel_hook(void) {
+    DWORD err = 0;
+    wchar_t ev[12];
+    if (sel_hooked) return 1;
+    if (sel_fail) return 0;
+    if (!g_base) return 0;
+    sel_failat = 0;
+    if (GetEnvironmentVariableW(L"WC3INV18_SEL_FAILAT", ev, 12) - 1u < 11u) { for (int i = 0; ev[i] >= L'0' && ev[i] <= L'9'; i++) sel_failat = sel_failat * 10 + (ev[i] - L'0'); }
+    sel_wrn = 0;
+    if (sel_check() != 1) { L("[sel] diag: ban game khac 1.31.1.12164 hoac code da bi sua -> khong bat chon 24 (khong ghi gi)"); sel_fail = 1; return 0; }
+    if (!sel_tramp) sel_tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!sel_tramp) { L("[sel] diag: VirtualAlloc trampoline loi %lu -> khong bat chon 24 (khong ghi gi)", GetLastError()); sel_fail = 1; return 0; }
+    if (!sel_probe()) { sel_fail_diag("thu ghi truoc, chua doi byte nao"); sel_fail = 1; return 0; }
+    sel_hooked = 1;
+    for (int i = 0; i < SEL_NCB; i++) {   /* callbacks first: the wrappers must be ready before the handlers go through them */
+        unsigned char *tc = sel_tramp + 256 + i * 32;
+        sel_corig[i] = (sel_c_fn)tc;
+        if (!sel_detour(FB_VA(sel_cb[i].va), sel_cb[i].n, sel_cw[i], tc, sel_csave[i], &err)) { sel_corig[i] = 0; goto bad; }
+    }
+    for (int i = 0; i < 6; i++) {
+        unsigned char *th = sel_tramp + i * 32;
+        sel_horig[i] = (sel_h_fn)th;
+        if (!sel_detour(FB_VA(sel_hva[i]), 5, sel_hw[i], th, sel_hsave[i], &err)) { sel_horig[i] = 0; goto bad; }
+    }
+    L("[sel] bao 6 ham lenh + %d callback (base %08X, trampoline %08X)", SEL_NCB, (unsigned)g_base, (unsigned)(uintptr_t)sel_tramp);
+    return 1;
+bad:
+    sel_unhook("loi ghi");
+    sel_fail_diag("bao ham lenh");
+    sel_fail = 1;
+    return 0;
+}
+static u32 sel_cmd(u32 s) {
+    if (s == SEL_STATE) return sel_on && sel_immon;
+    if (s == SEL_OFF) {
+        if (sel_immon) { sel_imm_set(0); L("[sel] tat: tra gioi han chon ve 12 (van giu bao ham lenh den het tran)"); }
+        sel_on = 0;
+        return 1;
+    }
+    sel_on = 1;
+    if (!sel_hook()) return 0;
+    if (!sel_immon) {
+        if (!sel_imm_set(1)) { sel_unhook("loi ghi gioi han"); sel_fail_diag("doi gioi han 12 -> 24"); sel_fail = 1; return 0; }
+        L("[sel] bat: chon toi da %d unit (%d cho)", SEL_N, SEL_NIMM);
+    }
+    return sel_immon;
+}
+static void sel_end(void) { sel_unhook("het tran"); sel_on = 0; sel_fail = 0; }
