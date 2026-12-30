@@ -403,3 +403,49 @@ static void extra_dump(u32 u, ventry *e) {
         for (int attack = 0; attack < 2; attack++)
             L("[inventory] attack %d cooldown %.4f", attack, f_of(O2(N_BlzGetUnitAttackCooldown, u, attack)));
 }
+
+/* v8.35 harvest capacity. 1.31.1.12164: CAbilityHarvest (Ahar / Ahrl) copies Har2 (gold) and Har3 (lumber) of its level
+   into the instance at creation (+0x198 gold, +0x19C lumber) and every trip reads those members, so
+   BlzSetAbilityIntegerLevelField (per-instance level data at +0x58) never reaches a worker. Writing the members gives the
+   real per-trip amount: the worker carries it, the mine / tree lose it and the gathered score counts it.
+   JASS: UnitDropItemSlot(worker, null, HV_CODE + n) -> n per trip (1..1000), n = 0 -> the map value again. */
+#define HV_CODE 7820000u
+#define HV_MAX 1000u
+#define HV_GOLD 0x198
+#define HV_LUMBER 0x19C
+static int hv_is_harvest(uintptr_t ab) {
+    static const char want[] = ".?AVCAbilityHarvest@@";
+    char name[sizeof want];
+    u32 vt = rdu(ab), col = vt ? rdu(vt - 4) : 0, td = col ? rdu(col + 12) : 0;
+    return td && rd(td + 8, name, sizeof name) && !memcmp(name, want, sizeof want);
+}
+static uintptr_t hv_rec(uintptr_t data, u32 level) {
+    if (!data) return 0;
+    u32 count = rdu(data + 0x67C); uintptr_t base = data + 0x4C;
+    if (count == UINT32_MAX) { count = rdu(data + 0x4C); base = rdu(data + 0x50); }
+    return base && level < count && level < 256 ? base + level * 0x18C : 0;
+}
+static u32 hv_apply(u32 u, u32 amount) {
+    static const u32 ids[] = { FC('A','h','a','r'), FC('A','h','r','l') };
+    void *cu = inv_ready && amount <= HV_MAX ? inv_unit(u) : NULL;
+    u32 ok = 0;
+    if (!cu) return 0;
+    for (unsigned k = 0; k < sizeof ids / sizeof ids[0]; k++) {
+        uintptr_t ab = (uintptr_t)inv_ability(cu, ids[k], 0, 1, 1, 1, 0);
+        if (!ab || rdu(ab + 0x34) != ids[k] || !hv_is_harvest(ab)) continue;
+        u32 cg = rdu(ab + HV_GOLD), cl = rdu(ab + HV_LUMBER);
+        /* the map's own value: shared level data, variant int (tag 2) Har2 at +0x40, Har3 at +0x60 */
+        uintptr_t r = hv_rec(rdu(ab + 0x54), rdu(ab + 0x50));
+        if (!r || rdu(r + 0x5C) != 2 || rdu(r + 0x7C) != 2) continue;
+        u32 mg = rdu(r + 0x40), ml = rdu(r + 0x60), g = amount ? amount : mg, l = amount ? amount : ml;
+        /* layout guard: an untouched instance mirrors the map data, a patched one holds gold == lumber <= HV_MAX */
+        if (mg > 100000 || ml > 100000 || !((cg == mg && cl == ml) || (cg == cl && cg <= HV_MAX))) continue;
+        if (cg == g && cl == l) { ok = 1; continue; }
+        if (inv_heap_write(ab + HV_GOLD, g, 4) && inv_heap_write(ab + HV_LUMBER, l, 4)) {
+            ok = 1;
+            L("[harvest] unit %08X %c%c%c%c gold %u -> %u, lumber %u -> %u", u,
+              (int)(ids[k] >> 24), (int)(ids[k] >> 16 & 255), (int)(ids[k] >> 8 & 255), (int)(ids[k] & 255), cg, g, cl, l);
+        }
+    }
+    return ok;
+}
