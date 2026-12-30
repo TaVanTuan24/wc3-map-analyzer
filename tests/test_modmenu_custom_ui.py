@@ -418,14 +418,14 @@ class HarvestAndF5(unittest.TestCase):
         self.assertIn("call wc3mm_HvStep(pid, act == 678)", click)
         ext = rd(ROOT, "wc3_inv_dll", "src", "wc3_inv18_extra.h")
         for need in ("#define HV_CODE 7820000u", "{ 0x198, 0x19C, 0x1DC }", "{ 0x1A8, 0, 0 }", "{ 0x94, 0, 0 }", '".?AVCAbilityHarvest@@"',
-                     '".?AVCAbilityWispHarvest@@"', '".?AVCAbilityBlightedGoldMine@@"', "#define FB_FN 0xFD94C0u", "#define FB_ADD 7822000u"):
+                     '".?AVCAbilityWispHarvest@@"', '".?AVCAbilityBlightedGoldMine@@"', "#define FB_FN 0xFD94C0u", "#define FB_ADD 7822000u", "#define FB_VA(a) ((uintptr_t)(a) - FB_IMAGE_BASE + g_base)", "uintptr_t fn = FB_VA(FB_FN);", "((own_fn)FB_VA(FB_OWNER_FN))(", "FB_VA(FB_REFRESH_FN)", "*(volatile float *)FB_VA(FB_ONE)"):
             self.assertIn(need, ext)
         c = rd(ROOT, "wc3_inv_dll", "src", "wc3_inv18_standalone.c")
         self.assertIn("if (u && !it && s >= HV_CODE && s <= HV_CODE + HV_MAX) return hv_apply(u, s - HV_CODE);", c)
         self.assertIn("return fb_cmd(u, s);", c)
         fs = self.fn(mm, "wc3mm_FastSet")
         self.assertIn("call UnitDropItemSlot(null, null, 7822002)", fs)
-        self.assertIn("UnitDropItemSlot(u, null, 7822000)", self.fn(mm, "wc3mm_FastApply"))
+        self.assertIn("UnitDropItemSlot(u, null, 7822010 + pid)", self.fn(mm, "wc3mm_FastApply"))
         self.assertIn("call wc3mm_FastSet(pid, not wc3mm_fastOn[pid])", click)
         self.assertIn("call wc3mm_FastApply(pid)", sw)
         hst = self.fn(mm, "wc3mm_HvStep")

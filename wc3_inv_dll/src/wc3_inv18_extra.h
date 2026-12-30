@@ -487,7 +487,16 @@ static u32 hv_apply(u32 u, u32 mult) {
 #define FB_DEL 7822001u
 #define FB_CLEAR 7822002u
 #define FB_MULT 100.0f
+/* v8.37: every address below is a VA for the default image base 0x400000; the real exe may be ASLR-relocated
+   (Windows: e.g. base 0x00570000), so each use goes through FB_VA() = VA + (g_base - 0x400000). */
+#define FB_IMAGE_BASE 0x400000u
+#define FB_VA(a) ((uintptr_t)(a) - FB_IMAGE_BASE + g_base)
+#define FB_RVA(a) ((unsigned)((uintptr_t)(a) - FB_IMAGE_BASE))
 #define FB_FN 0xFD94C0u
+#define FB_ONE 0x1F7C804u       /* float 1.0f */
+#define FB_WARP 0x1F7C808u      /* float 16.0f (WarpTen factor) */
+#define FB_ROOT_FN 0x6BF7D0u    /* cdecl root(0xD) -> [+0x14] -> [+0x58] CCheatData */
+#define FB_REFRESH_FN 0xFBEFE0u
 #define FB_MAXU 1024
 #define FB_REFRESH 7822003u   /* re-ask every progress ability for its rate: 0xFBEFE0 = what the WarpTen toggle 0xF4FC00 calls
                                  (for each ability of the progress class: vt+0x3A0 0xFBEAF0), so work already running speeds up / slows down */
@@ -506,43 +515,51 @@ static int fb_hit(u32 obj) {
 static int fb_plhit(u32 obj) {
     typedef void *(__attribute__((thiscall)) *own_fn)(void *);
     if (!fb_pn || !fb_uvt || *(volatile u32 *)obj != fb_uvt) return 0;   /* only real CUnit objects reach the owner getter */
-    u32 p = (u32)(uintptr_t)((own_fn)FB_OWNER_FN)((void *)(uintptr_t)obj);
+    u32 p = (u32)(uintptr_t)((own_fn)FB_VA(FB_OWNER_FN))((void *)(uintptr_t)obj);
     if (!p) return 0;
     for (int i = 0; i < 16; i++) if (fb_pl[i] == p) return 1;
     return 0;
 }
 static float *__attribute__((thiscall)) fb_factor(void *obj, float *out) {
     typedef void *(CD *root_fn)(u32);
-    float f = *(volatile float *)0x1F7C804u;
-    uintptr_t root = (uintptr_t)((root_fn)0x6BF7D0u)(0xD), ctx = root ? *(u32 *)(root + 0x14) : 0, cheat = ctx ? *(u32 *)(ctx + 0x58) : 0;
-    if (cheat && (*(unsigned char *)(cheat + 4) & 4)) f *= *(volatile float *)0x1F7C808u;
+    float f = *(volatile float *)FB_VA(FB_ONE);
+    uintptr_t root = (uintptr_t)((root_fn)FB_VA(FB_ROOT_FN))(0xD), ctx = root ? *(u32 *)(root + 0x14) : 0, cheat = ctx ? *(u32 *)(ctx + 0x58) : 0;
+    if (cheat && (*(unsigned char *)(cheat + 4) & 4)) f *= *(volatile float *)FB_VA(FB_WARP);
     if (obj && ((fb_n && fb_hit((u32)(uintptr_t)obj)) || fb_plhit((u32)(uintptr_t)obj))) f *= FB_MULT;
     *out = f;
     return out;
 }
 static int fb_hook(void) {
-    unsigned char cur[16], jmp[5];
+    unsigned char cur[16], want[16], jmp[5];
     DWORD old;
     if (fb_hooked) return fb_hooked > 0;
     fb_hooked = -1;
-    if (!rd(FB_FN, cur, sizeof cur) || memcmp(cur, fb_orig, sizeof cur)) { L("[fast] rate factor bytes differ, fast build unavailable"); return 0; }
-    int32_t rel = (int32_t)((uintptr_t)fb_factor - (FB_FN + 5));
-    jmp[0] = 0xE9; memcpy(jmp + 1, &rel, 4);
-    SIZE_T written = 0;
-    if (VirtualProtect((void *)FB_FN, 5, PAGE_EXECUTE_READWRITE, &old)) {
-        memcpy((void *)FB_FN, jmp, 5);
-        VirtualProtect((void *)FB_FN, 5, old, &old);
-    } else if (!WriteProcessMemory(GetCurrentProcess(), (void *)FB_FN, jmp, 5, &written) || written != 5) {
-        L("[fast] could not patch 0x%X (error %lu), fast build unavailable", FB_FN, GetLastError());
+    uintptr_t fn = FB_VA(FB_FN);
+    u32 one = (u32)FB_VA(FB_ONE);
+    memcpy(want, fb_orig, sizeof want);
+    memcpy(want + 4, &one, 4);   /* mov eax,[1.0f] carries an absolute address that the loader relocates */
+    if (!rd(fn, cur, sizeof cur) || memcmp(cur, want, sizeof cur)) {
+        L("[fast] rate factor bytes differ at %08X (RVA %07X, base %08X), fast build unavailable", (unsigned)fn, FB_RVA(FB_FN), (unsigned)g_base);
         return 0;
     }
-    FlushInstructionCache(GetCurrentProcess(), (void *)FB_FN, 5);
+    int32_t rel = (int32_t)((uintptr_t)fb_factor - (fn + 5));
+    jmp[0] = 0xE9; memcpy(jmp + 1, &rel, 4);
+    SIZE_T written = 0;
+    if (VirtualProtect((void *)fn, 5, PAGE_EXECUTE_READWRITE, &old)) {
+        memcpy((void *)fn, jmp, 5);
+        VirtualProtect((void *)fn, 5, old, &old);
+    } else if (!WriteProcessMemory(GetCurrentProcess(), (void *)fn, jmp, 5, &written) || written != 5) {
+        L("[fast] could not patch %08X (RVA %07X, error %lu), fast build unavailable", (unsigned)fn, FB_RVA(FB_FN), GetLastError());
+        return 0;
+    }
+    FlushInstructionCache(GetCurrentProcess(), (void *)fn, 5);
     fb_hooked = 1;
-    L("[fast] rate factor 0x%X hooked (x%.0f for registered units)", FB_FN, (double)FB_MULT);
+    L("[fast] rate factor %08X (RVA %07X, base %08X) hooked (x%.0f for registered units); owner %08X, refresh %08X", (unsigned)fn, FB_RVA(FB_FN),
+      (unsigned)g_base, (double)FB_MULT, (unsigned)FB_VA(FB_OWNER_FN), (unsigned)FB_VA(FB_REFRESH_FN));
     return 1;
 }
 static u32 fb_cmd(u32 u, u32 s) {
-    if (s == FB_REFRESH) { if (fb_hooked > 0) ((void (CD *)(void))0xFBEFE0u)(); return fb_hooked > 0; }
+    if (s == FB_REFRESH) { if (fb_hooked > 0) ((void (CD *)(void))FB_VA(FB_REFRESH_FN))(); return fb_hooked > 0; }
     if (s == FB_CLEAR) { if (fb_n || fb_pn) L("[fast] cleared %d units, %d players", fb_n, fb_pn); fb_n = 0; fb_pn = 0; memset(fb_pl, 0, sizeof fb_pl); return 1; }
     void *cu = inv_ready ? inv_unit(u) : NULL;
     u32 c = (u32)(uintptr_t)cu;
@@ -550,7 +567,7 @@ static u32 fb_cmd(u32 u, u32 s) {
     if (s >= FB_PON && s < FB_PON + 16) {
         typedef void *(__attribute__((thiscall)) *own_fn)(void *);
         if (!fb_hook()) return 0;
-        u32 p = (u32)(uintptr_t)((own_fn)FB_OWNER_FN)(cu);
+        u32 p = (u32)(uintptr_t)((own_fn)FB_VA(FB_OWNER_FN))(cu);
         if (!p) return 0;
         if (fb_pl[s - FB_PON] != p || fb_uvt != rdu(c)) L("[fast] player %u on (CPlayer 0x%X, unit vt 0x%X)", s - FB_PON, p, rdu(c));
         fb_uvt = rdu(c); fb_pl[s - FB_PON] = p;
