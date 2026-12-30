@@ -118,7 +118,7 @@ def main():
     for need in ("function wc3mm_UpkInit", "function wc3mm_UpkApply", "function wc3mm_UpkRecalc", "function wc3mm_UpkReload",
                  "PLAYER_STATE_GOLD_UPKEEP_RATE, GREATER_THAN", "call wc3mm_UpkInit()", 'call ExecuteFunc("wc3mm_UpkReload")',
                  "elseif act == 675 then", "set wc3mm_utilUpkBtn = null", "boolean array wc3mm_upkOff",
-                 "function wc3mm_HvSweep", "function wc3mm_HvApply", "function wc3mm_FastSet", "function wc3mm_FastApply", "UnitDropItemSlot(u, null, 7822000)", "elseif act == 679 then", "UnitDropItemSlot(u, null, 7820000 + n)", "function wc3mm_HvInit", "call wc3mm_HvInit()", "function wc3mm_CombatRender",
+                 "function wc3mm_HvSweep", "function wc3mm_HvApply", "function wc3mm_FastSet", "function wc3mm_FastApply", "UnitDropItemSlot(u, null, 7822010 + pid)", "elseif act == 679 then", "UnitDropItemSlot(u, null, 7820000 + n)", "function wc3mm_HvInit", "call wc3mm_HvInit()", "function wc3mm_CombatRender",
                  "call wc3mm_CombatRender(pid)", "set wc3mm_utilCdBtn = wc3qol_HkMkBtn", "elseif act == 676 then",
                  # v8.32 pieces must survive
                  "function udh_ScanUnits", "KEOQUAI_world", "function wc3bp_CcRestore", "function wc3mm_FreshStr",
@@ -150,7 +150,7 @@ def main():
         raise ValueError(f"Module prefix blocks changed: {blocks}")
     main_mm = order[order.index("wc3mm_B36Byte"):order.index("wc3mm_BootArm") + 1]
     for fn in ("wc3mm_UpkHuman", "wc3mm_UpkApply", "wc3mm_UpkSet", "wc3mm_UpkOnChat", "wc3mm_UpkInit", "wc3mm_UpkReload",
-               "wc3mm_HvApply", "wc3mm_HvSweep", "wc3mm_HvSet", "wc3mm_FastApply", "wc3mm_FastSet", "wc3mm_FastOnChat", "wc3mm_HvStep", "wc3mm_HvOnChat", "wc3mm_HvInit", "wc3mm_CombatRender"):
+               "wc3mm_HvApply", "wc3mm_HvSweep", "wc3mm_HvSet", "wc3mm_FastApply", "wc3mm_FastSet", "wc3mm_FastOnChat", "wc3mm_FastKickAll", "wc3mm_HvStep", "wc3mm_HvOnChat", "wc3mm_HvInit", "wc3mm_CombatRender"):
         if fn not in main_mm:
             raise ValueError(f"{fn} is outside the main wc3mm block")
 

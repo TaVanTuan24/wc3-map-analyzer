@@ -448,8 +448,13 @@ static u32 hv_apply(u32 u, u32 mult) {
         if (!r) continue;
         u32 want[3] = { 0, 0, 0 }, cur[3] = { 0, 0, 0 }, n = 0, bad = 0, chg = 0;
         for (n = 0; n < 3 && h->off[n]; n++) {
-            u32 m = rdu(r + h->data[n]);   /* variant int: tag 2 at +0x1C */
-            if (rdu(r + h->data[n] + 0x1C) != 2 || m > 100000) { bad = 1; break; }
+            u32 m = rdu(r + h->data[n]), tag = rdu(r + h->data[n] + 0x1C);   /* variant: tag 2 = int; Awha DataA is kept as a real */
+            if (tag != 2) {
+                float fv; memcpy(&fv, &m, 4);
+                if (!(fv >= 0.0f && fv <= 100000.0f) || fv != (float)(u32)fv) { bad = 1; L("[harvest] %c%c%c%c data tag %u value 0x%X skipped", (int)(h->id >> 24), (int)(h->id >> 16 & 255), (int)(h->id >> 8 & 255), (int)(h->id & 255), tag, m); break; }
+                m = (u32)fv;
+            }
+            if (m > 100000) { bad = 1; break; }
             want[n] = mult ? m * mult : m;
             if (want[n] > 100000) want[n] = 100000;
             cur[n] = rdu(ab + h->off[n]);
@@ -474,13 +479,23 @@ static u32 hv_apply(u32 u, u32 mult) {
    (CAbilityTrain 0x939960) and research (CAbilityResearch 0xABAEB0) rate update asks for, with ecx = the unit doing the work;
    the game returns 1.0, or 16.0 under the global WarpTen cheat (CCheatData +4 bit 0x04). The DLL replaces it with the same
    logic plus x FB_MULT for registered units, so AI / other players keep their speed. Only on 12164 (bytes checked).
-   JASS: UnitDropItemSlot(u, null, FB_ADD) registers u, FB_DEL removes it, UnitDropItemSlot(null, null, FB_CLEAR) clears all. */
+   JASS: UnitDropItemSlot(u, null, FB_ADD) registers u, FB_DEL removes it, UnitDropItemSlot(null, null, FB_CLEAR) clears all.
+   v8.36b per player: UnitDropItemSlot(u, null, FB_PON + pid) marks the owner of u (CPlayer* via the engine's own owner getter
+   0xFC15D0, thiscall unit) and FB_POFF + pid unmarks it; the hook then speeds up every unit of a marked player, so a building
+   that starts research / training / an upgrade the moment it is created is fast from its first rate query (no registration race). */
 #define FB_ADD 7822000u
 #define FB_DEL 7822001u
 #define FB_CLEAR 7822002u
 #define FB_MULT 100.0f
 #define FB_FN 0xFD94C0u
 #define FB_MAXU 1024
+#define FB_REFRESH 7822003u   /* re-ask every progress ability for its rate: 0xFBEFE0 = what the WarpTen toggle 0xF4FC00 calls
+                                 (for each ability of the progress class: vt+0x3A0 0xFBEAF0), so work already running speeds up / slows down */
+#define FB_PON 7822010u
+#define FB_POFF 7822030u
+#define FB_OWNER_FN 0xFC15D0u
+static u32 fb_pl[16], fb_uvt;
+static int fb_pn;
 static const unsigned char fb_orig[16] = { 0x55, 0x8B, 0xEC, 0xA1, 0x04, 0xC8, 0xF7, 0x01, 0x56, 0x8B, 0x75, 0x08, 0x6A, 0x0D, 0x89, 0x06 };
 static struct { u32 cu, id; } fb_set[FB_MAXU];
 static int fb_n, fb_hooked;
@@ -488,12 +503,20 @@ static int fb_hit(u32 obj) {
     for (int i = 0; i < fb_n; i++) if (fb_set[i].cu == obj) return rdu(obj + 0xC) == fb_set[i].id;
     return 0;
 }
+static int fb_plhit(u32 obj) {
+    typedef void *(__attribute__((thiscall)) *own_fn)(void *);
+    if (!fb_pn || !fb_uvt || *(volatile u32 *)obj != fb_uvt) return 0;   /* only real CUnit objects reach the owner getter */
+    u32 p = (u32)(uintptr_t)((own_fn)FB_OWNER_FN)((void *)(uintptr_t)obj);
+    if (!p) return 0;
+    for (int i = 0; i < 16; i++) if (fb_pl[i] == p) return 1;
+    return 0;
+}
 static float *__attribute__((thiscall)) fb_factor(void *obj, float *out) {
     typedef void *(CD *root_fn)(u32);
     float f = *(volatile float *)0x1F7C804u;
     uintptr_t root = (uintptr_t)((root_fn)0x6BF7D0u)(0xD), ctx = root ? *(u32 *)(root + 0x14) : 0, cheat = ctx ? *(u32 *)(ctx + 0x58) : 0;
     if (cheat && (*(unsigned char *)(cheat + 4) & 4)) f *= *(volatile float *)0x1F7C808u;
-    if (fb_n && obj && fb_hit((u32)(uintptr_t)obj)) f *= FB_MULT;
+    if (obj && ((fb_n && fb_hit((u32)(uintptr_t)obj)) || fb_plhit((u32)(uintptr_t)obj))) f *= FB_MULT;
     *out = f;
     return out;
 }
@@ -505,19 +528,41 @@ static int fb_hook(void) {
     if (!rd(FB_FN, cur, sizeof cur) || memcmp(cur, fb_orig, sizeof cur)) { L("[fast] rate factor bytes differ, fast build unavailable"); return 0; }
     int32_t rel = (int32_t)((uintptr_t)fb_factor - (FB_FN + 5));
     jmp[0] = 0xE9; memcpy(jmp + 1, &rel, 4);
-    if (!VirtualProtect((void *)FB_FN, 5, PAGE_EXECUTE_READWRITE, &old)) return 0;
-    memcpy((void *)FB_FN, jmp, 5);
-    VirtualProtect((void *)FB_FN, 5, old, &old);
+    SIZE_T written = 0;
+    if (VirtualProtect((void *)FB_FN, 5, PAGE_EXECUTE_READWRITE, &old)) {
+        memcpy((void *)FB_FN, jmp, 5);
+        VirtualProtect((void *)FB_FN, 5, old, &old);
+    } else if (!WriteProcessMemory(GetCurrentProcess(), (void *)FB_FN, jmp, 5, &written) || written != 5) {
+        L("[fast] could not patch 0x%X (error %lu), fast build unavailable", FB_FN, GetLastError());
+        return 0;
+    }
     FlushInstructionCache(GetCurrentProcess(), (void *)FB_FN, 5);
     fb_hooked = 1;
     L("[fast] rate factor 0x%X hooked (x%.0f for registered units)", FB_FN, (double)FB_MULT);
     return 1;
 }
 static u32 fb_cmd(u32 u, u32 s) {
-    if (s == FB_CLEAR) { if (fb_n) L("[fast] cleared %d units", fb_n); fb_n = 0; return 1; }
+    if (s == FB_REFRESH) { if (fb_hooked > 0) ((void (CD *)(void))0xFBEFE0u)(); return fb_hooked > 0; }
+    if (s == FB_CLEAR) { if (fb_n || fb_pn) L("[fast] cleared %d units, %d players", fb_n, fb_pn); fb_n = 0; fb_pn = 0; memset(fb_pl, 0, sizeof fb_pl); return 1; }
     void *cu = inv_ready ? inv_unit(u) : NULL;
     u32 c = (u32)(uintptr_t)cu;
     if (!c) return 0;
+    if (s >= FB_PON && s < FB_PON + 16) {
+        typedef void *(__attribute__((thiscall)) *own_fn)(void *);
+        if (!fb_hook()) return 0;
+        u32 p = (u32)(uintptr_t)((own_fn)FB_OWNER_FN)(cu);
+        if (!p) return 0;
+        if (fb_pl[s - FB_PON] != p || fb_uvt != rdu(c)) L("[fast] player %u on (CPlayer 0x%X, unit vt 0x%X)", s - FB_PON, p, rdu(c));
+        fb_uvt = rdu(c); fb_pl[s - FB_PON] = p;
+        fb_pn = 0; for (int i = 0; i < 16; i++) if (fb_pl[i]) fb_pn++;
+        return 1;
+    }
+    if (s >= FB_POFF && s < FB_POFF + 16) {
+        if (fb_pl[s - FB_POFF]) L("[fast] player %u off", s - FB_POFF);
+        fb_pl[s - FB_POFF] = 0;
+        fb_pn = 0; for (int i = 0; i < 16; i++) if (fb_pl[i]) fb_pn++;
+        return 1;
+    }
     for (int i = 0; i < fb_n; i++) if (fb_set[i].cu == c || rdu(fb_set[i].cu + 0xC) != fb_set[i].id) {
         fb_set[i] = fb_set[--fb_n]; i--;   /* drop this unit and stale entries (dead / reused memory) */
     }

@@ -953,21 +953,34 @@ endfunction
 // wc3_inv18.dll thay ham he so toc do 0xFD94C0 (xay, huan luyen, nghien cuu deu hoi no; ecx = unit dang lam) -> x100 cho cac
 // cong trinh da dang ky (UnitDropItemSlot(u, null, 7822000)); TAT = xoa het (7822002) roi dang ky lai cho nguoi choi khac con BAT.
 // Chi doi toc do -> nang cap / nghien cuu dang chay van xong mot lan nhu thuong (khong ap dung 2 lan). May (AI) giu toc do goc.
+// v8.36b: DLL danh dau ca nguoi choi (UnitDropItemSlot(1 unit bat ky cua nguoi choi, null, 7822010 + pid)) -> moi cong trinh cua
+// nguoi choi do nhanh ngay tu nhip dau (ke ca vua dat xuong da nghien cuu / huan luyen). fastCnt = so cong trinh (0 = DLL khong nhan).
 function wc3mm_FastApply takes integer pid returns nothing
     local integer cnt = 0
+    local boolean ok = false
     local unit u
     call GroupEnumUnitsOfPlayer(wc3mm_hvGrp, Player(pid), null)
     loop
         set u = FirstOfGroup(wc3mm_hvGrp)
         exitwhen u == null
         call GroupRemoveUnit(wc3mm_hvGrp, u)
+        if not ok and not IsUnitType(u, UNIT_TYPE_DEAD) then
+            set ok = UnitDropItemSlot(u, null, 7822010 + pid)
+        endif
         if IsUnitType(u, UNIT_TYPE_STRUCTURE) and not IsUnitType(u, UNIT_TYPE_DEAD) then
-            if UnitDropItemSlot(u, null, 7822000) then
-                set cnt = cnt + 1
-            endif
+            set cnt = cnt + 1
         endif
     endloop
+    if not ok then
+        set cnt = 0
+    endif
     set wc3mm_fastCnt[pid] = cnt
+endfunction
+
+// BAT / TAT giua chung: DLL bat moi viec dang xay / huan luyen / nghien cuu / nang cap hoi lai he so toc do (nhu khi bat WarpTen)
+function wc3mm_FastKickAll takes integer pid returns nothing
+    if UnitDropItemSlot(null, null, 7822003) then
+    endif
 endfunction
 
 function wc3mm_FastSet takes integer pid, boolean on returns nothing
@@ -975,6 +988,7 @@ function wc3mm_FastSet takes integer pid, boolean on returns nothing
     set wc3mm_fastOn[pid] = on
     if on then
         call wc3mm_FastApply(pid)
+        call wc3mm_FastKickAll(pid)
         if wc3mm_fastCnt[pid] == 0 then
             call DisplayTimedTextToPlayer(Player(pid), 0, 0, 8.0, "|cffe8c46a[Mod Menu]|r Xây / nghiên cứu / tạo nhanh: |cffff4040cần wc3_inv18.dll v8.36+|r (Warcraft III 1.31.1.12164).")
         else
@@ -990,6 +1004,7 @@ function wc3mm_FastSet takes integer pid, boolean on returns nothing
             endif
             set i = i + 1
         endloop
+        call wc3mm_FastKickAll(pid)
         call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Xây / nghiên cứu / tạo nhanh: |cffff4040TẮT|r - tốc độ như map.")
     endif
 endfunction
@@ -2073,9 +2088,6 @@ function wc3mm_HvOnEnter takes nothing returns nothing
     local integer pid = GetPlayerId(GetOwningPlayer(u))
     if pid >= 0 and pid < bj_MAX_PLAYERS and wc3mm_hvOn[pid] and wc3mm_hvAmt[pid] > 0 and wc3mm_HvWorker(u) then
         call UnitDropItemSlot(u, null, 7820000 + wc3mm_hvAmt[pid])
-    endif
-    if pid >= 0 and pid < bj_MAX_PLAYERS and wc3mm_fastOn[pid] and IsUnitType(u, UNIT_TYPE_STRUCTURE) then
-        call UnitDropItemSlot(u, null, 7822000)
     endif
     set u = null
 endfunction

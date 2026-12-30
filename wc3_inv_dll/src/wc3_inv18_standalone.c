@@ -2063,7 +2063,7 @@ static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
 }
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     if (u && !it && s >= HV_CODE && s <= HV_CODE + HV_MAX) return hv_apply(u, s - HV_CODE);   /* v8.35 / v8.36 harvest rates (multiplier) */
-    if (!it && ((u && (s == FB_ADD || s == FB_DEL)) || (!u && s == FB_CLEAR))) return fb_cmd(u, s);   /* v8.36 fast build / research / train */
+    if (!it && ((u && (s == FB_ADD || s == FB_DEL || (s >= FB_PON && s < FB_POFF + 16))) || (!u && (s == FB_CLEAR || s == FB_REFRESH)))) return fb_cmd(u, s);   /* v8.36 fast build / research / train */
     if (u && !it && s == 7811) {
         extra_probe(u);
         ventry *e = vfind(u);
