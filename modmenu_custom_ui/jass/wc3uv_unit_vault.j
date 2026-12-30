@@ -164,6 +164,33 @@ function wc3uv_ReleaseSlot takes player p, integer slot returns boolean
     return true
 endfunction
 
+// v8.41: ly do khong cat duoc (0 = hop le): 1 Hero | 2 cong trinh | 3 khong phai unit cua minh | 4 da chet | 5 unit dac biet (locust / dummy) | 6 da trong kho
+function wc3uv_SkipWhy takes player p, unit u returns integer
+    if u == null or GetUnitTypeId(u) == 0 then
+        return 4
+    elseif GetOwningPlayer(u) != p then
+        return 3
+    elseif GetWidgetLife(u) <= 0.405 or IsUnitType(u, UNIT_TYPE_DEAD) then
+        return 4
+    elseif IsUnitType(u, UNIT_TYPE_HERO) then
+        return 1
+    elseif IsUnitType(u, UNIT_TYPE_STRUCTURE) then
+        return 2
+    elseif GetUnitAbilityLevel(u, 'Aloc') > 0 or GetUnitTypeId(u) == 'ngme' then
+        return 5
+    elseif wc3uv_IsStored(u) then
+        return 6
+    endif
+    return 0
+endfunction
+
+function wc3uv_WhyStr takes integer n, string what returns string
+    if n > 0 then
+        return ", " + I2S(n) + " " + what
+    endif
+    return ""
+endfunction
+
 // mode 0 = unit dang chon, 1 = tat ca unit cua player
 function wc3uv_StoreMany takes integer pid, integer mode returns nothing
     local player p = Player(pid)
@@ -172,6 +199,10 @@ function wc3uv_StoreMany takes integer pid, integer mode returns nothing
     local integer n = 0
     local integer bad = 0
     local boolean full = false
+    local integer nf = 0
+    local integer w
+    local string why
+    local integer array nw
     if mode == 0 then
         call GroupEnumUnitsSelected(g, p, null)
     else
@@ -184,16 +215,29 @@ function wc3uv_StoreMany takes integer pid, integer mode returns nothing
         if wc3uv_IsEligible(p, u) then
             if wc3uv_FreeSlot(pid) < 0 then
                 set full = true
+                set nf = nf + 1
             elseif wc3uv_StoreUnit(p, u) then
                 set n = n + 1
             endif
         else
             set bad = bad + 1
+            set w = wc3uv_SkipWhy(p, u)
+            set nw[w] = nw[w] + 1
         endif
     endloop
     call DestroyGroup(g)
     set g = null
-    if n > 0 and full then
+    // v8.41: cat unit dang chon (nut / phim tat F5): bao so da cat + so bo qua kem ly do
+    if mode == 0 and (n > 0 or bad > 0 or nf > 0) then
+        set why = wc3uv_WhyStr(nw[1], "Hero") + wc3uv_WhyStr(nw[2], "công trình") + wc3uv_WhyStr(nw[3], "không phải của bạn") + wc3uv_WhyStr(nw[4], "đã chết") + wc3uv_WhyStr(nw[5], "unit đặc biệt") + wc3uv_WhyStr(nw[6], "đã trong kho") + wc3uv_WhyStr(nf, "|cffff7777kho đầy|r")
+        if bad + nf > 0 then
+            set why = " Bỏ qua " + I2S(bad + nf) + ": " + SubString(why, 2, StringLength(why)) + "."
+        endif
+        call wc3uv_Msg(pid, "Đã cất " + I2S(n) + " unit vào kho (" + I2S(wc3uv_Count(pid)) + "/90)." + why)
+        set why = null
+    elseif mode == 0 then
+        call wc3uv_Msg(pid, "Chưa chọn unit nào để cất.")
+    elseif n > 0 and full then
         call wc3uv_Msg(pid, "Đã cất " + I2S(n) + " unit vào kho. |cffff7777Kho đã đầy|r (" + I2S(wc3uv_Count(pid)) + "/90).")
     elseif n > 0 then
         call wc3uv_Msg(pid, "Đã cất " + I2S(n) + " unit vào kho (" + I2S(wc3uv_Count(pid)) + "/90).")

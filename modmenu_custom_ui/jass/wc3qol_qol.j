@@ -157,7 +157,7 @@ endfunction
 
 // ---------------------------------------------------------------- 3) cau noi DLL (cuc bo)
 // ---------------------------------------------------------------- v8.29 phim tat F5 (trinh sua + chuc nang)
-// Chuc nang: 0 nhat do | 1 -pull | 2 -unpull | 3 Balo | 4 Kho Unit | 5 -respawn | 6 -unrespawn | 7 Super Move bat/tat
+// Chuc nang: 0 nhat do | 1 -pull | 2 -unpull | 3 Balo | 4 Kho Unit | 5 -respawn | 6 -unrespawn | 7 Super Move bat/tat | 8 cat unit dang chon vao Kho (v8.41)
 function wc3qol_HkVkName takes integer vk returns string
     if vk >= 65 and vk <= 90 then
         return SubString("ABCDEFGHIJKLMNOPQRSTUVWXYZ", vk - 65, vk - 64)
@@ -266,10 +266,18 @@ function wc3qol_HkReserved takes integer kc returns string
     return ""
 endfunction
 
+// v8.41: dong a -> so chuc nang trong DLL / ma dong bo (8 la F5 mo / dong trang nen dong 8 = 9)
+function wc3qol_HkDllA takes integer a returns integer
+    if a >= 8 then
+        return a + 1
+    endif
+    return a
+endfunction
+
 // gui phim chuc nang a cho DLL (chi may cuc bo)
 function wc3qol_HkSend takes integer lp, integer a returns nothing
     if wc3qol_dll then
-        call wc3qol_DllCall(8000000 + a * 4096 + wc3qol_hkKey[lp * wc3qol_HK_N + a])
+        call wc3qol_DllCall(8000000 + wc3qol_HkDllA(a) * 4096 + wc3qol_hkKey[lp * wc3qol_HK_ROWS + a])
     endif
 endfunction
 
@@ -280,7 +288,7 @@ function wc3qol_HkSendAll takes nothing returns nothing
         return
     endif
     loop
-        exitwhen a >= wc3qol_HK_N
+        exitwhen a >= wc3qol_HK_ROWS
         call wc3qol_HkSend(lp, a)
         set a = a + 1
     endloop
@@ -289,12 +297,12 @@ endfunction
 function wc3qol_HkDefaults takes integer lp returns nothing
     local integer a = 0
     loop
-        exitwhen a >= wc3qol_HK_N
-        set wc3qol_hkKey[lp * wc3qol_HK_N + a] = 0
+        exitwhen a >= wc3qol_HK_ROWS
+        set wc3qol_hkKey[lp * wc3qol_HK_ROWS + a] = 0
         set a = a + 1
     endloop
     // mac dinh chi Nhat do = X (cac chuc nang khac de trong de khong trung phim cua map)
-    set wc3qol_hkKey[lp * wc3qol_HK_N] = 88
+    set wc3qol_hkKey[lp * wc3qol_HK_ROWS] = 88
 endfunction
 
 // ghi CustomMapData\wc3mm_hotkeys.pld (file cuc bo cua may nay)
@@ -306,8 +314,8 @@ function wc3qol_HkSave takes integer lp returns nothing
     call PreloadGenClear()
     call PreloadGenStart()
     loop
-        exitwhen a >= wc3qol_HK_N
-        call Preload("\")\ncall SetPlayerName(Player(27), \"wc3hk" + I2S(a) + "=" + I2S(wc3qol_hkKey[lp * wc3qol_HK_N + a]) + "\")\ncall ExecuteFunc(\"wc3qol_HkTake\")\n//")
+        exitwhen a >= wc3qol_HK_ROWS
+        call Preload("\")\ncall SetPlayerName(Player(27), \"wc3hk" + I2S(a) + "=" + I2S(wc3qol_hkKey[lp * wc3qol_HK_ROWS + a]) + "\")\ncall ExecuteFunc(\"wc3qol_HkTake\")\n//")
         set a = a + 1
     endloop
     call PreloadGenEnd(wc3qol_HK_FILE)
@@ -322,8 +330,8 @@ function wc3qol_HkTake takes nothing returns nothing
     if lp >= 0 and lp < bj_MAX_PLAYERS and SubString(s, 0, 5) == "wc3hk" and SubString(s, 6, 7) == "=" then
         set a = S2I(SubString(s, 5, 6))
         set c = S2I(SubString(s, 7, StringLength(s)))
-        if a >= 0 and a < wc3qol_HK_N and c >= 0 and c < 2048 then
-            set wc3qol_hkKey[lp * wc3qol_HK_N + a] = c
+        if a >= 0 and a < wc3qol_HK_ROWS and c >= 0 and c < 2048 then
+            set wc3qol_hkKey[lp * wc3qol_HK_ROWS + a] = c
         endif
     endif
     set s = null
@@ -388,8 +396,8 @@ function wc3qol_HkRender takes integer pid returns nothing
         return
     endif
     loop
-        exitwhen a >= wc3qol_HK_N
-        set c = wc3qol_hkKey[pid * wc3qol_HK_N + a]
+        exitwhen a >= wc3qol_HK_ROWS
+        set c = wc3qol_hkKey[pid * wc3qol_HK_ROWS + a]
         if wc3qol_hkCap[pid] == a then
             call BlzFrameSetText(wc3qol_hkKeyBtn[a], "|cffffcc00Nhấn phím...|r")
         elseif c > 0 then
@@ -480,13 +488,13 @@ endfunction
 // ket qua bat phim (chi may cuc bo): ESC = huy, phim cam / trung wc3_hotkeys.ini = tu choi, trung chuc nang khac = doi cho
 function wc3qol_HkApply takes integer lp, integer a, integer kc returns nothing
     local integer vk = ModuloInteger(kc, 256)
-    local integer old = wc3qol_hkKey[lp * wc3qol_HK_N + a]
+    local integer old = wc3qol_hkKey[lp * wc3qol_HK_ROWS + a]
     local integer j = 0
     local integer sw = -1
     local integer r
     local string why
     set wc3qol_hkCap[lp] = -1
-    if a < 0 or a >= wc3qol_HK_N then
+    if a < 0 or a >= wc3qol_HK_ROWS then
         return
     endif
     if vk == 27 then
@@ -508,15 +516,15 @@ function wc3qol_HkApply takes integer lp, integer a, integer kc returns nothing
         return
     endif
     loop
-        exitwhen j >= wc3qol_HK_N
-        if j != a and wc3qol_hkKey[lp * wc3qol_HK_N + j] == kc then
-            set wc3qol_hkKey[lp * wc3qol_HK_N + j] = old
+        exitwhen j >= wc3qol_HK_ROWS
+        if j != a and wc3qol_hkKey[lp * wc3qol_HK_ROWS + j] == kc then
+            set wc3qol_hkKey[lp * wc3qol_HK_ROWS + j] = old
             call wc3qol_HkSend(lp, j)
             set sw = j
         endif
         set j = j + 1
     endloop
-    set wc3qol_hkKey[lp * wc3qol_HK_N + a] = kc
+    set wc3qol_hkKey[lp * wc3qol_HK_ROWS + a] = kc
     call wc3qol_HkSend(lp, a)
     call wc3qol_HkSave(lp)
     if sw >= 0 and old > 0 then
@@ -562,7 +570,7 @@ function wc3qol_HkOnClick takes nothing returns nothing
         set wc3qol_hkCap[pid] = -1
         call wc3qol_HkDefaults(pid)
         if act == 3 then
-            set wc3qol_hkKey[pid * wc3qol_HK_N] = 0
+            set wc3qol_hkKey[pid * wc3qol_HK_ROWS] = 0
         endif
         call wc3qol_HkSendAll()
         call wc3qol_HkSave(pid)
@@ -571,7 +579,7 @@ function wc3qol_HkOnClick takes nothing returns nothing
         else
             call wc3qol_HkSetStatus(pid, "Đã bỏ hết phím tắt. Đã lưu.")
         endif
-    elseif act >= 100 and act < 100 + wc3qol_HK_N then
+    elseif act >= 100 and act < 100 + wc3qol_HK_ROWS then
         set a = act - 100
         if not wc3qol_dll then
             call wc3qol_HkSetStatus(pid, "|cffff7777Chưa nạp wc3_inv18.dll|r - không bắt được phím. Chạy install_inv18.bat rồi mở lại game.")
@@ -580,13 +588,13 @@ function wc3qol_HkOnClick takes nothing returns nothing
             call wc3qol_DllCall(8100000)
             call wc3qol_HkSetStatus(pid, "Nhấn phím mới cho |cffffd700" + wc3qol_hkName[a] + "|r (có thể kèm ALT / CTRL / SHIFT). ESC = hủy.")
         endif
-    elseif act >= 200 and act < 200 + wc3qol_HK_N then
+    elseif act >= 200 and act < 200 + wc3qol_HK_ROWS then
         set a = act - 200
         if wc3qol_hkCap[pid] >= 0 and wc3qol_dll then
             call wc3qol_DllCall(8100001)
         endif
         set wc3qol_hkCap[pid] = -1
-        set wc3qol_hkKey[pid * wc3qol_HK_N + a] = 0
+        set wc3qol_hkKey[pid * wc3qol_HK_ROWS + a] = 0
         call wc3qol_HkSend(pid, a)
         call wc3qol_HkSave(pid)
         call wc3qol_HkSetStatus(pid, "Đã xóa phím của " + wc3qol_hkName[a] + ". Đã lưu.")
@@ -631,15 +639,16 @@ function wc3qol_HkBuildUI takes nothing returns nothing
     call wc3qol_HkMkText("WC3MM_Label", "|cffe8c46aChức năng|r", 0.026, -0.054, 0.170, 0.016)
     call wc3qol_HkMkText("WC3MM_Label", "|cffe8c46aPhím (bấm để đổi)|r", 0.200, -0.054, 0.120, 0.016)
     loop
-        exitwhen a >= wc3qol_HK_N
+        exitwhen a >= wc3qol_HK_ROWS
         set y = -0.074 - I2R(a) * 0.030
         call wc3qol_HkMkText("WC3MM_Label", wc3qol_hkName[a], 0.026, y, 0.170, 0.026)
         set wc3qol_hkKeyBtn[a] = wc3qol_HkMkBtn("WC3MM_ActionButton", "", 0.200, y, 0.112, 0.026, 100 + a)
         call wc3qol_HkMkBtn("WC3MM_ActionButton", "Xóa", 0.316, y, 0.060, 0.026, 200 + a)
         set a = a + 1
     endloop
-    call wc3qol_HkMkBtn("WC3MM_ActionButton", "Mặc định", 0.026, -0.318, 0.100, 0.026, 2)
-    call wc3qol_HkMkBtn("WC3MM_ActionButton", "Bỏ hết", 0.130, -0.318, 0.080, 0.026, 3)
+    // v8.41: 9 dong -> "Mac dinh" / "Bo het" sang cot phai (duoi nhan wc3_hotkeys.ini)
+    call wc3qol_HkMkBtn("WC3MM_ActionButton", "Mặc định", 0.392, -0.286, 0.083, 0.026, 2)
+    call wc3qol_HkMkBtn("WC3MM_ActionButton", "Bỏ hết", 0.479, -0.286, 0.083, 0.026, 3)
     // ---- v8.34: cot phai - Chien dau & phim tat (act 667..671, truoc day o F7 Tien ich) ----
     call wc3qol_HkMkText("WC3MM_Label", "|cffe8c46aChiến đấu & phím tắt|r", 0.392, -0.054, 0.170, 0.016)
     set wc3mm_utilCdBtn = wc3qol_HkMkBtn("WC3MM_ActionButton", "Số Cooldown: BẬT", 0.392, -0.074, 0.170, 0.026, 667)
@@ -690,6 +699,10 @@ function wc3qol_HkOnSync takes nothing returns nothing
         call wc3mm_UtilClick(pid, 673)
     elseif a == 7 then
         call wc3mm_UtilClick(pid, 610)
+    elseif a == 9 then
+        // v8.41: cat unit dang chon vao Kho Unit (cung luat nut "Cat dang chon")
+        call wc3uv_StoreMany(pid, 0)
+        call wc3uv_Render(pid)
     endif
 endfunction
 
@@ -720,7 +733,7 @@ function wc3qol_HkPoll takes nothing returns nothing
         set v = wc3qol_DllCall(8100003)
         if v >= 0x40000000 then
             set v = v - 0x40000000
-            if v >= 0 and v <= wc3qol_HK_N then
+            if v >= 0 and v <= 9 then
                 call BlzSendSyncData(wc3qol_HKSYNC, I2S(v))
             endif
         endif
@@ -780,6 +793,7 @@ function wc3qol_HkInit takes nothing returns nothing
     set wc3qol_hkName[5] = "Hồi sinh tại Hero (-respawn)"
     set wc3qol_hkName[6] = "Bỏ hồi sinh (-unrespawn)"
     set wc3qol_hkName[7] = "Super Move bật / tắt"
+    set wc3qol_hkName[8] = "Cất unit vào Kho"
     loop
         exitwhen i >= bj_MAX_PLAYERS
         call BlzTriggerRegisterPlayerKeyEvent(k, Player(i), OSKEY_F5, 0, true)
@@ -1444,7 +1458,7 @@ function wc3sl_ResetQOL takes nothing returns nothing
     set wc3qol_hkDllTxt = null
     set i = 0
     loop
-        exitwhen i >= wc3qol_HK_N
+        exitwhen i >= wc3qol_HK_ROWS
         set wc3qol_hkKeyBtn[i] = null
         set i = i + 1
     endloop

@@ -70,4 +70,6 @@
     framehandle wc3qol_hkDllTxt = null
     trigger wc3qol_hkClickTrig = null
     timer wc3qol_hkBuildTimer = null
+    // v8.41: 9 dong phim tat F5 (them "Cat unit vao Kho"); chi so lp * 9 + dong. Dong 8 -> chuc nang DLL 9 (8 = F5 mo / dong trang).
+    constant integer wc3qol_HK_ROWS = 9
     // ===== end wc3qol =====
