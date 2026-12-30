@@ -80,6 +80,203 @@ endfunction
 
 // Goi tu file .pld (ExecuteFunc, moi dong 1 thread rieng): doc tooltip level 0 cua ability 'cho' = 1 ban ghi
 // v8.3: quet moi ability 'cho' con ton tai trong map (wc3cg_carOk), lay cai dau tien co du lieu roi xoa trang.
+// v8.32: bo dau tieng Viet cho o tim F8 (go "giap" van ra "Giáp"). Bang: con 41 = chuoi UTF-8 goc, con 42 = chu ASCII.
+function wc3cg_FA takes string c, string a returns nothing
+    call SaveStr(wc3cg_ht, 41, StringHash(c), c)
+    call SaveStr(wc3cg_ht, 42, StringHash(c), a)
+endfunction
+
+function wc3cg_FoldInit takes nothing returns nothing
+    call wc3cg_FA("À", "a")
+    call wc3cg_FA("Á", "a")
+    call wc3cg_FA("Â", "a")
+    call wc3cg_FA("Ã", "a")
+    call wc3cg_FA("È", "e")
+    call wc3cg_FA("É", "e")
+    call wc3cg_FA("Ê", "e")
+    call wc3cg_FA("Ì", "i")
+    call wc3cg_FA("Í", "i")
+    call wc3cg_FA("Î", "i")
+    call wc3cg_FA("Ò", "o")
+    call wc3cg_FA("Ó", "o")
+    call wc3cg_FA("Ô", "o")
+    call wc3cg_FA("Õ", "o")
+    call wc3cg_FA("Ù", "u")
+    call wc3cg_FA("Ú", "u")
+    call wc3cg_FA("Û", "u")
+    call wc3cg_FA("Ý", "y")
+    call wc3cg_FA("à", "a")
+    call wc3cg_FA("á", "a")
+    call wc3cg_FA("â", "a")
+    call wc3cg_FA("ã", "a")
+    call wc3cg_FA("è", "e")
+    call wc3cg_FA("é", "e")
+    call wc3cg_FA("ê", "e")
+    call wc3cg_FA("ì", "i")
+    call wc3cg_FA("í", "i")
+    call wc3cg_FA("î", "i")
+    call wc3cg_FA("ò", "o")
+    call wc3cg_FA("ó", "o")
+    call wc3cg_FA("ô", "o")
+    call wc3cg_FA("õ", "o")
+    call wc3cg_FA("ù", "u")
+    call wc3cg_FA("ú", "u")
+    call wc3cg_FA("û", "u")
+    call wc3cg_FA("ý", "y")
+    call wc3cg_FA("Ă", "a")
+    call wc3cg_FA("ă", "a")
+    call wc3cg_FA("Ĕ", "e")
+    call wc3cg_FA("ĕ", "e")
+    call wc3cg_FA("Ĩ", "i")
+    call wc3cg_FA("ĩ", "i")
+    call wc3cg_FA("Ĭ", "i")
+    call wc3cg_FA("ĭ", "i")
+    call wc3cg_FA("Ŏ", "o")
+    call wc3cg_FA("ŏ", "o")
+    call wc3cg_FA("Ũ", "u")
+    call wc3cg_FA("ũ", "u")
+    call wc3cg_FA("Ŭ", "u")
+    call wc3cg_FA("ŭ", "u")
+    call wc3cg_FA("Ŷ", "y")
+    call wc3cg_FA("ŷ", "y")
+    call wc3cg_FA("Ơ", "o")
+    call wc3cg_FA("ơ", "o")
+    call wc3cg_FA("Ư", "u")
+    call wc3cg_FA("ư", "u")
+    call wc3cg_FA("Ạ", "a")
+    call wc3cg_FA("ạ", "a")
+    call wc3cg_FA("Ả", "a")
+    call wc3cg_FA("ả", "a")
+    call wc3cg_FA("Ấ", "a")
+    call wc3cg_FA("ấ", "a")
+    call wc3cg_FA("Ầ", "a")
+    call wc3cg_FA("ầ", "a")
+    call wc3cg_FA("Ẩ", "a")
+    call wc3cg_FA("ẩ", "a")
+    call wc3cg_FA("Ẫ", "a")
+    call wc3cg_FA("ẫ", "a")
+    call wc3cg_FA("Ậ", "a")
+    call wc3cg_FA("ậ", "a")
+    call wc3cg_FA("Ắ", "a")
+    call wc3cg_FA("ắ", "a")
+    call wc3cg_FA("Ằ", "a")
+    call wc3cg_FA("ằ", "a")
+    call wc3cg_FA("Ẳ", "a")
+    call wc3cg_FA("ẳ", "a")
+    call wc3cg_FA("Ẵ", "a")
+    call wc3cg_FA("ẵ", "a")
+    call wc3cg_FA("Ặ", "a")
+    call wc3cg_FA("ặ", "a")
+    call wc3cg_FA("Ẹ", "e")
+    call wc3cg_FA("ẹ", "e")
+    call wc3cg_FA("Ẻ", "e")
+    call wc3cg_FA("ẻ", "e")
+    call wc3cg_FA("Ẽ", "e")
+    call wc3cg_FA("ẽ", "e")
+    call wc3cg_FA("Ế", "e")
+    call wc3cg_FA("ế", "e")
+    call wc3cg_FA("Ề", "e")
+    call wc3cg_FA("ề", "e")
+    call wc3cg_FA("Ể", "e")
+    call wc3cg_FA("ể", "e")
+    call wc3cg_FA("Ễ", "e")
+    call wc3cg_FA("ễ", "e")
+    call wc3cg_FA("Ệ", "e")
+    call wc3cg_FA("ệ", "e")
+    call wc3cg_FA("Ỉ", "i")
+    call wc3cg_FA("ỉ", "i")
+    call wc3cg_FA("Ị", "i")
+    call wc3cg_FA("ị", "i")
+    call wc3cg_FA("Ọ", "o")
+    call wc3cg_FA("ọ", "o")
+    call wc3cg_FA("Ỏ", "o")
+    call wc3cg_FA("ỏ", "o")
+    call wc3cg_FA("Ố", "o")
+    call wc3cg_FA("ố", "o")
+    call wc3cg_FA("Ồ", "o")
+    call wc3cg_FA("ồ", "o")
+    call wc3cg_FA("Ổ", "o")
+    call wc3cg_FA("ổ", "o")
+    call wc3cg_FA("Ỗ", "o")
+    call wc3cg_FA("ỗ", "o")
+    call wc3cg_FA("Ộ", "o")
+    call wc3cg_FA("ộ", "o")
+    call wc3cg_FA("Ớ", "o")
+    call wc3cg_FA("ớ", "o")
+    call wc3cg_FA("Ờ", "o")
+    call wc3cg_FA("ờ", "o")
+    call wc3cg_FA("Ở", "o")
+    call wc3cg_FA("ở", "o")
+    call wc3cg_FA("Ỡ", "o")
+    call wc3cg_FA("ỡ", "o")
+    call wc3cg_FA("Ợ", "o")
+    call wc3cg_FA("ợ", "o")
+    call wc3cg_FA("Ụ", "u")
+    call wc3cg_FA("ụ", "u")
+    call wc3cg_FA("Ủ", "u")
+    call wc3cg_FA("ủ", "u")
+    call wc3cg_FA("Ứ", "u")
+    call wc3cg_FA("ứ", "u")
+    call wc3cg_FA("Ừ", "u")
+    call wc3cg_FA("ừ", "u")
+    call wc3cg_FA("Ử", "u")
+    call wc3cg_FA("ử", "u")
+    call wc3cg_FA("Ữ", "u")
+    call wc3cg_FA("ữ", "u")
+    call wc3cg_FA("Ự", "u")
+    call wc3cg_FA("ự", "u")
+    call wc3cg_FA("Ỳ", "y")
+    call wc3cg_FA("ỳ", "y")
+    call wc3cg_FA("Ỵ", "y")
+    call wc3cg_FA("ỵ", "y")
+    call wc3cg_FA("Ỷ", "y")
+    call wc3cg_FA("ỷ", "y")
+    call wc3cg_FA("Ỹ", "y")
+    call wc3cg_FA("ỹ", "y")
+    call wc3cg_FA("đ", "d")
+    call wc3cg_FA("Đ", "d")
+endfunction
+
+function wc3cg_FoldAt takes string c returns string
+    local integer h = StringHash(c)
+    if LoadStr(wc3cg_ht, 41, h) == c then
+        return LoadStr(wc3cg_ht, 42, h)
+    endif
+    return null
+endfunction
+
+// SubString cua 1.31 tinh theo byte: thu chuoi 3 byte, 2 byte roi 1 ky tu (an toan ca khi engine tinh theo ky tu)
+function wc3cg_Fold takes string s returns string
+    local integer n = StringLength(s)
+    local integer i = 0
+    local string r = ""
+    local string a
+    loop
+        exitwhen i >= n
+        set a = wc3cg_FoldAt(SubString(s, i, i + 3))
+        if a != null then
+            set r = r + a
+            set i = i + 3
+        else
+            set a = wc3cg_FoldAt(SubString(s, i, i + 2))
+            if a != null then
+                set r = r + a
+                set i = i + 2
+            else
+                set a = wc3cg_FoldAt(SubString(s, i, i + 1))
+                if a != null then
+                    set r = r + a
+                else
+                    set r = r + SubString(s, i, i + 1)
+                endif
+                set i = i + 1
+            endif
+        endif
+    endloop
+    set a = null
+    return StringCase(r, false)
+endfunction
+
 function wc3cg_Take takes nothing returns nothing
     local string s = null
     local string t
@@ -122,7 +319,7 @@ function wc3cg_Take takes nothing returns nothing
         endif
         set wc3cg_rBase[k] = ""
         set wc3cg_rRaw[k] = wc3cg_Raw(wc3cg_fld[1])
-        set wc3cg_rKey[k] = StringCase(wc3cg_fld[2] + " " + wc3cg_fld[1], false)
+        set wc3cg_rKey[k] = wc3cg_Fold(wc3cg_fld[2] + " " + wc3cg_fld[1])
         if wc3cg_Find(2, wc3cg_fld[1]) < 0 then
             call wc3cg_Put(2, wc3cg_fld[1], k)
         endif
@@ -378,7 +575,11 @@ function wc3cg_Short takes string s, integer n returns string
         endif
         set i = i - 1
     endloop
-    return s
+    // v8.32: khong co dau cach (ten CJK / dinh lien) -> cat cung, khong tra nguyen chuoi dai
+    if n < 3 then
+        set n = 3
+    endif
+    return SubString(s, 0, n) + ".."
 endfunction
 
 function wc3cg_Msg takes integer pid, string s returns nothing
@@ -1106,7 +1307,7 @@ function wc3cg_Refilter takes integer pid returns nothing
     if nd == null then
         set nd = ""
     endif
-    set nd = StringCase(nd, false)
+    set nd = wc3cg_Fold(nd)
     set key = I2S(wc3cg_mode[pid]) + "|" + I2S(wc3cg_rN) + "|" + nd
     if key == wc3cg_fKey then
         return
@@ -1318,7 +1519,7 @@ function wc3cg_RenderDetail takes integer pid returns nothing
     set id = wc3cg_infoId[pid]
     if id != null and StringLength(id) > 0 then
         set it = wc3cg_Find(1, id)
-        set info = "|cffe8c46aNguyên liệu:|r " + wc3cg_IName(id) + " [" + id + "]"
+        set info = "|cffe8c46aNguyên liệu:|r " + wc3cg_Short(wc3cg_IName(id), 80) + " [" + wc3cg_Short(id, 24) + "]"
         if it >= 0 and StringLength(wc3cg_iSrc[it]) > 0 then
             set info = info + "|n|cffe8c46aNguồn:|r " + wc3cg_Short(wc3cg_iSrc[it], 170)
         else
@@ -2095,6 +2296,7 @@ function wc3cg_Init takes nothing returns nothing
     local integer i = 0
     set wc3mm_cgReady = true
     set wc3cg_ht = InitHashtable()
+    call ExecuteFunc("wc3cg_FoldInit")
     // v8.2: group + rect cho nut Tim tao san o day (khong tao handle trong khoi GetLocalPlayer)
     set wc3cg_locG = CreateGroup()
     set wc3cg_locWorld = GetWorldBounds()

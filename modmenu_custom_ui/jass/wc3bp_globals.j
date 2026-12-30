@@ -144,4 +144,7 @@
     integer array wc3bp_ccNS
     integer array wc3bp_ccNO
     string array wc3bp_ccSk
+    hashtable wc3bp_ccBH = null    // v8.32 (review #2 / #3)
+    boolean wc3bp_ccBOn = false
+    integer wc3bp_srtDone = -1
     // ===== end wc3bp =====

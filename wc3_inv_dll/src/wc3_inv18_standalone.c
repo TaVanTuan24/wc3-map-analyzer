@@ -1,4 +1,4 @@
-// wc3_inv18 v8.31 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.32 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -187,15 +187,19 @@ static int g_resident;   /* v8.28: loaded at game start by the optional x86\vers
 static volatile LONG g_match_active;       /* v8.19: 1 while a match is hooked; hk_thread stays idle while 0 */
 static volatile LONG g_nat_forget_req; /* v8.14 */
 
-static void reset_state(const char *why) {
+/* v8.32 (review #1): revert = 0 when a new native table means a new game (SYNC): g_a[] belongs to the previous match and
+   handle ids repeat, so reverting would subtract old duplicate-item deltas from a unit of the new match.
+   revert = 1 for the blizzard.j signal -18018 (same game). */
+static void reset_state_ex(const char *why, int revert) {
     int n = 0; for (int i = 0; i < MAXU; i++) if (g_v[i].unit) n++;
-    revert_all_stats();
+    if (revert) revert_all_stats();
     memset(g_v, 0, sizeof g_v); memset(g_a, 0, sizeof g_a); memset(g_slot_nab, 0, sizeof g_slot_nab); memset(g_cap, 0, sizeof g_cap); memset(g_as_u, 0, sizeof g_as_u); g_nkind = 0; g_nkvt = 0; g_cap_cur = NULL; g_cap_u = 0; g_hide_ok = 0; g_session++; g_ilog = 0;
     g_cap_native = 0;
     g_ext_stats_on = 1; /* v7.3: moi tran bat dau voi kho phu cong chi so = ON */
     g_nat_forget_req = 1; /* v8.14: native HP / cooldown texts belong to the previous match */
-    L("[reset] session %d (%s), cleared %d unit entries", g_session, why, n);
+    L("[reset] session %d (%s), cleared %d unit entries%s", g_session, why, n, revert ? "" : " (no stat revert)");
 }
+static void reset_state(const char *why) { reset_state_ex(why, 1); }
 static ventry *vfind(u32 u) {
     if (!u) return NULL;
     for (int i = 0; i < MAXU; i++) if (g_v[i].unit == u) {
@@ -298,7 +302,7 @@ static void learn_kinds(u32 it) {
     void *obj = g_h2item(it); if (!obj) return;
     u32 cnt = 0; if (!rd((uintptr_t)obj + g_cnt_off, &cnt, 4)) return;
     if (cnt > 8) cnt = 8;
-    for (u32 i = 0; i < cnt; i++) {
+    for (u32 i = 0; i <= cnt; i++) {   /* v8.32 (review #17): same bound as item_abils */
         uintptr_t p = (uintptr_t)g_item_abil(obj, i); if (!p) continue;
         u32 vt = 0, code = 0; if (!rd(p, &vt, 4) || !rd(p + 0x34, &code, 4) || !code) continue;
         int ok = 1; for (int k = 0; k < 4; k++) { unsigned char ch = (code >> (8 * k)) & 0xFF; if (ch < 0x20 || ch > 0x7E) ok = 0; }
@@ -1241,7 +1245,19 @@ static void fmt_cd(float r, char *o) {
 #define NHP 1536
 typedef struct { uintptr_t bar, fs; int last; } hpent;
 static hpent g_hp[NHP]; static int g_nhp; static int g_hp_blank; static unsigned g_hp_diag, g_cd_diag;
+static unsigned g_hp_sweep;
 static hpent *hp_find(uintptr_t bar) { for (int i = 0; i < g_nhp; i++) if (g_hp[i].bar == bar) return &g_hp[i]; return NULL; }
+/* v8.32 (review #7): compact the table about once a second (or when it is nearly full) */
+static void hp_compact(void) {
+    int j = 0;
+    for (int i = 0; i < g_nhp; i++) {
+        if (!g_hp[i].fs || !fs_ok(g_hp[i].fs, g_hp[i].bar)) continue;
+        if (j != i) g_hp[j] = g_hp[i];
+        j++;
+    }
+    if (j < g_nhp) memset(&g_hp[j], 0, (size_t)(g_nhp - j) * sizeof g_hp[0]);
+    g_nhp = j;
+}
 static void hp_style(hpent *e) {
     if (g_ni_hp_above) fs_style(e->fs, e->bar, g_ni_hp_h, g_ni_hp_col, 7, 1, 0.0f, 0.0004f + g_ni_hp_y);   /* BOTTOM of text -> TOP of bar */
     else fs_style(e->fs, e->bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y);                         /* CENTER -> CENTER */
@@ -1249,6 +1265,7 @@ static void hp_style(hpent *e) {
 static void hp_tick(void) {
     int restyle = g_nat_restyle & 1, made = 0;
     u32 cnt = RD(g_ps_cnt); uintptr_t arr = RD(g_ps_arr);
+    if ((++g_hp_sweep & 31) == 0 || g_nhp >= NHP - 64) hp_compact();
     if (restyle) for (int i = 0; i < g_nhp; i++) if (g_hp[i].fs && fs_ok(g_hp[i].fs, g_hp[i].bar)) hp_style(&g_hp[i]);
     if (!cnt || cnt > 8192 || !pok(arr)) return;
     for (u32 i = 0; i < cnt; i++) {
@@ -1960,7 +1977,7 @@ static int send_numpad(int p) {
 }
 
 /* ------------------------------------------------------------------ hooks (all __cdecl) */
-#define SYNC() do { if (g_pending_reset) { g_pending_reset = 0; reset_state("new native table = new game"); } } while (0)
+#define SYNC() do { if (g_pending_reset) { g_pending_reset = 0; reset_state_ex("new native table = new game", 0); } } while (0)
 static u32 CD h_UnitInventorySize(u32 u) { SYNC();
     if (!u) {
         LONG m = g_mouse_poll_armed;
@@ -2511,13 +2528,19 @@ static void resolve_once(void) {
 }
 /* one match: activate (3 attempts), in-match loop (F9 = manual retry), end = CGameUI 0 / changed for 1 s, deactivate.
    returns 1 when everything was removed (hooks, subclass, VEH, hotkey thread) */
+static int fg_is_self(void) {
+    HWND h = GetForegroundWindow(); DWORD pid = 0;
+    if (!h) return 0;
+    GetWindowThreadProcessId(h, &pid);
+    return pid == GetCurrentProcessId();
+}
 static int match_session(uintptr_t ui, const char *why) {
     int active = activate_with_retries(ui, why);
     if (active) MessageBeep(MB_OK);
     int off = 0;
     for (;;) {
         Sleep(250);
-        if (GetAsyncKeyState(VK_F9) & 0x8000) {
+        if ((GetAsyncKeyState(VK_F9) & 0x8000) && fg_is_self()) {   /* v8.32 (review #19): only when WC3 is in front */
             while (GetAsyncKeyState(VK_F9) & 0x8000) Sleep(50);
             if (!g_match_active && gameui_read() == ui) { L("[monitor] F9 -> manual activation in match CGameUI=%08X", (unsigned)ui); if (activate_match(ui, "F9")) MessageBeep(MB_OK); }
         }
@@ -2567,7 +2590,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.31 (v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.32 (v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

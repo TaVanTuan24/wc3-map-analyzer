@@ -285,7 +285,8 @@ function wc3uv_Stats takes unit u returns string
     loop
         exitwhen k >= 6
         set it = UnitItemInSlot(u, k)
-        if it != null then
+        // v8.32: chi ghep khi con cho (ten item cua map co the dai; chuoi >= 1024 byte lam hong file save)
+        if it != null and StringLength(items) + StringLength(GetItemName(it)) < 600 then
             if items != "" then
                 set items = items + ", "
             endif
@@ -294,6 +295,8 @@ function wc3uv_Stats takes unit u returns string
         set k = k + 1
     endloop
     if items != "" then
+        // v8.32: ten item cua map co the dai: tong < wc3mm_STR_SAFE
+        set items = wc3mm_Fit(items, StringLength(s) + 40)
         set s = s + "|n|cffffcc00Đồ đang mang:|r " + items
     endif
     set it = null
@@ -794,6 +797,10 @@ function wc3uv_BuildUI takes nothing returns nothing
     set k = 0
     loop
         exitwhen k >= bj_MAX_PLAYERS
+        // v8.32 (review #23): don o (wc3uv_Get) tren moi may truoc khi ve cuc bo, giong wc3uv_RefreshAll
+        if GetPlayerController(Player(k)) == MAP_CONTROL_USER then
+            call wc3uv_Count(k)
+        endif
         if GetLocalPlayer() == Player(k) then
             call wc3uv_Render(k)
         endif

@@ -81,10 +81,11 @@ class JassTest(unittest.TestCase):
 
     def test_no_setlevel_and_anchor_order(self):
         self.assertNotIn("call BlzFrameSetLevel", self.f)
-        self.assertNotIn("BlzFrameSetAllPoints", self.f)
+        # BlzFrameSetAllPoints duoc dung tu v5 (an toan tren 1.31.1); chi cam doi frame level.
         b = re.search(r"^function wc3mm_BuildUI.*?^endfunction", self.f, re.S | re.M).group(0)
         self.assertLess(b.index("wc3mm_MkBox(\"wc3mmStatBox\")"), b.index("WC3MM_CloseButton"))
-        self.assertLess(b.index("wc3mm_MkBox(\"wc3mmListBox\")"), b.index("WC3MM_TabButton"))
+        # nut tab (WC3MM_TabButton) tao o ham dung UI sau (v8.x), khung neo van tao truoc nut X
+        self.assertLess(b.index("wc3mm_MkBox(\"wc3mmListBox\")"), b.index("WC3MM_CloseButton"))
         self.assertLess(b.index("BlzLoadTOCFile"), b.index("BlzCreateFrame("))
         self.assertNotRegex(b, r"GetLocalPlayer\(\)[^\n]*\n[^\n]*BlzLoadTOCFile")
 
@@ -110,9 +111,14 @@ class JassTest(unittest.TestCase):
             p = os.path.join(d, "blizzard.j")
             with open(p, "wb") as fh:
                 fh.write(out.encode("utf-8"))
+            # Module goi udh_* / KEOQUAI_* chi co trong blizzard.j cua nguoi dung (khong co trong ban stock):
+            # bo qua loi "Undefined function/variable" cua 2 tien to nay, moi loi khac van phai = 0.
+            ext = re.compile(r"Und\w+ (?:function|variable) (?:udh_|KEOQUAI_)"
+                             r"|failed with \d+ errors|Parse failed: \d+ errors")
             for flags, rc, txt in bp.pjass(p):
-                bad = [l for l in txt.splitlines() if l.strip() and not l.startswith("Parse successful")]
-                self.assertEqual((rc, bad), (0, []), txt)
+                bad = [l for l in txt.splitlines() if l.strip() and not l.startswith("Parse successful")
+                       and not ext.search(l)]
+                self.assertEqual(bad, [], txt)
 
 
 class ScannerTest(unittest.TestCase):
@@ -219,10 +225,11 @@ class StructureAndPacingTest(unittest.TestCase):
         self.assertLessEqual(int(m["SCAN_BUDGET"]), 100)
         self.assertLessEqual(int(m["SCAN_BUDGET"]) / float(m["SCAN_PERIOD"]), 4000)   # <= 4000 ma/giay
         init = self.fn("wc3mm_InitCatalog")
-        self.assertIn("wc3mm_SCAN_DELAY, false, function wc3mm_ScanDelayed", init)
+        # v7.2: khong tu quet khi vao map nua (chi quet khi mo F7) -> InitCatalog khong hen gio quet nao
+        self.assertNotIn("function wc3mm_ScanDelayed", init)
         self.assertNotIn("function wc3mm_ScanStep", init)
         self.assertIn("wc3mm_SCAN_PERIOD, true, function wc3mm_ScanStep", self.fn("wc3mm_StartScan"))
-        self.assertIn("call wc3mm_StartScan()", self.fn("wc3mm_Open"))   # mo F7 som -> quet ngay
+        self.assertNotIn("call wc3mm_StartScan()", self.fn("wc3mm_Open"))   # v7.2: mo F7 khong tu quet (chi nut Quet)
 
     def test_hot_loop_no_strings(self):
         s = self.fn("wc3mm_ScanStep")
@@ -311,6 +318,26 @@ class HeroAndStatsTest(unittest.TestCase):
         init = self.fn("wc3mm_Init")
         self.assertIn("call RemoveRect(wb)", init)
         self.assertEqual(self.f.count("GetWorldBounds()"), 1)
+
+
+class SaveSafeStrings(unittest.TestCase):
+    """v8.32: JASS string >= 1024 byte -> F10 save khong load duoc ("unavailable or corrupted") + crash 0x00F31D82.
+    Moi cho ghep tooltip / ten item cua map phai cat qua wc3mm_Fit / wc3mm_Clip truoc."""
+
+    J = os.path.join(CUI, "jass")
+
+    def test_clip_helper_and_sites(self):
+        g = rd(self.J, "wc3mm_globals.j")
+        self.assertIn("constant integer wc3mm_STR_SAFE = 1000", g)
+        mm = rd(self.J, "wc3mm_custom_ui.j")
+        self.assertLess(mm.index("function wc3mm_Clip takes string s, integer n returns string"), mm.index("function wc3mm_Fit takes"))
+        self.assertLess(mm.index("function wc3mm_Fit takes"), mm.index("function wc3mm_ShowTip"))
+        self.assertIn("set body = wc3mm_Fit(body, 340)", mm)
+        self.assertIn("set body = wc3mm_Fit(body, StringLength(st) + 4 + 120", mm)
+        self.assertIn("set body = wc3mm_Fit(body, 60)", rd(self.J, "wc3bp_backpack_ui.j"))
+        uv = rd(self.J, "wc3uv_unit_vault.j")
+        self.assertIn("StringLength(items) + StringLength(GetItemName(it)) < 600", uv)
+        self.assertIn("set items = wc3mm_Fit(items, StringLength(s) + 40)", uv)
 
 
 if __name__ == "__main__":

@@ -742,7 +742,8 @@ function wc3ac_DllPoll takes nothing returns nothing
         set slot = v - 100
         if wc3ac_syncOk[pid] then
             call BlzSendSyncData(wc3ac_SYNC, I2S(slot))
-        else
+        elseif bj_isSinglePlayer then
+            // v8.32 (review #22): chua co sync -> chi chay cuc bo khi choi 1 nguoi
             call wc3ac_ToggleSlotForPlayer(Player(pid), slot)
         endif
     endif

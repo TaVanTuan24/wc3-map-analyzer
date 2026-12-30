@@ -30,6 +30,20 @@ function wc3sl_RehideBP takes nothing returns nothing
         endif
         set i = i + 1
     endloop
+    // v8.32 (review #8): item dang tam cat khi mua / ban do (wc3bp_park, wc3bp_spItem) cung bi hien lai sau khi tai -> an lai
+    set i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set it = wc3bp_park[i]
+        if it != null and wc3bp_ItemAlive(it) and not IsItemOwned(it) then
+            call wc3bp_HideItem(it)
+        endif
+        set it = wc3bp_spItem[i]
+        if it != null and wc3bp_ItemAlive(it) and not IsItemOwned(it) then
+            call wc3bp_HideItem(it)
+        endif
+        set i = i + 1
+    endloop
     set it = null
 endfunction
 
@@ -1223,12 +1237,16 @@ function wc3bp_SrtLess takes integer a, integer b returns boolean
 endfunction
 
 // ExecuteFunc: sap xep chen (on dinh) tren wc3bp_srtO[0 .. wc3bp_srtN - 1]
+// v8.32 (review #3): moi lan chi chen cac phan tu wc3bp_srtFrom .. wc3bp_srtTo - 1 (1 doan / 1 luong); xong doan -> wc3bp_srtDone = wc3bp_srtTo
 function wc3bp_SrtRun takes nothing returns nothing
-    local integer i = 1
+    local integer i = wc3bp_srtFrom
     local integer j
     local integer v
+    if i < 1 then
+        set i = 1
+    endif
     loop
-        exitwhen i >= wc3bp_srtN
+        exitwhen i >= wc3bp_srtTo
         set v = wc3bp_srtO[i]
         set j = i - 1
         loop
@@ -1240,6 +1258,7 @@ function wc3bp_SrtRun takes nothing returns nothing
         set wc3bp_srtO[j + 1] = v
         set i = i + 1
     endloop
+    set wc3bp_srtDone = wc3bp_srtTo
 endfunction
 
 // Sap xep ca 90 o: do ban duoc (IsItemPawnable) truoc, roi theo ten A-Z (bo ma mau), cung loai canh nhau. Giu wc3bp_invul + dau Huy do.
@@ -1249,6 +1268,7 @@ function wc3bp_SortAll takes integer pid returns nothing
     local integer n = 0
     local integer t
     local item it
+    local boolean ok = true
     call wc3bp_Sweep(pid)
     if wc3bp_srtH == null then
         call ExecuteFunc("wc3bp_SrtInit")
@@ -1282,7 +1302,42 @@ function wc3bp_SortAll takes integer pid returns nothing
         call ExecuteFunc("wc3bp_SrtKeys")
         set wc3bp_srtFrom = wc3bp_srtTo
     endloop
-    call ExecuteFunc("wc3bp_SrtRun")
+    // v8.32 (review #3): sap xep chi so theo doan 10 mon (moi doan 1 luong ExecuteFunc). Chi ghi lai wc3bp_items khi moi doan
+    // da xong va wc3bp_srtO dung la hoan vi -> luong bi ngat giua chung (gioi han thao tac) khong lam mat / nhan doi mon.
+    set wc3bp_srtFrom = 0
+    loop
+        exitwhen wc3bp_srtFrom >= n or not ok
+        set wc3bp_srtTo = wc3bp_srtFrom + 10
+        if wc3bp_srtTo > n then
+            set wc3bp_srtTo = n
+        endif
+        set wc3bp_srtDone = -1
+        call ExecuteFunc("wc3bp_SrtRun")
+        set ok = wc3bp_srtDone == wc3bp_srtTo
+        set wc3bp_srtFrom = wc3bp_srtTo
+    endloop
+    if ok then
+        set s = 0
+        set t = 0
+        loop
+            exitwhen s >= n or not ok
+            set ok = wc3bp_srtO[s] >= 0 and wc3bp_srtO[s] < n
+            set t = t + wc3bp_srtO[s] - s
+            set s = s + 1
+        endloop
+        set ok = ok and t == 0
+    endif
+    if not ok then
+        set s = 0
+        loop
+            exitwhen s >= n
+            set wc3bp_srtI[s] = null
+            set s = s + 1
+        endloop
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Balo]|r |cffff7777Sắp xếp thất bại, Balo giữ nguyên thứ tự cũ.|r")
+        set it = null
+        return
+    endif
     set s = 0
     loop
         exitwhen s >= wc3bp_SLOTS
@@ -1482,6 +1537,8 @@ function wc3bp_Render takes integer pid returns nothing
             if body == null then
                 set body = ""
             endif
+            // v8.32: chua cho dong "Gia ban" (~45 byte): tong < wc3mm_STR_SAFE
+            set body = wc3mm_Fit(body, 60)
             if IsItemPawnable(d) then
                 set pr = wc3bp_Price(d)
                 if pr > 0 then
@@ -3174,7 +3231,7 @@ function wc3bp_CcNew takes integer i, real x, real y returns item
                 set wc3bp_ccSk[pid] = wc3bp_ccSk[pid] + ", "
             endif
             if wc3bp_ccQnm[i] != "" then
-                set wc3bp_ccSk[pid] = wc3bp_ccSk[pid] + wc3bp_ccQnm[i]
+                set wc3bp_ccSk[pid] = wc3bp_ccSk[pid] + wc3mm_Clip(wc3bp_ccQnm[i], 60)
             else
                 set wc3bp_ccSk[pid] = wc3bp_ccSk[pid] + "#" + I2S(wc3bp_ccQt[i])
             endif
@@ -3230,6 +3287,9 @@ function wc3bp_CcToBP takes integer pid, item it, integer pref, boolean invul re
     call SetItemInvulnerable(it, true)
     call wc3bp_HideItem(it)
     set wc3bp_items[pid * wc3bp_SLOTS + s] = it
+    if wc3bp_ccBOn then
+        call SaveBoolean(wc3bp_ccBH, 0, GetHandleId(it), true)
+    endif
     set wc3bp_ccNB[pid] = wc3bp_ccNB[pid] + 1
 endfunction
 
@@ -3250,10 +3310,29 @@ function wc3bp_CcCopy takes integer i, integer j returns nothing
     set wc3bp_ccQsame[j] = wc3bp_ccQsame[i]
 endfunction
 
+// v8.32 (review #2): ExecuteFunc tu wc3bp_CcTick: danh dau moi item dang trong Balo (24 x 90 o) 1 lan moi nhip,
+// wc3bp_CcInBP tra cuu bang thay vi quet 2160 o cho moi ban ghi (tranh vuot gioi han thao tac khi khoi phuc chapter)
+function wc3bp_CcMarkBP takes nothing returns nothing
+    local integer i = 0
+    local integer n = bj_MAX_PLAYERS * wc3bp_SLOTS
+    call FlushChildHashtable(wc3bp_ccBH, 0)
+    loop
+        exitwhen i >= n
+        if wc3bp_items[i] != null then
+            call SaveBoolean(wc3bp_ccBH, 0, GetHandleId(wc3bp_items[i]), true)
+        endif
+        set i = i + 1
+    endloop
+    set wc3bp_ccBOn = true
+endfunction
+
 // item it dang nam trong Balo cua nguoi choi nao do (item Balo bi an, khong thuoc unit nao)
 function wc3bp_CcInBP takes item it returns boolean
     local integer i = 0
     local integer n = bj_MAX_PLAYERS * wc3bp_SLOTS
+    if wc3bp_ccBOn then
+        return it != null and HaveSavedBoolean(wc3bp_ccBH, 0, GetHandleId(it)) and wc3bp_ItemAlive(it)
+    endif
     loop
         exitwhen i >= n
         if wc3bp_items[i] == it and wc3bp_ItemAlive(it) then
@@ -3405,9 +3484,17 @@ function wc3bp_CcTick takes nothing returns nothing
     local integer j = 0
     local integer done = 0
     set wc3bp_ccTicks = wc3bp_ccTicks + 1
+    // v8.32 (review #2): bang item trong Balo, lap 1 lan cho ca nhip (luong rieng)
+    set wc3bp_ccBOn = false
+    if wc3bp_ccQn > 0 then
+        if wc3bp_ccBH == null then
+            set wc3bp_ccBH = InitHashtable()
+        endif
+        call ExecuteFunc("wc3bp_CcMarkBP")
+    endif
     loop
-        // v8.31 (review M2): toi da 24 mon moi lan, tranh vuot gioi han thao tac; mon da tao duoc go khoi hang doi ngay
-        exitwhen i >= wc3bp_ccQn or done >= 24
+        // v8.31 (review M2): toi da 12 mon moi lan (v8.32: 24 -> 12), tranh vuot gioi han thao tac; mon da tao duoc go khoi hang doi ngay
+        exitwhen i >= wc3bp_ccQn or done >= 12
         // 0.5 s dau: de trigger cua map xu ly hero vua khoi phuc xong
         if wc3bp_ccQold[i] != null then
             if not wc3bp_ItemAlive(wc3bp_ccQold[i]) then
@@ -3428,6 +3515,7 @@ function wc3bp_CcTick takes nothing returns nothing
         set done = done + 1
         set i = i + 1
     endloop
+    set wc3bp_ccBOn = false
     // phan chua xet toi trong lan nay: giu nguyen
     loop
         exitwhen i >= wc3bp_ccQn
@@ -3656,7 +3744,7 @@ function wc3mm_SyncModalHudFor takes integer pid returns nothing
             set show = false
         else
             // dieu kien hien binh thuong giong wc3mm_InvHero / wc3mm_InvRender
-            set u = wc3mm_GetSel(pid)
+            set u = wc3mm_GetSelRO(pid)
             set show = false
             if u != null then
                 set show = GetOwningPlayer(u) == Player(pid) and UnitInventorySize(u) == 6 + wc3mm_INV_EXT

@@ -1219,7 +1219,7 @@ function wc3qol_UtilReq takes nothing returns nothing
             if wc3qol_dll then
                 call wc3qol_DllCall(77950 + wc3qol_Bit(not wc3mm_hkOff[pid]))
             else
-                call wc3qol_Msg(pid, "|cffffcc00Chưa nạp wc3_inv18.dll|r - chạy wc3_inv18\\wc3_inv18_attach.exe sau khi vào trận.")
+                call wc3qol_Msg(pid, "|cffffcc00Chưa nạp wc3_inv18.dll|r - chạy lại install_inv18.bat rồi mở lại game.")
             endif
         endif
     elseif act == 670 then
@@ -1229,7 +1229,7 @@ function wc3qol_UtilReq takes nothing returns nothing
             if wc3qol_dll then
                 call wc3qol_DllCall(77960 + wc3qol_Bit(not wc3mm_qcOff[pid]))
             else
-                call wc3qol_Msg(pid, "|cffffcc00Chưa nạp wc3_inv18.dll|r - chạy wc3_inv18\\wc3_inv18_attach.exe sau khi vào trận.")
+                call wc3qol_Msg(pid, "|cffffcc00Chưa nạp wc3_inv18.dll|r - chạy lại install_inv18.bat rồi mở lại game.")
             endif
         endif
     elseif act == 671 then
@@ -1246,7 +1246,7 @@ function wc3qol_UtilReq takes nothing returns nothing
                 call wc3qol_DllSendState()
                 call wc3qol_Msg(pid, "|cffff4040Không tìm thấy wc3_hotkeys.ini|r cạnh wc3_inv18.dll (thư mục wc3_inv18\\).")
             else
-                call wc3qol_Msg(pid, "|cffffcc00Chưa nạp wc3_inv18.dll|r - chạy wc3_inv18\\wc3_inv18_attach.exe sau khi vào trận.")
+                call wc3qol_Msg(pid, "|cffffcc00Chưa nạp wc3_inv18.dll|r - chạy lại install_inv18.bat rồi mở lại game.")
             endif
         endif
     endif

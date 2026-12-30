@@ -77,6 +77,8 @@
     trigger wc3mm_editTrig = null
     trigger wc3mm_hoverTrig = null
     // wc3mm_ catalog: muc custom o chi so 0..MAX_CUSTOM-1, muc goc WC3 o BI_BASE.. (JASS_MAX_ARRAY_SIZE = 32768 tren 1.31)
+    // v8.32: JASS string >= 1024 byte (tao ra bat ky luc nao trong tran, ke ca chuoi tam) -> file save F10 hong ("unavailable or corrupted") va crash 0x00F31D82 khi load (1.31.1). Chuoi ghep tu tooltip / ten cua map phai < wc3mm_STR_SAFE.
+    constant integer wc3mm_STR_SAFE = 1000
     constant integer wc3mm_MAX_CUSTOM = 20000
     constant integer wc3mm_BI_BASE = 20000
     constant integer wc3mm_MAX_BUILTIN = 12000
@@ -94,6 +96,11 @@
     framehandle wc3mm_scanBtn = null
     real wc3mm_probeX = 0.0
     real wc3mm_probeY = 0.0
+    // v8.32: bien the gioi (GetWorldBounds 1 lan trong wc3mm_Init)
+    real wc3mm_worldMinX = 0.0
+    real wc3mm_worldMinY = 0.0
+    real wc3mm_worldMaxX = 0.0
+    real wc3mm_worldMaxY = 0.0
     integer array wc3mm_blId
     integer wc3mm_blN = 0
     integer wc3mm_blItemN = 0
@@ -261,4 +268,6 @@
     integer wc3mm_rs_wn = 0
     timer wc3mm_rs_timer = null
     framehandle wc3mm_utilRsTxt = null
+    group wc3mm_selGrp = null    // v8.32 (review #20): nhom chon dung chung + bien tam cua wc3mm_GetSelRO
+    unit wc3mm_selTmp = null
     // ===== end wc3mm =====

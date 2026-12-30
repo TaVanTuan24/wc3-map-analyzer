@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   CAI DAT WC3 INV14 v8.31 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
+echo   CAI DAT WC3 INV14 v8.32 - Kho phu + Balo + Ghep Do F8 + Ghim + Kho Unit + Auto-Cast + Native Mau/Cooldown/Click (1.31.1 x86)
 echo   Mod tu dong nap khi mo game qua x86\version.dll (install_inv18.bat tu bat)
 echo ============================================================
 echo.
@@ -52,16 +52,20 @@ if exist "%X86DIR%\version.dll" if not exist "%ROOT%\wc3_inv18\autoload_on.txt" 
     echo [OK] Da sao luu x86\version.dll dang co -^> x86\version_backup_truoc_inv18.dll
   )
 )
+rem --- v8.32: kiem tra ket qua chep (file dang bi game khoa / khong co quyen ghi -> bao loi, khong ghi autoload_on.txt) ---
+set "V_FAIL="
 copy /y "%~dp0wc3_inv18\autoload\version.dll" "%X86DIR%\version.dll" >nul
-if not exist "%X86DIR%\version.dll" (
-  echo [LOI] Khong chep duoc x86\version.dll. Neu Windows Defender chan, hay cho phep file trong Protection history roi chay lai.
+if errorlevel 1 set "V_FAIL=1"
+if not exist "%X86DIR%\version.dll" set "V_FAIL=1"
+if defined V_FAIL (
+  echo [LOI] Khong chep duoc x86\version.dll. Hay thoat Warcraft III neu dang mo. Neu Windows Defender chan, hay cho phep file trong Protection history roi chay lai.
   pause
   exit /b 1
 )
 if not exist "%ROOT%\wc3_inv18" mkdir "%ROOT%\wc3_inv18"
-> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_inv18.bat cai ^(WC3 Inv18 v8.31^). Go bang uninstall_autoload_inv18.bat hoac uninstall_inv18.bat.
+> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_inv18.bat cai ^(WC3 Inv18 v8.32^). Go bang uninstall_autoload_inv18.bat hoac uninstall_inv18.bat.
 if exist "%ROOT%\wc3_inv18\proxy_off.txt" echo [LUU Y] Dang co wc3_inv18\proxy_off.txt - tu dong nap mod dang tam tat. Xoa file nay de bat lai.
-echo [OK] Da bat tu dong nap mod: x86\version.dll ^(v8.31^)
+echo [OK] Da bat tu dong nap mod: x86\version.dll ^(v8.32^)
 if exist "%X86DIR%\ClientSdk_orig.dll" (
   copy /y "%X86DIR%\ClientSdk_orig.dll" "%X86DIR%\ClientSdk.dll" >nul
   if errorlevel 1 (
@@ -167,7 +171,7 @@ if errorlevel 1 (echo [CANH BAO] Khong dat duoc Allow Local Files. Hay tu dat = 
 
 echo.
 echo ============================================================
-echo   CAI DAT XONG (v8.31).
+echo   CAI DAT XONG (v8.32).
 echo   Mod tu dong nap khi mo game ^(x86\version.dll^). Mo game bang shortcut / Warcraft III.exe nhu binh thuong.
 echo   Main Menu / Custom Game: mod ngu yen; tran bat dau thi mod tu kich hoat. KHONG can launcher hay attach.
 echo   Log: wc3_inv18\wc3_inv18_proxy.log va x86\wc3_inv18.log

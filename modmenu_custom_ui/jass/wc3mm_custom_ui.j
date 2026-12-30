@@ -32,6 +32,40 @@ function wc3mm_Contains takes string hay, string needle returns boolean
     return false
 endfunction
 
+// v8.32: cat chuoi s con <= n byte (cat o dau cach / '|' gan nhat trong 160 byte cuoi, them "|r.."). Dung truoc khi ghep tooltip / ten cua map
+// vao chuoi khac: chuoi JASS >= 1024 byte lam hong file save F10 (load bao "unavailable or corrupted" roi crash 0x00F31D82).
+function wc3mm_Clip takes string s, integer n returns string
+    local integer i
+    local integer lo
+    if s == null then
+        return ""
+    endif
+    if n < 16 then
+        set n = 16
+    endif
+    if StringLength(s) <= n then
+        return s
+    endif
+    set i = n - 4
+    set lo = n - 160
+    if lo < 8 then
+        set lo = 8
+    endif
+    loop
+        exitwhen i <= lo or SubString(s, i, i + 1) == " " or SubString(s, i, i + 1) == "|"
+        set i = i - 1
+    endloop
+    if i <= lo then
+        set i = n - 4
+    endif
+    return SubString(s, 0, i) + "|r.."
+endfunction
+
+// v8.32: cat body de body + reserve byte (phan ghep them) < wc3mm_STR_SAFE
+function wc3mm_Fit takes string body, integer reserve returns string
+    return wc3mm_Clip(body, wc3mm_STR_SAFE - reserve)
+endfunction
+
 function wc3mm_Id2S takes integer id returns string
     local string cs = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
     local string s = ""
@@ -54,13 +88,31 @@ endfunction
 function wc3mm_GetSel takes integer pid returns unit
     local group g
     if wc3mm_sel[pid] == null or GetUnitTypeId(wc3mm_sel[pid]) == 0 then
-        set g = CreateGroup()
-        call GroupEnumUnitsSelected(g, Player(pid), null)
-        set wc3mm_sel[pid] = FirstOfGroup(g)
-        call DestroyGroup(g)
-        set g = null
+        // v8.32 (review #20): nhom tao san trong wc3mm_Init (khong tao handle moi khi duoc goi trong code cuc bo)
+        if wc3mm_selGrp != null then
+            call GroupEnumUnitsSelected(wc3mm_selGrp, Player(pid), null)
+            set wc3mm_sel[pid] = FirstOfGroup(wc3mm_selGrp)
+            call GroupClear(wc3mm_selGrp)
+        else
+            set g = CreateGroup()
+            call GroupEnumUnitsSelected(g, Player(pid), null)
+            set wc3mm_sel[pid] = FirstOfGroup(g)
+            call DestroyGroup(g)
+            set g = null
+        endif
     endif
     return wc3mm_sel[pid]
+endfunction
+
+// v8.32 (review #20): ban chi doc cua wc3mm_GetSel cho code ve UI cuc bo (GetLocalPlayer): khong ghi wc3mm_sel, khong tao handle
+function wc3mm_GetSelRO takes integer pid returns unit
+    set wc3mm_selTmp = wc3mm_sel[pid]
+    if (wc3mm_selTmp == null or GetUnitTypeId(wc3mm_selTmp) == 0) and wc3mm_selGrp != null then
+        call GroupEnumUnitsSelected(wc3mm_selGrp, Player(pid), null)
+        set wc3mm_selTmp = FirstOfGroup(wc3mm_selGrp)
+        call GroupClear(wc3mm_selGrp)
+    endif
+    return wc3mm_selTmp
 endfunction
 
 function wc3mm_UnitLabel takes unit u returns string
@@ -1326,6 +1378,7 @@ function wc3mm_rs_Init takes nothing returns nothing
     local trigger te = CreateTrigger()
     local trigger td = CreateTrigger()
     local region re = CreateRegion()
+    local rect wr = Rect(wc3mm_worldMinX, wc3mm_worldMinY, wc3mm_worldMaxX, wc3mm_worldMaxY)
     local integer i = 0
     loop
         exitwhen i >= bj_MAX_PLAYERS
@@ -1336,7 +1389,10 @@ function wc3mm_rs_Init takes nothing returns nothing
         set i = i + 1
     endloop
     call TriggerAddAction(tc, function wc3mm_rs_OnChat)
-    call RegionAddRect(re, GetWorldBounds())
+    // v8.32: region giu cac o da them -> xoa rect tam ngay (truoc day GetWorldBounds khong RemoveRect)
+    call RegionAddRect(re, wr)
+    call RemoveRect(wr)
+    set wr = null
     call TriggerRegisterEnterRegion(te, re, null)
     call TriggerAddAction(te, function wc3mm_rs_OnEnter)
     call TriggerRegisterAnyUnitEventBJ(td, EVENT_PLAYER_UNIT_DEATH)
@@ -1457,7 +1513,9 @@ function wc3mm_UtilKeyLeft takes player p returns nothing
     local unit hero
     local real x
     local real y
-    if sel == null then
+    // v8.32 (review #9): unit dang chon da bi xoa -> khong dich chuyen Hero ve (0,0)
+    if sel == null or GetUnitTypeId(sel) == 0 then
+        set sel = null
         set p = null
         return
     endif
@@ -1492,7 +1550,7 @@ endfunction
 // Mũi tên xuống: hiện toạ độ unit đang chọn
 function wc3mm_UtilKeyDown takes player p returns nothing
     local unit sel = udh_SelectedUnit[GetPlayerId(p)]
-    if sel != null then
+    if sel != null and GetUnitTypeId(sel) != 0 then
         call DisplayTimedTextToPlayer(p, 0, 0, 10, "Toa do: X=" + R2S(GetUnitX(sel)) + ", Y=" + R2S(GetUnitY(sel)))
     endif
     set sel = null
@@ -1625,7 +1683,8 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
     elseif act == 651 then
         call udh_StartScan(p, "I", "CMCitem\\AllItems.txt")
     elseif act == 652 then
-        call udh_StartScan(p, "houen", "CMCitem\\AllUnits.txt")
+        // v8.32: -sunit mac dinh quet kieu World Editor (tranh het bo nho), xem udh_ScanUnits
+        call udh_RunCommand(p, pid, "sunit", "")
     elseif act == 660 then
         call wc3mm_CamStep(pid, -200.0)
     elseif act == 661 then
@@ -1784,6 +1843,8 @@ function wc3mm_ShowTip takes integer pid, integer k returns nothing
     if body == null or StringLength(body) == 0 then
         set body = "Không có mô tả chi tiết."
     endif
+    // v8.32: giu tong < wc3mm_STR_SAFE byte (chi so + 2 dong goi y toi da ~120 byte)
+    set body = wc3mm_Fit(body, StringLength(st) + 4 + 120 + StringLength(wc3mm_OwnerName(pid)))
     if StringLength(st) > 0 then
         set body = st + "|n|n" + body
     endif
@@ -4103,6 +4164,8 @@ function wc3mm_InvShowTip takes integer pid, integer s returns nothing
         if body == null then
             set body = ""
         endif
+        // v8.32: chua cho "So luong" (~40 byte) + dong goi y chuot (~300 byte): tong < wc3mm_STR_SAFE
+        set body = wc3mm_Fit(body, 340)
         if GetItemCharges(it) > 0 then
             set body = "Số lượng: |cffffffff" + I2S(GetItemCharges(it)) + "|r|n" + body
         endif
@@ -4635,7 +4698,8 @@ endfunction
 function wc3mm_InvSend takes integer pid, integer ev returns nothing
     if wc3mm_invSyncOk[pid] then
         call BlzSendSyncData(wc3mm_INV_SYNC, I2S(ev))
-    else
+    elseif bj_isSinglePlayer then
+        // v8.32 (review #21): chua co sync -> chi chay cuc bo khi choi 1 nguoi (nhieu nguoi: bo qua, tranh lech trang thai)
         call wc3mm_InvAct(pid, ev)
     endif
 endfunction
@@ -4942,7 +5006,7 @@ function wc3mm_InvOnChat takes nothing returns nothing
         return
     endif
     if wc3mm_InvHero(pid) == null then
-        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 10.0, "|cffe8c46a[Kho đồ phụ]|r Hãy chọn Hero của bạn. Cần nạp |cffffffffwc3_inv18.dll|r (chạy wc3_inv18_attach.exe sau khi vào trận) để Hero có 14 ô.")
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 10.0, "|cffe8c46a[Kho đồ phụ]|r Hãy chọn Hero của bạn. Cần nạp |cffffffffwc3_inv18.dll|r (chạy install_inv18.bat rồi mở lại game) để Hero có 14 ô.")
     else
         call DisplayTimedTextToPlayer(Player(pid), 0, 0, 15.0, "|cffe8c46a[Kho đồ phụ v6]|r 8 ô phía trên thông tin Hero. Chuột trái: dùng item (Blink/item chọn mục tiêu hiện con trỏ của game). Chuột phải ô rồi chuột trái ô khác: đổi chỗ. Chuột phải ô rồi chuột trái ra đất: thả đồ; chuột trái vào cửa hàng: bán. Ctrl + chuột phải ô phụ: bán cho cửa hàng gần nhất. Gõ -invlog: ghi chi tiết item vào wc3_inv18.log.")
     endif
@@ -5328,8 +5392,17 @@ function wc3mm_Init takes nothing returns nothing
     // diem do chi so / xac minh item: goc ngoai cung cua ban do (ngoai vung choi)
     set wc3mm_probeX = GetRectMaxX(wb) - 64.0
     set wc3mm_probeY = GetRectMaxY(wb) - 64.0
+    // v8.32: luu bien the gioi cho wc3mm_rs_Init (khong goi GetWorldBounds lan 2 -> khong ro ri rect)
+    set wc3mm_worldMinX = GetRectMinX(wb)
+    set wc3mm_worldMinY = GetRectMinY(wb)
+    set wc3mm_worldMaxX = GetRectMaxX(wb)
+    set wc3mm_worldMaxY = GetRectMaxY(wb)
     call RemoveRect(wb)
     set wb = null
+    // v8.32 (review #20): nhom dung chung cho wc3mm_GetSel / wc3mm_GetSelRO
+    if wc3mm_selGrp == null then
+        set wc3mm_selGrp = CreateGroup()
+    endif
     call wc3mm_InitCatalog()
     loop
         exitwhen i >= bj_MAX_PLAYERS
