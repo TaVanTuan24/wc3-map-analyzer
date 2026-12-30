@@ -474,6 +474,7 @@ static u32 hv_apply(u32 u, u32 mult) {
     return ok;
 }
 
+#include <tlhelp32.h>
 /* v8.36 fast build / research / train for chosen units (structures of the players who turned it on).
    0xFD94C0 is the progress-rate factor every construction (CAbilityBuildInProgress vt+0x3A0 0x7AF1A0), training
    (CAbilityTrain 0x939960) and research (CAbilityResearch 0xABAEB0) rate update asks for, with ecx = the unit doing the work;
@@ -520,14 +521,120 @@ static int fb_plhit(u32 obj) {
     for (int i = 0; i < 16; i++) if (fb_pl[i] == p) return 1;
     return 0;
 }
-static float *__attribute__((thiscall)) fb_factor(void *obj, float *out) {
+static float fb_calc(void *obj) {
     typedef void *(CD *root_fn)(u32);
     float f = *(volatile float *)FB_VA(FB_ONE);
     uintptr_t root = (uintptr_t)((root_fn)FB_VA(FB_ROOT_FN))(0xD), ctx = root ? *(u32 *)(root + 0x14) : 0, cheat = ctx ? *(u32 *)(ctx + 0x58) : 0;
     if (cheat && (*(unsigned char *)(cheat + 4) & 4)) f *= *(volatile float *)FB_VA(FB_WARP);
     if (obj && ((fb_n && fb_hit((u32)(uintptr_t)obj)) || fb_plhit((u32)(uintptr_t)obj))) f *= FB_MULT;
-    *out = f;
+    return f;
+}
+static float *__attribute__((thiscall)) fb_factor(void *obj, float *out) {
+    *out = fb_calc(obj);
     return out;
+}
+
+/* v8.38: fallback without any code write. Some Windows setups refuse to make the game's code writable (VirtualProtect fails,
+   WriteProcessMemory -> 998). Then the DLL puts a hardware execute breakpoint (DR0 = rate factor, DR7 L0, len 0) on the game's
+   threads and a vectored handler answers the call itself: the original is thiscall-like (ecx = unit, [esp+4] = float *out,
+   'ret 4', returns out in eax), so the handler writes *out, sets eax = out, eip = [esp], esp += 8. Other exceptions are not touched.
+   Test only: environment WC3INV18_FB_HWBP=1 skips the code patch. */
+#define FB_HW_MAXT 512
+static PVOID fb_veh;
+static uintptr_t fb_fn_va;
+static unsigned char fb_saved[5];
+static volatile LONG fb_hw_hits;
+static DWORD fb_hw_tids[FB_HW_MAXT];
+static int fb_hw_nt;
+static LONG CALLBACK fb_veh_fn(EXCEPTION_POINTERS *ep) {
+    CONTEXT *c = ep->ContextRecord;
+    if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP || !fb_fn_va || c->Eip != (DWORD)fb_fn_va) return EXCEPTION_CONTINUE_SEARCH;
+    DWORD *sp = (DWORD *)(uintptr_t)c->Esp;
+    float *out = (float *)(uintptr_t)sp[1];
+    *out = fb_calc((void *)(uintptr_t)c->Ecx);
+    c->Eax = (DWORD)(uintptr_t)out;
+    c->Eip = sp[0];
+    c->Esp += 8;
+    c->Dr6 = 0;
+    InterlockedIncrement(&fb_hw_hits);
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+typedef struct { int on, only_new, set, fail, skipped; DWORD err, err_tid; } fb_hw_job;
+static int fb_hw_known(DWORD tid) { for (int i = 0; i < fb_hw_nt; i++) if (fb_hw_tids[i] == tid) return 1; return 0; }
+/* runs on a helper thread: it never touches its own context, so the JASS thread that asked can be suspended too */
+static DWORD WINAPI fb_hw_worker(LPVOID p) {
+    fb_hw_job *j = (fb_hw_job *)p;
+    DWORD me = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE) { j->fail++; j->err = GetLastError(); return 0; }
+    THREADENTRY32 te; te.dwSize = sizeof te;
+    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
+        if (te.th32OwnerProcessID != pid || te.th32ThreadID == me) continue;
+        if (j->on && j->only_new && fb_hw_known(te.th32ThreadID)) { j->skipped++; continue; }
+        HANDLE t = OpenThread(THREAD_GET_CONTEXT | THREAD_SET_CONTEXT | THREAD_SUSPEND_RESUME | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+        if (!t) { j->fail++; j->err = GetLastError(); j->err_tid = te.th32ThreadID; continue; }
+        int good = 0;
+        if (SuspendThread(t) != (DWORD)-1) {
+            CONTEXT c; memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+            if (GetThreadContext(t, &c)) {
+                if (j->on) { c.Dr0 = (DWORD)fb_fn_va; c.Dr7 = (c.Dr7 & ~0x000F0003u) | 1u; }   /* L0, RW0 = 00 (execute), LEN0 = 00 */
+                else if (c.Dr0 == (DWORD)fb_fn_va) { c.Dr0 = 0; c.Dr7 &= ~0x000F0003u; }
+                c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+                good = SetThreadContext(t, &c) ? 1 : 0;
+            }
+            if (!good) { j->err = GetLastError(); j->err_tid = te.th32ThreadID; }
+            ResumeThread(t);
+        } else { j->err = GetLastError(); j->err_tid = te.th32ThreadID; }
+        CloseHandle(t);
+        /* a thread that refused (e.g. a system thread) is remembered too, so the 5 s check does not retry / log it again */
+        if (j->on && !fb_hw_known(te.th32ThreadID) && fb_hw_nt < FB_HW_MAXT) fb_hw_tids[fb_hw_nt++] = te.th32ThreadID;
+        if (good) j->set++; else j->fail++;
+    }
+    CloseHandle(snap);
+    return 0;
+}
+static int fb_hw_apply(int on, int only_new, fb_hw_job *j) {
+    memset(j, 0, sizeof *j); j->on = on; j->only_new = only_new;
+    HANDLE h = CreateThread(NULL, 0, fb_hw_worker, j, 0, NULL);
+    if (!h) { j->fail = 1; j->err = GetLastError(); return 0; }
+    WaitForSingleObject(h, 5000);
+    CloseHandle(h);
+    return j->set;
+}
+static DWORD fb_hw_last;
+/* new game threads (rare): checked at most every 5 s from the 1 s JASS sweep */
+static void fb_hw_refresh(void) {
+    if (fb_hooked != 2 || GetTickCount() - fb_hw_last < 5000) return;
+    fb_hw_last = GetTickCount();
+    fb_hw_job j;
+    fb_hw_apply(1, 1, &j);
+    if (j.set || j.fail) L("[fast] hwbp: %d new thread(s) armed, %d failed (error %lu), %ld calls answered so far", j.set, j.fail, j.err, (long)fb_hw_hits);
+}
+static int fb_env_hwbp(void) { wchar_t v[4]; DWORD n = GetEnvironmentVariableW(L"WC3INV18_FB_HWBP", v, 4); return n == 1 && v[0] == L'1'; }
+static void fb_diag(uintptr_t fn, DWORD vp_err, DWORD wpm_err) {
+    MEMORY_BASIC_INFORMATION mbi; memset(&mbi, 0, sizeof mbi);
+    SIZE_T q = VirtualQuery((void *)fn, &mbi, sizeof mbi);
+    L("[fast] diag: VirtualProtect error %lu, WriteProcessMemory error %lu; page %08X: query=%u State=%lX Protect=%lX AllocationProtect=%lX Type=%lX AllocationBase=%08X",
+      vp_err, wpm_err, (unsigned)(uintptr_t)mbi.BaseAddress, (unsigned)q, mbi.State, mbi.Protect, mbi.AllocationProtect, mbi.Type, (unsigned)(uintptr_t)mbi.AllocationBase);
+    typedef BOOL (WINAPI *gpmp_t)(HANDLE, int, PVOID, SIZE_T);
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll"), nt = GetModuleHandleW(L"ntdll.dll");
+    gpmp_t g = k32 ? (gpmp_t)(void *)GetProcAddress(k32, "GetProcessMitigationPolicy") : NULL;
+    static const struct { int id; const char *name; } pol[] = { { 2, "DynamicCode" }, { 3, "StrictHandleCheck" }, { 8, "Signature" } };
+    for (unsigned i = 0; i < sizeof pol / sizeof pol[0]; i++) {
+        DWORD v = 0;
+        if (!g) { L("[fast] diag: GetProcessMitigationPolicy not available"); break; }
+        if (g(GetCurrentProcess(), pol[i].id, &v, sizeof v)) L("[fast] diag: mitigation %s flags=%08lX", pol[i].name, v);
+        else L("[fast] diag: mitigation %s query failed (error %lu)", pol[i].name, GetLastError());
+    }
+    static const struct { int ntdll; const char *name; } fns[] = { { 0, "VirtualProtect" }, { 0, "VirtualProtectEx" }, { 1, "NtProtectVirtualMemory" }, { 1, "NtWriteVirtualMemory" } };
+    for (unsigned i = 0; i < sizeof fns / sizeof fns[0]; i++) {
+        HMODULE m = fns[i].ntdll ? nt : k32;
+        unsigned char *b = m ? (unsigned char *)(void *)GetProcAddress(m, fns[i].name) : NULL;
+        unsigned char x[8] = { 0 };
+        if (!b || !rd((uintptr_t)b, x, sizeof x)) { L("[fast] diag: %s not found", fns[i].name); continue; }
+        L("[fast] diag: %s at %08X starts %02X %02X %02X %02X %02X %02X %02X %02X%s", fns[i].name, (unsigned)(uintptr_t)b, x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7],
+          (x[0] == 0xE9 || (x[0] == 0xFF && x[1] == 0x25)) ? "  <- jump at entry (hooked or a forwarding stub)" : "");
+    }
 }
 static int fb_hook(void) {
     unsigned char cur[16], want[16], jmp[5];
@@ -542,21 +649,65 @@ static int fb_hook(void) {
         L("[fast] rate factor bytes differ at %08X (RVA %07X, base %08X), fast build unavailable", (unsigned)fn, FB_RVA(FB_FN), (unsigned)g_base);
         return 0;
     }
+    fb_fn_va = fn;
+    memcpy(fb_saved, cur, 5);
     int32_t rel = (int32_t)((uintptr_t)fb_factor - (fn + 5));
     jmp[0] = 0xE9; memcpy(jmp + 1, &rel, 4);
-    SIZE_T written = 0;
-    if (VirtualProtect((void *)fn, 5, PAGE_EXECUTE_READWRITE, &old)) {
-        memcpy((void *)fn, jmp, 5);
-        VirtualProtect((void *)fn, 5, old, &old);
-    } else if (!WriteProcessMemory(GetCurrentProcess(), (void *)fn, jmp, 5, &written) || written != 5) {
-        L("[fast] could not patch %08X (RVA %07X, error %lu), fast build unavailable", (unsigned)fn, FB_RVA(FB_FN), GetLastError());
+    DWORD vp_err = 0, wpm_err = 0;
+    int patched = 0, force_hw = fb_env_hwbp();
+    if (force_hw) L("[fast] WC3INV18_FB_HWBP=1 (test) -> code patch skipped");
+    else {
+        SIZE_T written = 0;
+        if (VirtualProtect((void *)fn, 5, PAGE_EXECUTE_READWRITE, &old)) {
+            memcpy((void *)fn, jmp, 5);
+            VirtualProtect((void *)fn, 5, old, &old);
+            patched = 1;
+        } else {
+            vp_err = GetLastError();
+            if (WriteProcessMemory(GetCurrentProcess(), (void *)fn, jmp, 5, &written) && written == 5) patched = 1;
+            else wpm_err = GetLastError();
+        }
+    }
+    if (patched) {
+        FlushInstructionCache(GetCurrentProcess(), (void *)fn, 5);
+        fb_hooked = 1;
+        L("[fast] hooked (patch): rate factor %08X (RVA %07X, base %08X), x%.0f; owner %08X, refresh %08X", (unsigned)fn, FB_RVA(FB_FN),
+          (unsigned)g_base, (double)FB_MULT, (unsigned)FB_VA(FB_OWNER_FN), (unsigned)FB_VA(FB_REFRESH_FN));
+        return 1;
+    }
+    if (!force_hw) {
+        L("[fast] could not patch %08X (RVA %07X) -> trying a hardware breakpoint", (unsigned)fn, FB_RVA(FB_FN));
+        fb_diag(fn, vp_err, wpm_err);
+    }
+    fb_veh = AddVectoredExceptionHandler(1, fb_veh_fn);
+    if (!fb_veh) { L("[fast] AddVectoredExceptionHandler failed (error %lu), fast build unavailable", GetLastError()); return 0; }
+    fb_hw_job j;
+    fb_hw_apply(1, 0, &j);
+    if (!j.set) {
+        L("[fast] hwbp: SetThreadContext on 0 threads (%d failed, last error %lu on thread %lu), fast build unavailable", j.fail, j.err, j.err_tid);
+        RemoveVectoredExceptionHandler(fb_veh); fb_veh = NULL;
         return 0;
     }
-    FlushInstructionCache(GetCurrentProcess(), (void *)fn, 5);
-    fb_hooked = 1;
-    L("[fast] rate factor %08X (RVA %07X, base %08X) hooked (x%.0f for registered units); owner %08X, refresh %08X", (unsigned)fn, FB_RVA(FB_FN),
-      (unsigned)g_base, (double)FB_MULT, (unsigned)FB_VA(FB_OWNER_FN), (unsigned)FB_VA(FB_REFRESH_FN));
+    fb_hooked = 2; fb_hw_last = GetTickCount();
+    L("[fast] hooked (hwbp): DR0=%08X (RVA %07X, base %08X) on %d thread(s), %d failed (last error %lu), x%.0f", (unsigned)fn, FB_RVA(FB_FN),
+      (unsigned)g_base, j.set, j.fail, j.err, (double)FB_MULT);
     return 1;
+}
+/* match end: undo whatever fb_hook did (the DLL may unload or go dormant afterwards) */
+static void fb_unhook(void) {
+    if (fb_hooked == 1) {
+        DWORD old; SIZE_T w = 0; int ok = 0;
+        if (VirtualProtect((void *)fb_fn_va, 5, PAGE_EXECUTE_READWRITE, &old)) { memcpy((void *)fb_fn_va, fb_saved, 5); VirtualProtect((void *)fb_fn_va, 5, old, &old); ok = 1; }
+        else ok = WriteProcessMemory(GetCurrentProcess(), (void *)fb_fn_va, fb_saved, 5, &w) && w == 5;
+        FlushInstructionCache(GetCurrentProcess(), (void *)fb_fn_va, 5);
+        L("[fast] patch removed (%s)", ok ? "ok" : "FAILED");
+    } else if (fb_hooked == 2) {
+        fb_hw_job j;
+        fb_hw_apply(0, 0, &j);
+        if (fb_veh) { RemoveVectoredExceptionHandler(fb_veh); fb_veh = NULL; }
+        L("[fast] hwbp removed from %d thread(s) (%d failed), %ld calls answered", j.set, j.fail, (long)fb_hw_hits);
+    }
+    fb_hooked = 0; fb_hw_nt = 0; fb_n = 0; fb_pn = 0; memset(fb_pl, 0, sizeof fb_pl);
 }
 static u32 fb_cmd(u32 u, u32 s) {
     if (s == FB_REFRESH) { if (fb_hooked > 0) ((void (CD *)(void))FB_VA(FB_REFRESH_FN))(); return fb_hooked > 0; }
@@ -567,6 +718,7 @@ static u32 fb_cmd(u32 u, u32 s) {
     if (s >= FB_PON && s < FB_PON + 16) {
         typedef void *(__attribute__((thiscall)) *own_fn)(void *);
         if (!fb_hook()) return 0;
+        fb_hw_refresh();
         u32 p = (u32)(uintptr_t)((own_fn)FB_VA(FB_OWNER_FN))(cu);
         if (!p) return 0;
         if (fb_pl[s - FB_PON] != p || fb_uvt != rdu(c)) L("[fast] player %u on (CPlayer 0x%X, unit vt 0x%X)", s - FB_PON, p, rdu(c));

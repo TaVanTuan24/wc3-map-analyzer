@@ -990,7 +990,7 @@ function wc3mm_FastSet takes integer pid, boolean on returns nothing
         call wc3mm_FastApply(pid)
         call wc3mm_FastKickAll(pid)
         if wc3mm_fastCnt[pid] == 0 then
-            call DisplayTimedTextToPlayer(Player(pid), 0, 0, 8.0, "|cffe8c46a[Mod Menu]|r Xây / nghiên cứu / tạo nhanh: |cffff4040cần wc3_inv18.dll v8.36+|r (Warcraft III 1.31.1.12164).")
+            call DisplayTimedTextToPlayer(Player(pid), 0, 0, 8.0, "|cffe8c46a[Mod Menu]|r Xây / nghiên cứu / tạo nhanh: |cffff4040cần wc3_inv18.dll v8.38+ (xem wc3_inv18.log)|r")
         else
             call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Xây / nghiên cứu / tạo nhanh: |cff00ff00BẬT|r (" + I2S(wc3mm_fastCnt[pid]) + " công trình). Gõ -fast để tắt.")
         endif

@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   WC3 INV14 v8.37 - GO TUY CHON TU DONG NAP MOD (x86\version.dll)
+echo   WC3 INV14 v8.38 - GO TUY CHON TU DONG NAP MOD (x86\version.dll)
 echo ============================================================
 echo.
 set "ROOT="
