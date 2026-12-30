@@ -273,4 +273,17 @@
     // ---- wc3mm_ v8.33: Khong giam vang (No Upkeep) tung nguoi choi; false = BAT (mac dinh) ----
     boolean array wc3mm_upkOff
     framehandle wc3mm_utilUpkBtn = null
+    // ---- wc3mm_ v8.34: Thu hoach (-harvest): so vang / go moi luot (0 = theo map), cong bu qua GOLD_GATHERED / LUMBER_GATHERED ----
+    constant integer wc3mm_HV_BASE = 10
+    boolean array wc3mm_hvOn
+    integer array wc3mm_hvAmt
+    integer array wc3mm_hvLast
+    integer array wc3mm_hvG
+    integer array wc3mm_hvL
+    integer array wc3mm_hvAddG
+    integer array wc3mm_hvAddL
+    timer wc3mm_hvTimer = null
+    framehandle wc3mm_utilHvBtn = null
+    framehandle wc3mm_utilHvTxt = null
+    framehandle wc3mm_utilHvAddTxt = null
     // ===== end wc3mm =====

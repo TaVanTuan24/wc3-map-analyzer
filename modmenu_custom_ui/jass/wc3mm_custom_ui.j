@@ -681,6 +681,8 @@ endfunction
 //   660 Camera Gần -200 | 661 Camera Xa +200 | 662 Camera Mặc định | 663 bật/tắt Khóa camera (v7.4)
 //   664 bật/tắt Mở Map (Remove Fog) cho người bấm (v8.2, chat -nofog / -momap)
 //   665 bật/tắt nút nhỏ "Kho X/90" (Kho Unit) cho người bấm (v8.11; v8.12: nút nằm trên minimap, mặc định TẮT)
+//   676 bật/tắt Thu hoạch | 677 / 678 giảm / tăng số mỗi lượt (v8.34, chat -harvest)
+//   (667..671 Chiến đấu & phím tắt: từ v8.34 nằm ở trang F5, wc3qol_HkOnClick)
 //   675 bật/tắt Không giảm vàng (No Upkeep) cho người bấm (v8.33, chat -noupkeep, mặc định BẬT)
 //   666 bật/tắt nút nhỏ "Balo X/90" (Balo 90 ô, thay phím F6 trùng Quick Save) cho người bấm (v8.12, trên minimap, mặc định TẮT)
 
@@ -905,6 +907,117 @@ function wc3mm_UpkReload takes nothing returns nothing
     endloop
 endfunction
 
+// wc3mm v8.34 - Thu hoach nhieu hon (F7 > Tien ich act 676 / 677 / 678 + chat -harvest [so | on | off | 0]).
+// Do tren 1.31.1.12164: BlzSetAbilityIntegerLevelField(Ahar, Har3 / Har2) doi gia tri doc lai duoc nhung tho van mang ve 10
+// (game giu suc chua rieng, ca khi Inc / Dec cap ky nang, tat / bat, go / gan lai Ahar) -> khong dung duoc.
+// Cach dung: PLAYER_STATE_GOLD_GATHERED / LUMBER_GATHERED chi tang khi tho / Wisp / mo Haunted / Entangled tra tai nguyen
+// -> moi 0.05 s cong them (luong moi * so / 10 - luong moi) vang / go cho nguoi choi that. Mo vang / cay KHONG can nhanh hon.
+// So mac dinh 100 = x10 so voi tho goc (10 / luot). May tinh (AI) khong bi anh huong.
+function wc3mm_HvTick takes nothing returns nothing
+    local integer pid = 0
+    local integer g
+    local integer d
+    local integer b
+    local player p
+    loop
+        exitwhen pid >= bj_MAX_PLAYERS
+        if wc3mm_hvOn[pid] then
+            set p = Player(pid)
+            set g = GetPlayerState(p, PLAYER_STATE_GOLD_GATHERED)
+            set d = g - wc3mm_hvG[pid]
+            set wc3mm_hvG[pid] = g
+            if d > 0 and d < 100000 and wc3mm_hvAmt[pid] > 0 and wc3mm_hvAmt[pid] != wc3mm_HV_BASE then
+                set b = d * wc3mm_hvAmt[pid] / wc3mm_HV_BASE - d
+                set g = GetPlayerState(p, PLAYER_STATE_RESOURCE_GOLD) + b
+                if g < 0 then
+                    set g = 0
+                endif
+                call SetPlayerState(p, PLAYER_STATE_RESOURCE_GOLD, g)
+                set wc3mm_hvAddG[pid] = wc3mm_hvAddG[pid] + b
+            endif
+            set g = GetPlayerState(p, PLAYER_STATE_LUMBER_GATHERED)
+            set d = g - wc3mm_hvL[pid]
+            set wc3mm_hvL[pid] = g
+            if d > 0 and d < 100000 and wc3mm_hvAmt[pid] > 0 and wc3mm_hvAmt[pid] != wc3mm_HV_BASE then
+                set b = d * wc3mm_hvAmt[pid] / wc3mm_HV_BASE - d
+                set g = GetPlayerState(p, PLAYER_STATE_RESOURCE_LUMBER) + b
+                if g < 0 then
+                    set g = 0
+                endif
+                call SetPlayerState(p, PLAYER_STATE_RESOURCE_LUMBER, g)
+                set wc3mm_hvAddL[pid] = wc3mm_hvAddL[pid] + b
+            endif
+        endif
+        set pid = pid + 1
+    endloop
+    set p = null
+endfunction
+
+// n = so vang / go moi luot (1..1000); 0 = theo map (TAT)
+function wc3mm_HvSet takes integer pid, integer n returns nothing
+    if n < 0 then
+        set n = 0
+    elseif n > 1000 then
+        set n = 1000
+    endif
+    // khong cong bu cho phan da mang ve truoc khi doi so
+    set wc3mm_hvG[pid] = GetPlayerState(Player(pid), PLAYER_STATE_GOLD_GATHERED)
+    set wc3mm_hvL[pid] = GetPlayerState(Player(pid), PLAYER_STATE_LUMBER_GATHERED)
+    set wc3mm_hvAmt[pid] = n
+    if n > 0 then
+        set wc3mm_hvLast[pid] = n
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Thu hoạch: |cff00ff00" + I2S(n) + "|r vàng / gỗ mỗi lượt (thợ gốc 10). Gõ -harvest off để về như map.")
+    else
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Thu hoạch: |cffff4040TẮT|r - vàng / gỗ mỗi lượt như map (gõ -harvest 100 để bật lại)")
+    endif
+endfunction
+
+function wc3mm_HvToggle takes integer pid returns nothing
+    if wc3mm_hvAmt[pid] > 0 then
+        call wc3mm_HvSet(pid, 0)
+    else
+        call wc3mm_HvSet(pid, wc3mm_hvLast[pid])
+    endif
+endfunction
+
+// -/+ tren F7: 10 20 50 100 200 500 1000
+function wc3mm_HvStep takes integer pid, boolean up returns nothing
+    local integer n = wc3mm_hvAmt[pid]
+    if n <= 0 then
+        set n = wc3mm_hvLast[pid]
+    endif
+    if up then
+        if n < 20 then
+            set n = 20
+        elseif n < 50 then
+            set n = 50
+        elseif n < 100 then
+            set n = 100
+        elseif n < 200 then
+            set n = 200
+        elseif n < 500 then
+            set n = 500
+        else
+            set n = 1000
+        endif
+    else
+        if n > 500 then
+            set n = 500
+        elseif n > 200 then
+            set n = 200
+        elseif n > 100 then
+            set n = 100
+        elseif n > 50 then
+            set n = 50
+        elseif n > 20 then
+            set n = 20
+        else
+            set n = 10
+        endif
+    endif
+    call wc3mm_HvSet(pid, n)
+endfunction
+
 // Hiện trạng thái thật (kể cả khi người chơi vừa gõ lệnh chat -rev / -smove / -pull...)
 function wc3mm_UtilRender takes integer pid returns nothing
     local string s
@@ -977,6 +1090,19 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if wc3mm_utilFogBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilFogBtn, s)
     endif
+    // v8.34: Thu hoach (-harvest)
+    if wc3mm_hvAmt[pid] > 0 then
+        set s = "Thu hoạch: |cff00ff00BẬT|r"
+        set ns = "|cffffcc00" + I2S(wc3mm_hvAmt[pid]) + "|r / lượt"
+    else
+        set s = "Thu hoạch: |cffff4040TẮT|r"
+        set ns = "|cffb8a27atheo map|r"
+    endif
+    if wc3mm_utilHvBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilHvBtn, s)
+        call BlzFrameSetText(wc3mm_utilHvTxt, ns)
+        call BlzFrameSetText(wc3mm_utilHvAddTxt, "Đã thêm: |cffffcc00+" + I2S(wc3mm_hvAddG[pid]) + "|r vàng, |cff80ff80+" + I2S(wc3mm_hvAddL[pid]) + "|r gỗ")
+    endif
     // v8.33: Khong giam vang (No Upkeep)
     if not wc3mm_upkOff[pid] then
         set s = "Không giảm vàng: |cff00ff00BẬT|r"
@@ -1004,6 +1130,21 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if wc3mm_utilBaloBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilBaloBtn, s)
     endif
+    if wc3mm_ctrlOwner[pid] != null then
+        set s = "ĐK tạm phe khác: |cff00ff00ON|r"
+    else
+        set s = "ĐK tạm phe khác: |cffff4040OFF|r"
+    endif
+    if GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_uCtrlBtn, s)
+    endif
+endfunction
+
+// v8.34: nhom Chien dau & phim tat (So Cooldown / So mau / Phim tat / QuickCast / INI) nam o trang F5 (wc3qol_HkBuildUI tao frame,
+// wc3qol_HkRender goi ham nay); truoc v8.34 nam trong F7 Tien ich (wc3mm_UtilRender).
+function wc3mm_CombatRender takes integer pid returns nothing
+    local string s
+    local string ns
     // v8.13: So Cooldown / So mau Unit / Phim tat / QuickCast + so phim da nap tu wc3_hotkeys.ini
     if not wc3mm_cdNumOff[pid] then
         set s = "Số Cooldown: |cff00ff00BẬT|r"
@@ -1074,14 +1215,8 @@ function wc3mm_UtilRender takes integer pid returns nothing
         endif
         call BlzFrameSetText(wc3mm_utilHkTxt, s)
     endif
-    if wc3mm_ctrlOwner[pid] != null then
-        set s = "ĐK tạm phe khác: |cff00ff00ON|r"
-    else
-        set s = "ĐK tạm phe khác: |cffff4040OFF|r"
-    endif
-    if GetLocalPlayer() == Player(pid) then
-        call BlzFrameSetText(wc3mm_uCtrlBtn, s)
-    endif
+    set s = null
+    set ns = null
 endfunction
 
 // Cập nhật định kỳ 0.5s khi trang Tiện ích đang mở
@@ -1774,6 +1909,10 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         call wc3mm_CamToggleLock(pid)
     elseif act == 664 then
         call wc3mm_FogToggle(pid)
+    elseif act == 676 then
+        call wc3mm_HvToggle(pid)
+    elseif act == 677 or act == 678 then
+        call wc3mm_HvStep(pid, act == 678)
     elseif act == 675 then
         // v8.33: Khong giam vang (No Upkeep) bat / tat cho nguoi bam
         call wc3mm_UpkSet(pid, wc3mm_upkOff[pid])
@@ -1854,6 +1993,56 @@ function wc3mm_UpkInit takes nothing returns nothing
     call TriggerAddAction(c, function wc3mm_UpkOnChat)
     call TimerStart(CreateTimer(), 1.00, false, function wc3mm_UpkReload)
     set t = null
+    set c = null
+endfunction
+
+// v8.34: chat -harvest (bat / tat) | -harvest <1..1000> | -harvest on | -harvest off | -harvest 0
+function wc3mm_HvOnChat takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    local string s = StringCase(GetEventPlayerChatString(), false)
+    local string a
+    if s == "-harvest" then
+        call wc3mm_HvToggle(pid)
+    elseif SubString(s, 0, 9) == "-harvest " then
+        set a = SubString(s, 9, StringLength(s))
+        if a == "off" or a == "0" then
+            call wc3mm_HvSet(pid, 0)
+        elseif a == "on" then
+            call wc3mm_HvSet(pid, wc3mm_hvLast[pid])
+        elseif S2I(a) > 0 then
+            call wc3mm_HvSet(pid, S2I(a))
+        else
+            call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "Dùng: -harvest (bật / tắt) | -harvest <1..1000> | -harvest on | -harvest off")
+        endif
+    endif
+    if wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
+    set s = null
+    set a = null
+endfunction
+
+function wc3mm_HvInit takes nothing returns nothing
+    local trigger c = CreateTrigger()
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3mm_hvOn[i] = wc3mm_UpkHuman(i)
+        set wc3mm_hvAmt[i] = 0
+        set wc3mm_hvLast[i] = 100
+        set wc3mm_hvAddG[i] = 0
+        set wc3mm_hvAddL[i] = 0
+        if wc3mm_hvOn[i] then
+            set wc3mm_hvAmt[i] = 100
+            set wc3mm_hvG[i] = GetPlayerState(Player(i), PLAYER_STATE_GOLD_GATHERED)
+            set wc3mm_hvL[i] = GetPlayerState(Player(i), PLAYER_STATE_LUMBER_GATHERED)
+            call TriggerRegisterPlayerChatEvent(c, Player(i), "-harvest", false)
+        endif
+        set i = i + 1
+    endloop
+    call TriggerAddAction(c, function wc3mm_HvOnChat)
+    set wc3mm_hvTimer = CreateTimer()
+    call TimerStart(wc3mm_hvTimer, 0.05, true, function wc3mm_HvTick)
     set c = null
 endfunction
 
@@ -4066,10 +4255,8 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Dịch chuyển tới unit [<-]", 0.254, -0.232, 0.220, 0.026, 641)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Chiếm quyền unit [^]", 0.026, -0.261, 0.220, 0.026, 642)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xem tọa độ unit [v]", 0.254, -0.261, 0.220, 0.026, 643)
-    // v8.33: hang 3 = 3 nut (DK tam phe khac | Mo Map | Khong giam vang)
-    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.026, -0.290, 0.170, 0.026, 631)
-    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.200, -0.290, 0.098, 0.026, 664)
-    set wc3mm_utilUpkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Không giảm vàng: BẬT", 0.302, -0.290, 0.172, 0.026, 675)
+    set wc3mm_uCtrlBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "ĐK tạm phe khác: OFF", 0.026, -0.290, 0.220, 0.026, 631)
+    set wc3mm_utilFogBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mở Map: OFF", 0.254, -0.290, 0.220, 0.026, 664)
     // ---- v8.27: Hoi sinh tai Hero (left) - thay nhom Tao & quet (-create); -create / -sitem / -sunit van dung bang chat ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aHồi sinh tại Hero|r |cffb8a27a(-respawn)|r", 0.026, -0.322, 0.150, 0.014)
     set wc3mm_utilRsTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.178, -0.322, 0.068, 0.014)
@@ -4082,14 +4269,15 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xa +200", 0.328, -0.339, 0.070, 0.026, 661)
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mặc định", 0.402, -0.339, 0.072, 0.026, 662)
     set wc3mm_utilCamLockBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Khóa: OFF", 0.254, -0.368, 0.220, 0.026, 663)
-    // ---- Chiến đấu & phím tắt ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aChiến đấu & phím tắt|r |cffb8a27a(wc3_inv18\\wc3_hotkeys.ini)|r", 0.026, -0.400, 0.448, 0.014)
-    set wc3mm_utilCdBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số Cooldown: BẬT", 0.026, -0.417, 0.144, 0.026, 667)
-    set wc3mm_utilHpBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Số máu Unit: BẬT", 0.178, -0.417, 0.144, 0.026, 668)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nạp lại INI", 0.330, -0.417, 0.144, 0.026, 671)
-    set wc3mm_utilHkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Phím tắt: BẬT", 0.026, -0.446, 0.144, 0.026, 669)
-    set wc3mm_utilQcBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "QuickCast: BẬT", 0.178, -0.446, 0.144, 0.026, 670)
-    set wc3mm_utilHkTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.330, -0.446, 0.144, 0.026)
+    // ---- v8.34: Vang & go (the cuoi; nhom Chien dau & phim tat da chuyen sang trang F5) ----
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aVàng & gỗ|r |cffb8a27a(-noupkeep / -harvest)|r", 0.026, -0.400, 0.448, 0.014)
+    set wc3mm_utilUpkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Không giảm vàng: BẬT", 0.026, -0.417, 0.220, 0.026, 675)
+    set wc3mm_utilHvBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Thu hoạch: BẬT", 0.254, -0.417, 0.220, 0.026, 676)
+    set wc3mm_utilHvAddTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_Value", "", 0.026, -0.446, 0.220, 0.026)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "Mỗi lượt:", 0.254, -0.446, 0.070, 0.026)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-", 0.326, -0.446, 0.026, 0.026, 677)
+    set wc3mm_utilHvTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_LabelCenter", "100 / lượt", 0.356, -0.446, 0.084, 0.026)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+", 0.444, -0.446, 0.026, 0.026, 678)
     call BlzFrameSetVisible(wc3mm_utilBox, false)
     set f = null
 endfunction
@@ -5560,6 +5748,8 @@ function wc3mm_Init takes nothing returns nothing
     call ExecuteFunc("wc3mm_rs_Init")
     // v8.33: Khong giam vang (No Upkeep), mac dinh BAT cho moi nguoi choi that
     call wc3mm_UpkInit()
+    // v8.34: Thu hoach 100 / luot (mac dinh BAT cho nguoi choi that)
+    call wc3mm_HvInit()
     call wc3mm_InitUI()
     set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
@@ -5819,6 +6009,9 @@ function wc3sl_ResetMM takes nothing returns nothing
     set wc3mm_bpPanel = null
     set wc3mm_utilFogBtn = null
     set wc3mm_utilUpkBtn = null
+    set wc3mm_utilHvBtn = null
+    set wc3mm_utilHvTxt = null
+    set wc3mm_utilHvAddTxt = null
     set wc3mm_utilKhoBtn = null
     set wc3mm_utilBaloBtn = null
     set wc3mm_utilCdBtn = null

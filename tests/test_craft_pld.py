@@ -1038,10 +1038,13 @@ def test_v813_qol_sources():
         assert s in el, s
     dr = fn(q, "wc3qol_HpDraw")
     assert "SetTextTagColor(tt, 90, 255, 110, 255)" in dr and "SetTextTagColor(tt, 255, 200, 50, 255)" in dr and "SetTextTagColor(tt, 255, 95, 95, 255)" in dr
-    # 3) F7 > Tien ich 667..671 qua ExecuteFunc, mac dinh BAT
+    # 3) 667..671 qua ExecuteFunc, mac dinh BAT (v8.34: nut nam o trang F5 wc3qol_HkBuildUI, 664..666 van o F7 Tien ich)
     ub = fn(mm, "wc3mm_UtilBuildUI")
-    for act in ("667)", "668)", "669)", "670)", "671)", "666)", "665)", "664)"):
+    for act in ("666)", "665)", "664)"):
         assert act in ub, act
+    hb = fn(q, "wc3qol_HkBuildUI")
+    for act in ("667)", "668)", "669)", "670)", "671)"):
+        assert act in hb, act
     assert 'ExecuteFunc("wc3qol_UtilReq")' in fn(mm, "wc3mm_UtilClick") and "boolean array wc3mm_hkOff" in mg
     assert "call BlzFrameSetSize(wc3mm_panel, 0.50, 0.52)" in fn(mm, "wc3mm_BuildUI")
     assert not re.search(r"\bwc3qol_\w+", re.sub(r'"[^"\n]*"', '""', nocom(mm)))
@@ -1111,7 +1114,7 @@ def test_v814_native_sources():
     dr = fn(q, "wc3qol_HpDraw")
     assert "set wc3qol_TagS[i] = wc3qol_Fmt(hp)" in dr
     assert '"/" + wc3qol_Fmt' not in q and "wc3qol_Fmt(mx)" not in q and "GetUnitState(u, UNIT_STATE_MAX_LIFE)" not in dr
-    assert "|nNative: " in fn(mm, "wc3mm_UtilRender")
+    assert "|nNative: " in fn(mm, "wc3mm_CombatRender")  # v8.34: F5
 
 
 def test_v815_native_show_and_defaults():
@@ -1122,7 +1125,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.33 ' in csrc
+    assert 'L("wc3_inv18 v8.34 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1183,10 +1186,10 @@ def test_v818_auto_attach_and_rehook():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat; install_inv18.bat tu bat autoload x86\version.dll
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     ins = rd("install_inv18.bat")
-    assert "v8.33" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
+    assert "v8.34" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.33 ' in csrc
+    assert 'L("wc3_inv18 v8.34 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
@@ -1313,10 +1316,10 @@ def test_v821_explorer_launch():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe khoi goi
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     assert "version_backup_truoc_inv18.dll" in rd("uninstall_inv18.bat")
-    assert "v8.33" in rd("install_inv18.bat")
+    assert "v8.34" in rd("install_inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.33 ' in rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.34 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1355,7 +1358,7 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.33 ' in csrc and csrc.startswith("// wc3_inv18 v8.33 ")
+    assert 'L("wc3_inv18 v8.34 ' in csrc and csrc.startswith("// wc3_inv18 v8.34 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr

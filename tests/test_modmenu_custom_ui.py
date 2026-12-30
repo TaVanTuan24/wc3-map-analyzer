@@ -368,11 +368,59 @@ class NoUpkeep(unittest.TestCase):
         self.assertIn("call wc3mm_UpkInit()", self.fn(mm, "wc3mm_Init"))
         self.assertIn("call wc3mm_UpkSet(pid, wc3mm_upkOff[pid])", self.fn(mm, "wc3mm_UtilClick"))
         self.assertIn("set wc3mm_utilUpkBtn = null", self.fn(mm, "wc3sl_ResetMM"))
-        self.assertIn('"Không giảm vàng: BẬT", 0.302, -0.290, 0.172, 0.026, 675)', self.fn(mm, "wc3mm_UtilBuildUI"))
+        self.assertIn('"Không giảm vàng: BẬT", 0.026, -0.417, 0.220, 0.026, 675)', self.fn(mm, "wc3mm_UtilBuildUI"))
         self.assertIn('call ExecuteFunc("wc3mm_UpkReload")', rd(self.J, "wc3sl_saveload.j"))
         # dinh nghia truoc khi dung
         self.assertLess(mm.index("function wc3mm_UpkSet takes"), mm.index("function wc3mm_UtilClick takes"))
         self.assertLess(mm.index("function wc3mm_UpkInit takes"), mm.index("function wc3mm_Init takes"))
+
+
+
+class HarvestAndF5(unittest.TestCase):
+    """v8.34: Thu hoach 100 / luot (cong bu qua GOLD_GATHERED / LUMBER_GATHERED, chi nguoi choi that) +
+    nhom Chien dau & phim tat (667..671) chuyen tu F7 Tien ich sang trang F5."""
+
+    J = os.path.join(CUI, "jass")
+
+    def fn(self, src, name):
+        return re.search(r"^function %s takes.*?^endfunction" % name, src, re.S | re.M).group(0)
+
+    def test_harvest(self):
+        mm = rd(self.J, "wc3mm_custom_ui.j")
+        g = rd(self.J, "wc3mm_globals.j")
+        self.assertIn("constant integer wc3mm_HV_BASE = 10", g)
+        tick = self.fn(mm, "wc3mm_HvTick")
+        for st in ("PLAYER_STATE_GOLD_GATHERED", "PLAYER_STATE_LUMBER_GATHERED", "PLAYER_STATE_RESOURCE_GOLD", "PLAYER_STATE_RESOURCE_LUMBER"):
+            self.assertIn(st, tick)
+        self.assertIn("set b = d * wc3mm_hvAmt[pid] / wc3mm_HV_BASE - d", tick)
+        self.assertIn("if wc3mm_hvOn[pid] then", tick)
+        init = self.fn(mm, "wc3mm_HvInit")
+        self.assertIn("set wc3mm_hvOn[i] = wc3mm_UpkHuman(i)", init)
+        self.assertIn("set wc3mm_hvAmt[i] = 100", init)
+        self.assertIn('TriggerRegisterPlayerChatEvent(c, Player(i), "-harvest", false)', init)
+        hs = self.fn(mm, "wc3mm_HvSet")
+        self.assertLess(hs.index("PLAYER_STATE_GOLD_GATHERED"), hs.index("set wc3mm_hvAmt[pid] = n"))
+        self.assertIn("call wc3mm_HvInit()", self.fn(mm, "wc3mm_Init"))
+        click = self.fn(mm, "wc3mm_UtilClick")
+        self.assertIn("call wc3mm_HvToggle(pid)", click)
+        self.assertIn("call wc3mm_HvStep(pid, act == 678)", click)
+        self.assertNotIn("BlzSetAbilityIntegerLevelField", tick + init + hs)
+
+    def test_combat_moved_to_f5(self):
+        mm = rd(self.J, "wc3mm_custom_ui.j")
+        q = rd(self.J, "wc3qol_qol.j")
+        ub = self.fn(mm, "wc3mm_UtilBuildUI")
+        for act in ("667", "668", "669", "670", "671"):
+            self.assertNotIn(", %s)" % act, ub)
+        hb = self.fn(q, "wc3qol_HkBuildUI")
+        for v in ("utilCdBtn", "utilHpBtn", "utilHkBtn", "utilQcBtn", "utilHkTxt"):
+            self.assertIn("set wc3mm_%s = wc3qol_HkMk" % v, hb)
+        self.assertNotIn("wc3mm_utilCdBtn", self.fn(mm, "wc3mm_UtilRender"))
+        self.assertIn("call wc3mm_CombatRender(pid)", self.fn(q, "wc3qol_HkRender"))
+        oc = self.fn(q, "wc3qol_HkOnClick")
+        # dong bo: truoc khoi chi-may-nguoi-bam
+        self.assertLess(oc.index('call ExecuteFunc("wc3qol_UtilReq")'), oc.index("if GetLocalPlayer() != Player(pid) then"))
+        self.assertLess(mm.index("function wc3mm_CombatRender takes"), q.index("function wc3qol_HkRender") + len(mm))
 
 
 if __name__ == "__main__":

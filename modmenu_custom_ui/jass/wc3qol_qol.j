@@ -4,7 +4,7 @@
 //   2) So mau HIEN TAI (khong hien mau toi da) tren dau toi da 35 unit gan camera - CHI khi so mau native (thanh mau goc) khong chay (35 TextTag tao 1 lan, dung lai mai - de lai 65 cho so damage cua map)
 //   4) v8.14: moi 0.03s goi DLL 7801 (native tick tren luong game + trang thai); native dang chay -> an chu JASS tuong ung (khong ve 2 lan)
 //   3) Cau noi wc3_inv18.dll cho phim tat + QuickCast (wc3_hotkeys.ini): bat / tat, nap lai INI, bao cua so modal / chat / skill khong muc tieu
-// F7 > Tien ich: 667 So Cooldown, 668 So mau Unit, 669 Phim tat, 670 QuickCast, 671 Nap lai INI (goi qua ExecuteFunc("wc3qol_UtilReq"))
+// F5 (tu v8.34; truoc do F7 > Tien ich): 667 So Cooldown, 668 So mau Unit, 669 Phim tat, 670 QuickCast, 671 Nap lai INI (goi qua ExecuteFunc("wc3qol_UtilReq"))
 // =====================================================================================================
 
 function wc3qol_Msg takes integer pid, string s returns nothing
@@ -405,6 +405,8 @@ function wc3qol_HkRender takes integer pid returns nothing
         call BlzFrameSetText(wc3qol_hkDllTxt, "|cffff7777Chưa nạp wc3_inv18.dll:|r phím tắt chưa chạy (lệnh chat và nút vẫn dùng được).")
     endif
     call BlzFrameSetText(wc3qol_hkStatusTxt, wc3qol_hkStatus)
+    // v8.34: nhom Chien dau & phim tat
+    call wc3mm_CombatRender(pid)
 endfunction
 
 function wc3qol_HkSetStatus takes integer pid, string s returns nothing
@@ -542,6 +544,14 @@ function wc3qol_HkOnClick takes nothing returns nothing
         call wc3qol_HkClose(pid)
         return
     endif
+    // v8.34: nhom Chien dau & phim tat (chuyen tu F7 Tien ich): chay tren moi may (dong bo) nhu nut F7 cu
+    if act >= 667 and act <= 671 then
+        set wc3mm_qolReqPid = pid
+        set wc3mm_qolReqAct = act
+        call ExecuteFunc("wc3qol_UtilReq")
+        call wc3qol_HkRender(pid)
+        return
+    endif
     if GetLocalPlayer() != Player(pid) then
         return
     endif
@@ -607,16 +617,17 @@ function wc3qol_HkBuildUI takes nothing returns nothing
     else
         set wc3qol_hkPanel = BlzCreateFrameByType("BACKDROP", "wc3qolHkPanel", g, "EscMenuBackdrop", 0)
     endif
-    call BlzFrameSetAbsPoint(wc3qol_hkPanel, FRAMEPOINT_TOPLEFT, 0.200, 0.560)
-    call BlzFrameSetSize(wc3qol_hkPanel, 0.400, 0.400)
+    // v8.34: rong 0.400 -> 0.580 (them cot phai Chien dau & phim tat, chuyen tu F7 Tien ich)
+    call BlzFrameSetAbsPoint(wc3qol_hkPanel, FRAMEPOINT_TOPLEFT, 0.110, 0.560)
+    call BlzFrameSetSize(wc3qol_hkPanel, 0.580, 0.400)
     if wc3mm_custom then
         set h = BlzCreateFrame("WC3MM_Header", wc3qol_hkPanel, 0, 0)
         call BlzFrameSetPoint(h, FRAMEPOINT_TOPLEFT, wc3qol_hkPanel, FRAMEPOINT_TOPLEFT, 0.014, -0.014)
-        call BlzFrameSetSize(h, 0.372, 0.032)
+        call BlzFrameSetSize(h, 0.552, 0.032)
         call BlzFrameSetEnable(h, false)
     endif
     call wc3qol_HkMkText("WC3MM_Title", "Phím tắt |cffb8a27a(F5 / -phim)|r", 0.026, -0.019, 0.300, 0.022)
-    call wc3qol_HkMkBtn("WC3MM_CloseButton", "X", 0.346, -0.016, 0.030, 0.028, 1)
+    call wc3qol_HkMkBtn("WC3MM_CloseButton", "X", 0.526, -0.016, 0.030, 0.028, 1)
     call wc3qol_HkMkText("WC3MM_Label", "|cffe8c46aChức năng|r", 0.026, -0.054, 0.170, 0.016)
     call wc3qol_HkMkText("WC3MM_Label", "|cffe8c46aPhím (bấm để đổi)|r", 0.200, -0.054, 0.120, 0.016)
     loop
@@ -629,8 +640,17 @@ function wc3qol_HkBuildUI takes nothing returns nothing
     endloop
     call wc3qol_HkMkBtn("WC3MM_ActionButton", "Mặc định", 0.026, -0.318, 0.100, 0.026, 2)
     call wc3qol_HkMkBtn("WC3MM_ActionButton", "Bỏ hết", 0.130, -0.318, 0.080, 0.026, 3)
-    set wc3qol_hkDllTxt = wc3qol_HkMkText("WC3MM_Label", "", 0.026, -0.350, 0.350, 0.016)
-    set wc3qol_hkStatusTxt = wc3qol_HkMkText("WC3MM_Label", "", 0.026, -0.368, 0.350, 0.022)
+    // ---- v8.34: cot phai - Chien dau & phim tat (act 667..671, truoc day o F7 Tien ich) ----
+    call wc3qol_HkMkText("WC3MM_Label", "|cffe8c46aChiến đấu & phím tắt|r", 0.392, -0.054, 0.170, 0.016)
+    set wc3mm_utilCdBtn = wc3qol_HkMkBtn("WC3MM_ActionButton", "Số Cooldown: BẬT", 0.392, -0.074, 0.170, 0.026, 667)
+    set wc3mm_utilHpBtn = wc3qol_HkMkBtn("WC3MM_ActionButton", "Số máu Unit: BẬT", 0.392, -0.104, 0.170, 0.026, 668)
+    set wc3mm_utilHkBtn = wc3qol_HkMkBtn("WC3MM_ActionButton", "Phím tắt: BẬT", 0.392, -0.134, 0.170, 0.026, 669)
+    set wc3mm_utilQcBtn = wc3qol_HkMkBtn("WC3MM_ActionButton", "QuickCast: BẬT", 0.392, -0.164, 0.170, 0.026, 670)
+    call wc3qol_HkMkBtn("WC3MM_ActionButton", "Nạp lại INI", 0.392, -0.194, 0.170, 0.026, 671)
+    set wc3mm_utilHkTxt = wc3qol_HkMkText("WC3MM_Value", "", 0.392, -0.226, 0.170, 0.030)
+    call wc3qol_HkMkText("WC3MM_Label", "|cffb8a27awc3_inv18\\wc3_hotkeys.ini|r", 0.392, -0.260, 0.170, 0.016)
+    set wc3qol_hkDllTxt = wc3qol_HkMkText("WC3MM_Label", "", 0.026, -0.350, 0.536, 0.016)
+    set wc3qol_hkStatusTxt = wc3qol_HkMkText("WC3MM_Label", "", 0.026, -0.368, 0.536, 0.022)
     call BlzFrameSetVisible(wc3qol_hkPanel, false)
     set g = null
     set h = null
