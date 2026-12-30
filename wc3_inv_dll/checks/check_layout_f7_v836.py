@@ -62,7 +62,7 @@ for a, b in itertools.combinations(page, 2):
         gap = max(rb[1] - ra[3], ra[1] - rb[3])
         if -EPS < gap < 0.002 - EPS:
             print("  TIGHT GAP %.4f:" % gap, a[:5], b[:5]); bad += 1
-need = "600 601 602 610 611 612 613 620 621 622 631 640 641 642 643 660 661 662 663 664 665 666 672 673 674 675 676 677 678 679".split()
+need = "680 600 601 602 610 611 612 613 620 621 622 631 640 641 642 643 660 661 662 663 664 665 666 672 673 674 675 676 677 678 679".split()
 for act in need:
     n_ = len([f for f in util if f[0].endswith("#" + act)])
     if n_ != 1: print("  act %s: %d buttons (need 1)" % (act, n_)); bad += 1

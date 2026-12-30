@@ -740,3 +740,67 @@ static u32 fb_cmd(u32 u, u32 s) {
     fb_set[fb_n].cu = c; fb_set[fb_n].id = rdu(c + 0xC); fb_n++;
     return 1;
 }
+
+/* v8.42: Khong gioi han food. Engine chan train khi food dung + gia > tran food TOAN CUC (0x1EAF2B0, mac dinh 100,
+   nap tu FoodCeiling trong Units\MiscGame.txt); food hieu dung = min(food cap, tran rieng cua nguoi choi, tran toan cuc).
+   JASS dat tran rieng + food cap = 10000 cho nguoi choi that (AI giu tran rieng 100 -> van bi gioi han 100) va bao DLL
+   nang tran toan cuc: UnitDropItemSlot(null, null, 7824000) = bat, 7824001 = tat, 7824002 = ghi lai (sau load / dinh ky).
+   Tra ve 1 neu tran toan cuc dang = 10000. Load save dat lai tran toan cuc ve 100 -> JASS goi 7824002.
+   Chi ghi khi exe la 1.31.1.12164 va lenh doc tran (0x688C70: A1 <dia chi>) tro dung vao o nay, gia tri hop le (-1 chua nap, 1..999, 10000). */
+#define NF_ON 7824000u
+#define NF_OFF 7824001u
+#define NF_KEEP 7824002u
+#define NF_VAR 0x1EAF2B0u
+#define NF_GETTER 0x688C70u
+#define NF_VALUE 10000
+static int nf_on, nf_saved, nf_orig, nf_bad_logged;
+static int nf_check(void) {
+    uintptr_t g = FB_VA(NF_GETTER), v = FB_VA(NF_VAR);
+    unsigned char op = 0; u32 imm = 0;
+    if (!g_base) return 0;
+    if (!rd(g, &op, 1) || !rd(g + 1, &imm, 4) || op != 0xA1 || imm != (u32)v) {
+        if (!nf_bad_logged) { nf_bad_logged = 1; L("[food] getter 0x%08X (RVA %07X) khong tro toi tran food 0x%08X (op %02X imm %08X, base %08X) -> khong ghi", (unsigned)g, FB_RVA(NF_GETTER), (unsigned)v, op, imm, (unsigned)g_base); }
+        return 0;
+    }
+    return 1;
+}
+static int nf_write(int val) {
+    uintptr_t v = FB_VA(NF_VAR);
+    DWORD old; SIZE_T w = 0; int ok;
+    if (VirtualProtect((void *)v, 4, PAGE_READWRITE, &old)) { *(volatile int *)v = val; VirtualProtect((void *)v, 4, old, &old); }
+    else WriteProcessMemory(GetCurrentProcess(), (void *)v, &val, 4, &w);
+    ok = (int)*(volatile int *)v == val;
+    return ok;
+}
+static u32 nf_cmd(u32 s) {
+    int cur;
+    if (!nf_check()) return 0;
+    cur = *(volatile int *)FB_VA(NF_VAR);
+    if (s == NF_OFF) {
+        if (nf_on) {
+            nf_on = 0;
+            if (nf_saved && cur == NF_VALUE) L("[food] off: tran toan cuc %d -> %d (%s)", cur, nf_orig, nf_write(nf_orig) ? "ok" : "FAILED");
+            else L("[food] off: tran toan cuc dang %d, khong doi", cur);
+        }
+        return 1;
+    }
+    if (s == NF_ON && !nf_on) { nf_on = 1; L("[food] on: tran toan cuc dang %d", cur); }
+    if (!nf_on) return 0;
+    if (cur == NF_VALUE) return 1;
+    if (cur == -1) return 0;   /* chua nap hang so: lan goi sau */
+    if (cur < 1 || cur > 999) {
+        if (!nf_bad_logged) { nf_bad_logged = 1; L("[food] gia tri tran toan cuc bat thuong %d -> khong ghi", cur); }
+        return 0;
+    }
+    if (!nf_saved || s == NF_ON) { nf_orig = cur; nf_saved = 1; }
+    else nf_orig = cur;   /* game nap lai (sau load) -> gia tri goc moi */
+    if (!nf_write(NF_VALUE)) { L("[food] ghi tran toan cuc %d -> %d THAT BAI", cur, NF_VALUE); return 0; }
+    L("[food] tran toan cuc %d -> %d (0x%08X, RVA %07X, base %08X, goc %d)", cur, NF_VALUE, (unsigned)FB_VA(NF_VAR), FB_RVA(NF_VAR), (unsigned)g_base, nf_orig);
+    return 1;
+}
+static void nf_end(void) {
+    if (nf_on && nf_saved && nf_check() && *(volatile int *)FB_VA(NF_VAR) == NF_VALUE) {
+        L("[food] match end: tra tran toan cuc ve %d (%s)", nf_orig, nf_write(nf_orig) ? "ok" : "FAILED");
+    }
+    nf_on = 0; nf_saved = 0; nf_bad_logged = 0;
+}

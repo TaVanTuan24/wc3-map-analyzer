@@ -288,4 +288,14 @@
     framehandle wc3mm_utilHvBtn = null
     framehandle wc3mm_utilHvTxt = null
     framehandle wc3mm_utilHvAddTxt = null
+    // ---- wc3mm_ v8.42: Khong gioi han food (tran rieng + food cap 10000, DLL nang tran toan cuc); nfOff false = BAT ----
+    boolean array wc3mm_nfOff
+    boolean array wc3mm_nfSaved
+    integer array wc3mm_nfOrigCap
+    integer array wc3mm_nfOrigCeil
+    boolean wc3mm_nfDllOn = false
+    boolean wc3mm_nfDllOk = false
+    boolean wc3mm_nfHudDirty = false
+    timer wc3mm_nfTimer = null
+    framehandle wc3mm_utilNfBtn = null
     // ===== end wc3mm =====

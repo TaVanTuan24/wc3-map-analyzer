@@ -1180,6 +1180,15 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if wc3mm_utilUpkBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilUpkBtn, s)
     endif
+    // v8.42: Khong gioi han food
+    if not wc3mm_nfOff[pid] then
+        set s = "Không giới hạn food: |cff00ff00BẬT|r"
+    else
+        set s = "Không giới hạn food: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilNfBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilNfBtn, s)
+    endif
     // v8.11: nut nho "Kho X/90" (Kho Unit) BAT / TAT
     if not wc3mm_uvBtnOff[pid] then
         set s = "Nút Kho Unit: |cff00ff00BẬT|r"
@@ -1917,6 +1926,210 @@ function wc3mm_UtilToggleExtStats takes player p returns nothing
 endfunction
 
 // Xử lý click các nút trang Tiện ích. Trả về true nếu act thuộc trang này.
+// wc3mm v8.42 - Khong gioi han food (F7 > Tien ich act 680 + chat -nofood [on|off]), mac dinh BAT cho nguoi choi that.
+// Food hieu dung = min(food cap, tran rieng cua nguoi choi, tran food TOAN CUC cua engine (mac dinh 100)).
+// JASS dat tran rieng (PLAYER_STATE_FOOD_CAP_CEILING) + food cap (PLAYER_STATE_RESOURCE_FOOD_CAP) = 10000 cho nguoi choi that;
+// tran toan cuc chi wc3_inv18.dll ghi duoc (UnitDropItemSlot(null, null, 7824000 bat / 7824001 tat / 7824002 ghi lai) -> 1 neu dang 10000).
+// May (AI) giu tran rieng 100 nen van bi gioi han 100 du tran toan cuc la 10000.
+// Xay / pha farm cong / tru vao food cap hien tai -> cap 10000 khong tut xuong duoi 10000; su kien "food cap < 10000" / "tran rieng < 10000"
+// + kiem tra dinh ky 1 s dat lai. Load save: tran toan cuc ve 100 -> DLL ghi lai.
+// HUD: ResourceBarSupplyText chi hien so food dang dung, chi tren may local (khong doi trang thai game).
+// Choi mang: tran toan cuc anh huong mo phong -> moi may trong tran phai co cung wc3_inv18.dll v8.42.
+function wc3mm_NfHuman takes integer pid returns boolean
+    return GetPlayerController(Player(pid)) == MAP_CONTROL_USER and GetPlayerSlotState(Player(pid)) == PLAYER_SLOT_STATE_PLAYING
+endfunction
+
+function wc3mm_NfAnyOn takes nothing returns boolean
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        if wc3mm_NfHuman(i) and not wc3mm_nfOff[i] then
+            return true
+        endif
+        set i = i + 1
+    endloop
+    return false
+endfunction
+
+// Bao DLL trang thai chung: con it nhat 1 nguoi choi that BAT -> tran toan cuc 10000; khong con ai -> tra ve gia tri goc
+function wc3mm_NfDll takes boolean refresh returns nothing
+    local boolean want = wc3mm_NfAnyOn()
+    local boolean ok
+    if want then
+        // v8.42: goi lai 7824000 neu lan truoc DLL chua nhan (DLL co the nap sau khi JASS khoi dong)
+        if refresh or not wc3mm_nfDllOn or not wc3mm_nfDllOk then
+            set ok = UnitDropItemSlot(null, null, 7824000)
+        else
+            set ok = UnitDropItemSlot(null, null, 7824002)
+        endif
+        set wc3mm_nfDllOn = true
+        set wc3mm_nfDllOk = ok
+    elseif wc3mm_nfDllOn then
+        call UnitDropItemSlot(null, null, 7824001)
+        set wc3mm_nfDllOn = false
+    endif
+endfunction
+
+function wc3mm_NfApply takes integer pid returns nothing
+    local player p = Player(pid)
+    if wc3mm_nfOff[pid] or not wc3mm_NfHuman(pid) then
+        set p = null
+        return
+    endif
+    if not wc3mm_nfSaved[pid] then
+        set wc3mm_nfOrigCeil[pid] = GetPlayerState(p, PLAYER_STATE_FOOD_CAP_CEILING)
+        set wc3mm_nfOrigCap[pid] = GetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_CAP)
+        set wc3mm_nfSaved[pid] = true
+    endif
+    if GetPlayerState(p, PLAYER_STATE_FOOD_CAP_CEILING) != 10000 then
+        call SetPlayerState(p, PLAYER_STATE_FOOD_CAP_CEILING, 10000)
+    endif
+    if GetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_CAP) < 10000 then
+        call SetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_CAP, 10000)
+    endif
+    set p = null
+endfunction
+
+// TAT: tra tran rieng ve gia tri goc; food cap = cap goc + phan farm da cong / tru tu luc bat (neu game khong tinh lai)
+function wc3mm_NfRestore takes integer pid returns nothing
+    local player p = Player(pid)
+    local integer cap
+    local integer back
+    if not wc3mm_nfSaved[pid] then
+        set p = null
+        return
+    endif
+    set cap = GetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_CAP)
+    call SetPlayerState(p, PLAYER_STATE_FOOD_CAP_CEILING, wc3mm_nfOrigCeil[pid])
+    if cap >= 10000 then
+        set back = wc3mm_nfOrigCap[pid] + cap - 10000
+        if back < 0 then
+            set back = 0
+        endif
+        call SetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_CAP, back)
+    endif
+    set wc3mm_nfSaved[pid] = false
+    set p = null
+endfunction
+
+function wc3mm_NfMsg takes integer pid returns nothing
+    if wc3mm_nfOff[pid] then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Không giới hạn food: |cffff4040TẮT|r - food theo farm và giới hạn của map (gõ -nofood để bật)")
+    elseif not wc3mm_nfDllOk then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 8.0, "|cffe8c46a[Mod Menu]|r Không giới hạn food: |cff00ff00BẬT|r nhưng |cffff4040cần wc3_inv18.dll v8.42|r - chưa bỏ được giới hạn 100 (xem wc3_inv18.log)")
+    else
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Mod Menu]|r Không giới hạn food: |cff00ff00BẬT|r - food tối đa 10000, không cần xây farm (gõ -nofood để tắt)")
+    endif
+endfunction
+
+function wc3mm_NfSet takes integer pid, boolean on returns nothing
+    set wc3mm_nfOff[pid] = not on
+    if on then
+        call wc3mm_NfApply(pid)
+    else
+        call wc3mm_NfRestore(pid)
+    endif
+    call wc3mm_NfDll(true)
+    call wc3mm_NfMsg(pid)
+endfunction
+
+function wc3mm_NfOnState takes nothing returns nothing
+    call wc3mm_NfApply(GetPlayerId(GetTriggerPlayer()))
+endfunction
+
+function wc3mm_NfOnChat takes nothing returns nothing
+    local integer pid = GetPlayerId(GetTriggerPlayer())
+    local string s = StringCase(GetEventPlayerChatString(), false)
+    if s == "-nofood" then
+        call wc3mm_NfSet(pid, wc3mm_nfOff[pid])
+    elseif s == "-nofood on" then
+        call wc3mm_NfSet(pid, true)
+    elseif s == "-nofood off" then
+        call wc3mm_NfSet(pid, false)
+    elseif SubString(s, 0, 8) == "-nofood " then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "Dùng: -nofood (bật / tắt) | -nofood on | -nofood off")
+    endif
+    if wc3mm_uiReady and wc3mm_open[pid] and wc3mm_tab[pid] == 4 then
+        call wc3mm_UtilRender(pid)
+    endif
+    set s = null
+endfunction
+
+// HUD local: chi hien so food dang dung khi BAT; TAT -> tra lai "dang dung/toi da" (toi da = min(food cap, tran rieng))
+function wc3mm_NfHud takes nothing returns nothing
+    local integer pid = GetPlayerId(GetLocalPlayer())
+    local framehandle f
+    local integer cap
+    local integer ceil
+    if not wc3mm_NfHuman(pid) then
+        return
+    endif
+    set f = BlzGetFrameByName("ResourceBarSupplyText", 0)
+    if f == null then
+        return
+    endif
+    if not wc3mm_nfOff[pid] then
+        call BlzFrameSetText(f, I2S(GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_FOOD_USED)))
+        set wc3mm_nfHudDirty = true
+    elseif wc3mm_nfHudDirty then
+        set cap = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_FOOD_CAP)
+        set ceil = GetPlayerState(Player(pid), PLAYER_STATE_FOOD_CAP_CEILING)
+        if ceil < cap then
+            set cap = ceil
+        endif
+        call BlzFrameSetText(f, I2S(GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_FOOD_USED)) + "/" + I2S(cap))
+        set wc3mm_nfHudDirty = false
+    endif
+    set f = null
+endfunction
+
+function wc3mm_NfTick takes nothing returns nothing
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        call wc3mm_NfApply(i)
+        set i = i + 1
+    endloop
+    call wc3mm_NfDll(false)
+    call wc3mm_NfHud()
+endfunction
+
+// Sau khi tai save (wc3sl_Rebuild): game dat lai tran toan cuc -> bao DLL ghi lai, dat lai tran rieng / food cap
+function wc3mm_NfReload takes nothing returns nothing
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        call wc3mm_NfApply(i)
+        set i = i + 1
+    endloop
+    call wc3mm_NfDll(true)
+    call wc3mm_NfHud()
+endfunction
+
+function wc3mm_NfInit takes nothing returns nothing
+    local trigger t = CreateTrigger()
+    local trigger c = CreateTrigger()
+    local integer i = 0
+    loop
+        exitwhen i >= bj_MAX_PLAYERS
+        set wc3mm_nfOff[i] = false
+        set wc3mm_nfSaved[i] = false
+        if wc3mm_NfHuman(i) then
+            call TriggerRegisterPlayerStateEvent(t, Player(i), PLAYER_STATE_RESOURCE_FOOD_CAP, LESS_THAN, 10000.)
+            call TriggerRegisterPlayerStateEvent(t, Player(i), PLAYER_STATE_FOOD_CAP_CEILING, LESS_THAN, 10000.)
+            call TriggerRegisterPlayerChatEvent(c, Player(i), "-nofood", false)
+        endif
+        set i = i + 1
+    endloop
+    call TriggerAddAction(t, function wc3mm_NfOnState)
+    call TriggerAddAction(c, function wc3mm_NfOnChat)
+    call wc3mm_NfTick()
+    set wc3mm_nfTimer = CreateTimer()
+    call TimerStart(wc3mm_nfTimer, 1.00, true, function wc3mm_NfTick)
+    set t = null
+    set c = null
+endfunction
+
 function wc3mm_UtilClick takes integer pid, integer act returns boolean
     local player p = Player(pid)
     if act == 600 then
@@ -1984,6 +2197,9 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
     elseif act == 679 then
         // v8.36: Xay / nghien cuu / tao nhanh bat / tat cho nguoi bam
         call wc3mm_FastSet(pid, not wc3mm_fastOn[pid])
+    elseif act == 680 then
+        // v8.42: Khong gioi han food bat / tat cho nguoi bam
+        call wc3mm_NfSet(pid, wc3mm_nfOff[pid])
     elseif act == 675 then
         // v8.33: Khong giam vang (No Upkeep) bat / tat cho nguoi bam
         call wc3mm_UpkSet(pid, wc3mm_upkOff[pid])
@@ -4393,14 +4609,15 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Mặc định", 0.402, -0.339, 0.072, 0.026, 662)
     set wc3mm_utilCamLockBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Khóa: OFF", 0.254, -0.368, 0.220, 0.026, 663)
     // ---- v8.34: Vang & go (the cuoi; nhom Chien dau & phim tat da chuyen sang trang F5) ----
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aVàng & gỗ|r |cffb8a27a(-noupkeep / -harvest / -fast)|r", 0.026, -0.400, 0.448, 0.014)
+    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aVàng & gỗ|r |cffb8a27a(-noupkeep / -harvest / -fast / -nofood)|r", 0.026, -0.400, 0.448, 0.014)
     set wc3mm_utilUpkBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Không giảm vàng: BẬT", 0.026, -0.417, 0.220, 0.026, 675)
-    set wc3mm_utilHvBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Thu hoạch: BẬT", 0.254, -0.417, 0.220, 0.026, 676)
+    // v8.42: nut Thu hoach thu gon de dat - / xN / + thu hoach cung hang; o trong ben duoi danh cho nut Khong gioi han food
+    set wc3mm_utilHvBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Thu hoạch: BẬT", 0.254, -0.417, 0.104, 0.026, 676)
     set wc3mm_utilFastBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Xây/nghiên cứu/tạo nhanh: TẮT", 0.026, -0.446, 0.220, 0.026, 679)
-    call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "Tốc độ:", 0.254, -0.446, 0.070, 0.026)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-", 0.326, -0.446, 0.026, 0.026, 677)
-    set wc3mm_utilHvTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_LabelCenter", "x10", 0.356, -0.446, 0.084, 0.026)
-    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+", 0.444, -0.446, 0.026, 0.026, 678)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "-", 0.362, -0.417, 0.024, 0.026, 677)
+    set wc3mm_utilHvTxt = wc3mm_MkText(wc3mm_utilBox, "WC3MM_LabelCenter", "x10", 0.388, -0.417, 0.054, 0.026)
+    call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+", 0.444, -0.417, 0.026, 0.026, 678)
+    set wc3mm_utilNfBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Không giới hạn food: BẬT", 0.254, -0.446, 0.220, 0.026, 680)
     call BlzFrameSetVisible(wc3mm_utilBox, false)
     set f = null
 endfunction
@@ -5873,6 +6090,8 @@ function wc3mm_Init takes nothing returns nothing
     call wc3mm_UpkInit()
     // v8.34: Thu hoach 100 / luot (mac dinh BAT cho nguoi choi that)
     call wc3mm_HvInit()
+    // v8.42: Khong gioi han food (mac dinh BAT cho nguoi choi that)
+    call wc3mm_NfInit()
     call wc3mm_InitUI()
     set cc = null
     // wc3mm_InvInit KHONG goi o day: InitBlizzard goi rieng bang ExecuteFunc("wc3mm_InvInit")
@@ -6136,6 +6355,7 @@ function wc3sl_ResetMM takes nothing returns nothing
     set wc3mm_utilHvTxt = null
     set wc3mm_utilHvAddTxt = null
     set wc3mm_utilFastBtn = null
+    set wc3mm_utilNfBtn = null
     set wc3mm_utilKhoBtn = null
     set wc3mm_utilBaloBtn = null
     set wc3mm_utilCdBtn = null

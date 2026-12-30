@@ -1,4 +1,4 @@
-// wc3_inv18 v8.41 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.42 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -2116,6 +2116,7 @@ static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
     if (u && !it && s >= HV_CODE && s <= HV_CODE + HV_MAX) return hv_apply(u, s - HV_CODE);
     if (u && !it && s >= HPC_CODE && s < HPC_CODE + HPC_SLOTS * 64) return hpc_cmd(u, s - HPC_CODE);   /* v8.39 HP text colour by owner */   /* v8.35 / v8.36 harvest rates (multiplier) */
+    if (!u && !it && s >= NF_ON && s <= NF_KEEP) return nf_cmd(s);   /* v8.42 no food limit: global food ceiling */
     if (!it && ((u && (s == FB_ADD || s == FB_DEL || (s >= FB_PON && s < FB_POFF + 16))) || (!u && (s == FB_CLEAR || s == FB_REFRESH)))) return fb_cmd(u, s);   /* v8.36 fast build / research / train */
     if (u && !it && s == 7811) {
         extra_probe(u);
@@ -2534,6 +2535,7 @@ static int deactivate(const char *why) {
     g_quit = 1; if (g_hk_ev) SetEvent(g_hk_ev);
     if (g_hk_th) { if (WaitForSingleObject(g_hk_th, 3000) == WAIT_OBJECT_0) { CloseHandle(g_hk_th); g_hk_th = NULL; } else { L("[unhook] hotkey thread did not stop"); ok = 0; } }
     fb_unhook();
+    nf_end();
     veh_disarm();
     return ok;
 }
@@ -2646,7 +2648,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.41 (v8.41: F5 action 9 = store selected units in Kho Unit (ACT_N 10); v8.40: Kho Unit carried across campaign chapters (JASS only); v8.39: native HP number colour by owner (local player HpColor, others their player colour, JASS 7823000+); v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.42 (v8.42: no food limit - global food ceiling 0x1EAF2B0 -> 10000 on JASS request 7824000..7824002, restored when off / match end; v8.41: F5 action 9 = store selected units in Kho Unit (ACT_N 10); v8.40: Kho Unit carried across campaign chapters (JASS only); v8.39: native HP number colour by owner (local player HpColor, others their player colour, JASS 7823000+); v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
