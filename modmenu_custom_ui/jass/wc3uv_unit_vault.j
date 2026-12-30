@@ -847,6 +847,210 @@ function wc3uv_Init takes nothing returns nothing
 endfunction
 
 // ---------------------------------------------------------------------------
+// v8.40: mang Kho Unit qua chapter campaign. wc3bp_CcStore / wc3bp_CcRestore (StoreUnitBJ / RestoreUnitLocFacingAngleBJ) goi
+// ExecuteFunc("wc3uv_CcStore" / "wc3uv_CcRestore") voi wc3bp_ccCache / ccMk / ccKey / ccUnit (= hero cua nguoi choi).
+// Cache: mission "wc3mm#u#" + mk: key + "#n" (so unit), key + "#j#t|s|h|m|v|nm" (j = 0..n-1: loai unit, o kho, HP / mana phan nghin,
+//   so o tui do, ten), key + "#j#k#t|c" (k = 0..5: item trong tui unit, t = 0: o trong). Doc KHONG xoa du lieu.
+// Khoi phuc: chi khi ban ghi KHONG luu trong chinh tran nay (key#g != wc3bp_ccGen, giong Balo) va 1 lan / nguoi choi / tran.
+// Unit tao lai: an + pause + bat tu ngay (nhu khi cat), dat vao o trong cu neu con trong, khong thi o trong dau tien.
+function wc3uv_CcStore takes nothing returns nothing
+    local gamecache gc = wc3bp_ccCache
+    local unit h = wc3bp_ccUnit
+    local string ms = "wc3mm#u#" + wc3bp_ccMk
+    local string key = wc3bp_ccKey
+    local integer pid
+    local integer s = 0
+    local integer n = 0
+    local integer k
+    local integer z
+    local real mx
+    local unit v
+    local item it
+    local string b
+    if gc == null or h == null or GetUnitTypeId(h) == 0 or not IsUnitType(h, UNIT_TYPE_HERO) or wc3uv_ht == null then
+        set gc = null
+        set h = null
+        return
+    endif
+    set pid = GetPlayerId(GetOwningPlayer(h))
+    if not wc3bp_CcUser(pid) then
+        set gc = null
+        set h = null
+        return
+    endif
+    loop
+        exitwhen s >= wc3uv_SLOTS
+        set v = wc3uv_Get(pid, s)
+        if v != null then
+            set b = key + "#" + I2S(n)
+            call StoreInteger(gc, ms, b + "#t", GetUnitTypeId(v))
+            call StoreInteger(gc, ms, b + "#s", s)
+            set mx = GetUnitState(v, UNIT_STATE_MAX_LIFE)
+            set z = 1000
+            if mx > 0 then
+                set z = R2I(GetUnitState(v, UNIT_STATE_LIFE) * 1000.0 / mx + 0.5)
+            endif
+            call StoreInteger(gc, ms, b + "#h", z)
+            set mx = GetUnitState(v, UNIT_STATE_MAX_MANA)
+            set z = 1000
+            if mx > 0 then
+                set z = R2I(GetUnitState(v, UNIT_STATE_MANA) * 1000.0 / mx + 0.5)
+            endif
+            call StoreInteger(gc, ms, b + "#m", z)
+            set z = UnitInventorySize(v)
+            call StoreInteger(gc, ms, b + "#v", z)
+            call StoreString(gc, ms, b + "#nm", GetUnitName(v))
+            set k = 0
+            loop
+                exitwhen k >= 6
+                set it = null
+                if k < z then
+                    set it = UnitItemInSlot(v, k)
+                endif
+                if it != null then
+                    call StoreInteger(gc, ms, b + "#" + I2S(k) + "#t", GetItemTypeId(it))
+                    call StoreInteger(gc, ms, b + "#" + I2S(k) + "#c", GetItemCharges(it))
+                else
+                    call StoreInteger(gc, ms, b + "#" + I2S(k) + "#t", 0)
+                endif
+                set k = k + 1
+            endloop
+            set n = n + 1
+        endif
+        set s = s + 1
+    endloop
+    call StoreInteger(gc, ms, key + "#n", n)
+    set gc = null
+    set h = null
+    set v = null
+    set it = null
+endfunction
+
+function wc3uv_CcRestore takes nothing returns nothing
+    local gamecache gc = wc3bp_ccCache
+    local unit h = wc3bp_ccUnit
+    local string ms = "wc3mm#u#" + wc3bp_ccMk
+    local string mx = "wc3mm#x#" + wc3bp_ccMk
+    local string key = wc3bp_ccKey
+    local player p
+    local integer pid
+    local integer n
+    local integer j = 0
+    local integer s
+    local integer k
+    local integer t
+    local integer got = 0
+    local integer lost = 0
+    local integer moved = 0
+    local string bad = ""
+    local string b
+    local string nm
+    local unit v
+    local item it
+    if gc == null or h == null or GetUnitTypeId(h) == 0 or not IsUnitType(h, UNIT_TYPE_HERO) or not HaveStoredInteger(gc, ms, key + "#n") then
+        set gc = null
+        set h = null
+        return
+    endif
+    set p = GetOwningPlayer(h)
+    set pid = GetPlayerId(p)
+    // cung the he = ban ghi luu trong chinh tran nay -> Kho Unit hien tai la ban moi nhat
+    if not wc3bp_CcUser(pid) or wc3uv_ccDone[pid] or (wc3bp_ccGen != 0 and HaveStoredInteger(gc, mx, key + "#g") and GetStoredInteger(gc, mx, key + "#g") == wc3bp_ccGen) then
+        set gc = null
+        set h = null
+        set p = null
+        return
+    endif
+    set wc3uv_ccDone[pid] = true
+    if wc3uv_ht == null then
+        set wc3uv_ht = InitHashtable()
+    endif
+    set n = GetStoredInteger(gc, ms, key + "#n")
+    loop
+        exitwhen j >= n or j >= wc3uv_SLOTS
+        set b = key + "#" + I2S(j)
+        set t = GetStoredInteger(gc, ms, b + "#t")
+        set nm = GetStoredString(gc, ms, b + "#nm")
+        set v = null
+        if t != 0 then
+            set v = CreateUnit(p, t, GetUnitX(h), GetUnitY(h), 270.0)
+        endif
+        if v == null or GetUnitTypeId(v) == 0 then
+            set lost = lost + 1
+            if lost <= 4 then
+                set bad = bad + " " + nm
+            endif
+        else
+            call ShowUnit(v, false)
+            set s = GetStoredInteger(gc, ms, b + "#s")
+            if s < 0 or s >= wc3uv_SLOTS or wc3uv_Get(pid, s) != null then
+                set s = wc3uv_FreeSlot(pid)
+            endif
+            if s < 0 then
+                call RemoveUnit(v)
+                set lost = lost + 1
+                if lost <= 4 then
+                    set bad = bad + " " + nm
+                endif
+            else
+                if nm != "" and nm != GetUnitName(v) then
+                    call BlzSetUnitName(v, nm)
+                endif
+                if GetStoredInteger(gc, ms, b + "#v") > 0 and UnitInventorySize(v) == 0 then
+                    call UnitAddAbility(v, 'AInv')
+                endif
+                set k = 0
+                loop
+                    exitwhen k >= 6
+                    set t = GetStoredInteger(gc, ms, b + "#" + I2S(k) + "#t")
+                    set it = null
+                    if t != 0 and k < UnitInventorySize(v) and UnitAddItemToSlotById(v, t, k) then
+                        set it = UnitItemInSlot(v, k)
+                    elseif t != 0 then
+                        // unit o chapter nay khong co tui do (vd chua nghien cuu Backpack): dua mon vao Balo (o trong tu cuoi), khong lam mat do
+                        set it = CreateItem(t, GetUnitX(h), GetUnitY(h))
+                        if it != null and GetItemTypeId(it) != 0 then
+                            call wc3bp_CcToBP(pid, it, -1, false)
+                            set moved = moved + 1
+                        endif
+                    endif
+                    if it != null and GetItemTypeId(it) != 0 and GetItemCharges(it) != GetStoredInteger(gc, ms, b + "#" + I2S(k) + "#c") then
+                        call SetItemCharges(it, GetStoredInteger(gc, ms, b + "#" + I2S(k) + "#c"))
+                    endif
+                    set k = k + 1
+                endloop
+                call SetUnitState(v, UNIT_STATE_LIFE, RMaxBJ(1.0, GetUnitState(v, UNIT_STATE_MAX_LIFE) * GetStoredInteger(gc, ms, b + "#h") / 1000.0))
+                if GetUnitState(v, UNIT_STATE_MAX_MANA) > 0 then
+                    call SetUnitState(v, UNIT_STATE_MANA, GetUnitState(v, UNIT_STATE_MAX_MANA) * GetStoredInteger(gc, ms, b + "#m") / 1000.0)
+                endif
+                call IssueImmediateOrder(v, "stop")
+                call PauseUnit(v, true)
+                call SetUnitInvulnerable(v, true)
+                set wc3uv_u[wc3uv_Idx(pid, s)] = v
+                call SaveBoolean(wc3uv_ht, GetHandleId(v), wc3uv_KEY_STORED, true)
+                set got = got + 1
+            endif
+        endif
+        set j = j + 1
+    endloop
+    if got > 0 or lost > 0 then
+        if lost > 0 then
+            call wc3uv_Msg(pid, "Đã mang " + I2S(got) + " unit qua chapter. |cffff7777" + I2S(lost) + " unit không tạo lại được (map không có loại unit này hoặc kho đầy):" + bad + "|r")
+        else
+            call wc3uv_Msg(pid, "Đã mang " + I2S(got) + " unit qua chapter (" + I2S(wc3uv_Count(pid)) + "/90).")
+        endif
+    endif
+    if moved > 0 then
+        call DisplayTimedTextToPlayer(p, 0, 0, 8.0, "|cffe8c46a[Kho Unit]|r " + I2S(moved) + " món đồ của unit trong kho được chuyển vào Balo (unit ở chapter này không có túi đồ).")
+    endif
+    set gc = null
+    set h = null
+    set p = null
+    set v = null
+    set it = null
+endfunction
+
+// ---------------------------------------------------------------------------
 // v8.17: dich ExecuteFunc tu wc3mm_SyncModalHudFor (cuoi wc3bp). F7 / F8 dang mo -> dong bang Kho Unit 90 o neu dang mo,
 // an nut nho "Kho X/90" (+ tooltip); ca F7 va F8 dong -> nut hien lai theo co wc3mm_uvBtnOff (F7 > Tien ich).
 function wc3uv_SyncModalHud takes nothing returns nothing
@@ -915,3 +1119,4 @@ function wc3sl_ResetUV takes nothing returns nothing
         set i = i + 1
     endloop
 endfunction
+

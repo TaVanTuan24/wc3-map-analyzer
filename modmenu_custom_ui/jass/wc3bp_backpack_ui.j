@@ -3186,6 +3186,8 @@ function wc3bp_CcStore takes nothing returns nothing
     if hero then
         call StoreInteger(gc, bm, key + "#n", n)
     endif
+    // v8.40: Kho Unit 90 o cua nguoi choi di cung ban ghi hero (mission "wc3mm#u#" + mk, luong rieng)
+    call ExecuteFunc("wc3uv_CcStore")
     set gc = null
     set u = null
     set it = null
@@ -3599,6 +3601,8 @@ function wc3bp_CcRestore takes nothing returns nothing
             set k = k + 1
         endloop
     endif
+    // v8.40: tao lai unit trong Kho Unit (1 lan / nguoi choi / tran; bo qua ban ghi luu trong chinh tran nay)
+    call ExecuteFunc("wc3uv_CcRestore")
     if wc3bp_ccQn > q0 then
         if wc3bp_ccTmr == null then
             set wc3bp_ccTmr = CreateTimer()

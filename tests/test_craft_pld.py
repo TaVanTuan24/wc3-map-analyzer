@@ -1125,7 +1125,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.39 ' in csrc
+    assert 'L("wc3_inv18 v8.40 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1186,10 +1186,10 @@ def test_v818_auto_attach_and_rehook():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat; install_inv18.bat tu bat autoload x86\version.dll
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     ins = rd("install_inv18.bat")
-    assert "v8.39" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
+    assert "v8.40" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.39 ' in csrc
+    assert 'L("wc3_inv18 v8.40 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
@@ -1316,10 +1316,10 @@ def test_v821_explorer_launch():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe khoi goi
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     assert "version_backup_truoc_inv18.dll" in rd("uninstall_inv18.bat")
-    assert "v8.39" in rd("install_inv18.bat")
+    assert "v8.40" in rd("install_inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.39 ' in rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.40 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1358,7 +1358,7 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.39 ' in csrc and csrc.startswith("// wc3_inv18 v8.39 ")
+    assert 'L("wc3_inv18 v8.40 ' in csrc and csrc.startswith("// wc3_inv18 v8.40 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr
@@ -1527,3 +1527,33 @@ def test_v831_campaign_carry_balo_extra_slots():
     assert 'call ExecuteFunc("wc3bp_CcStore")' in b and 'call ExecuteFunc("wc3bp_CcRestore")' in b
     assert "def patch_campaign" in b and 'BASE = V7 / "WC3_Inv18_x86_v8.30.zip"' in b
     assert not _re.search(r"\bBlzFrameSetLevel\s*\(", code)
+
+
+def test_v840_unit_vault_campaign_carry_over():
+    """v8.40: Kho Unit di cung ban ghi hero qua chapter (wc3uv_CcStore / wc3uv_CcRestore goi tu wc3bp_CcStore / wc3bp_CcRestore)."""
+    from pathlib import Path
+    j = Path(__file__).resolve().parents[1] / "modmenu_custom_ui" / "jass"
+    uv = (j / "wc3uv_unit_vault.j").read_text(encoding="utf-8")
+    bp = (j / "wc3bp_backpack_ui.j").read_text(encoding="utf-8")
+    g = (j / "wc3uv_globals.j").read_text(encoding="utf-8")
+    assert "boolean array wc3uv_ccDone" in g
+    for fn in ("wc3uv_CcStore", "wc3uv_CcRestore"):
+        assert "function %s takes nothing returns nothing" % fn in uv
+        assert 'call ExecuteFunc("%s")' % fn in bp
+    st = uv[uv.index("function wc3uv_CcStore"):uv.index("function wc3uv_CcRestore")]
+    rs = uv[uv.index("function wc3uv_CcRestore"):]
+    assert '"wc3mm#u#" + wc3bp_ccMk' in st and 'key + "#n", n)' in st
+    for f in ('"#t"', '"#s"', '"#h"', '"#m"', '"#v"', '"#nm"', '"#c"'):
+        assert f in st and f in rs
+    # generation guard + once per player, recreated units hidden / paused / invulnerable like a manual store
+    assert "GetStoredInteger(gc, mx, key + \"#g\") == wc3bp_ccGen" in rs and "set wc3uv_ccDone[pid] = true" in rs
+    for need in ("call ShowUnit(v, false)", "call PauseUnit(v, true)", "call SetUnitInvulnerable(v, true)", "wc3uv_KEY_STORED, true)"):
+        assert need in rs
+    # items the recreated unit cannot hold (no inventory in this chapter) go to the Balo instead of being lost
+    assert "call wc3bp_CcToBP(pid, it, -1, false)" in rs
+    # hook order: vault stored after the hero / Balo record, restored before the item queue timer starts
+    cs = bp[bp.index("function wc3bp_CcStore"):bp.index("function wc3bp_CcEnq")]
+    assert cs.index('call StoreInteger(gc, bm, key + "#n", n)') < cs.index('call ExecuteFunc("wc3uv_CcStore")')
+    cr = bp[bp.index("function wc3bp_CcRestore"):bp.index("function wc3bp_Init")]
+    assert cr.index('call ExecuteFunc("wc3uv_CcRestore")') < cr.index("if wc3bp_ccQn > q0 then")
+

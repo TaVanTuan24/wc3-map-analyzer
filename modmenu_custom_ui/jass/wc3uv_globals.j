@@ -34,4 +34,6 @@
     trigger wc3uv_hoverTrig = null
     // wc3uv v8.11: trang thai nut "Kho X/90" luu o wc3mm_uvBtnOff[pid] (false = BAT, mac dinh) de F7 (wc3mm, nam truoc) doc / ghi duoc
     //   ca khi goi wc3mm khong co module wc3uv; wc3mm_uvReady = true khi wc3uv_Init da chay (moi goi ExecuteFunc("wc3uv_BtnToggleReq")).
+    // wc3uv v8.40: mang Kho Unit qua chapter campaign (wc3uv_CcStore / wc3uv_CcRestore, goi tu wc3bp_CcStore / wc3bp_CcRestore)
+    boolean array wc3uv_ccDone
     // ===== end wc3uv =====
