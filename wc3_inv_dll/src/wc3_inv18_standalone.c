@@ -1,4 +1,4 @@
-// wc3_inv18 v8.38 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.39 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -1243,7 +1243,51 @@ static void fmt_cd(float r, char *o) {
 
 /* ---------------- 1) HP numbers on every visible native health bar */
 #define NHP 1536
-typedef struct { uintptr_t bar, fs; int last; } hpent;
+typedef struct { uintptr_t bar, fs; int last; uintptr_t unit; u32 col; } hpent;
+/* v8.39 HP number colour by owner (display only, per client): units of the local player keep HpColor (white), every other
+   player's units use that player's colour. JASS (local 0.03 s tick, one player slot per tick) sends
+   UnitDropItemSlot(any unit of player i, null, HPC_CODE + i*64 + local*32 + GetPlayerColor index); the DLL turns the unit into
+   its CPlayer* with the engine owner getter (rebased FB_OWNER_FN, thiscall unit) and keeps slot -> CPlayer* / colour.
+   Each HP text re-reads its unit's owner every 16 ticks (staggered), so charmed / sold units change colour within ~0.5 s.
+   INI [Native] HpPlayerColor=0 turns it off. Only the text colour changes, never the health bar. */
+#define HPC_CODE 7823000u
+#define HPC_SLOTS 28
+static uintptr_t g_hpc_pl[HPC_SLOTS]; static u32 g_hpc_col[HPC_SLOTS]; static int g_hpc_local = -1, g_ni_hp_pcol = 1; static unsigned g_hpc_diag;
+static const u32 HPC_RGB[24] = { 0xFF0303, 0x0042FF, 0x1CE6B9, 0x540081, 0xFFFC00, 0xFE8A0E, 0x20C000, 0xE55BB0, 0x959697, 0x7EBFF1, 0x106246, 0x4E2A04,
+                                 0x9B0000, 0x0000C3, 0x00EAFF, 0xBE00FE, 0xEBCD87, 0xF8A48B, 0xBFFF80, 0xDCB9EB, 0x282828, 0xEBF0FF, 0x00781E, 0xA46F33 };
+/* index 24..27 (neutral hostile / victim / extra / passive in 1.31) have no entry of their own: coal, as the editor shows them */
+static u32 hpc_rgb(u32 idx) {
+    u32 c = HPC_RGB[idx < 24 ? idx : 20], r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, m = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if (m < 0x80) {   /* very dark colours (coal, brown, dark green, purple) are lifted to stay readable, hue kept */
+        if (!m) { r = g = b = 0x80; }
+        else { r = r * 0x80 / m; g = g * 0x80 / m; b = b * 0x80 / m; }
+    }
+    return 0xFF000000u | r << 16 | g << 8 | b;
+}
+static u32 hpc_cmd(u32 u, u32 v) {
+    typedef void *(__attribute__((thiscall)) *own_fn)(void *);
+    u32 slot = v / 64, loc = v >> 5 & 1, ci = v & 31;
+    void *cu = inv_ready ? inv_unit(u) : NULL;
+    if (!cu || slot >= HPC_SLOTS || !g_base) return 0;
+    uintptr_t p = (uintptr_t)((own_fn)FB_VA(FB_OWNER_FN))(cu);
+    if (!p) return 0;
+    u32 col = hpc_rgb(ci);
+    if (g_hpc_pl[slot] != p || g_hpc_col[slot] != col || (loc && g_hpc_local != (int)slot)) {
+        if (g_hpc_diag < 40) { g_hpc_diag++; L("[native] hpcol slot %u CPlayer %08X colour index %u -> %06X%s", slot, (unsigned)p, ci, (unsigned)(col & 0xFFFFFF), loc ? " (local player: HpColor)" : ""); }
+    }
+    for (int i = 0; i < HPC_SLOTS; i++) if (i != (int)slot && g_hpc_pl[i] == p) g_hpc_pl[i] = 0;
+    g_hpc_pl[slot] = p; g_hpc_col[slot] = col;
+    if (loc) g_hpc_local = (int)slot;
+    return 1;
+}
+static void hpc_forget(void) { memset(g_hpc_pl, 0, sizeof g_hpc_pl); g_hpc_local = -1; }
+static u32 hpc_color(uintptr_t unit) {
+    typedef void *(__attribute__((thiscall)) *own_fn)(void *);
+    if (!g_ni_hp_pcol || g_hpc_local < 0) return g_ni_hp_col;
+    uintptr_t p = (uintptr_t)((own_fn)FB_VA(FB_OWNER_FN))((void *)unit);
+    if (p) for (int i = 0; i < HPC_SLOTS; i++) if (g_hpc_pl[i] == p) return i == g_hpc_local ? g_ni_hp_col : g_hpc_col[i];
+    return g_ni_hp_col;
+}
 static hpent g_hp[NHP]; static int g_nhp; static int g_hp_blank; static unsigned g_hp_diag, g_cd_diag;
 static unsigned g_hp_sweep;
 static hpent *hp_find(uintptr_t bar) { for (int i = 0; i < g_nhp; i++) if (g_hp[i].bar == bar) return &g_hp[i]; return NULL; }
@@ -1259,8 +1303,9 @@ static void hp_compact(void) {
     g_nhp = j;
 }
 static void hp_style(hpent *e) {
-    if (g_ni_hp_above) fs_style(e->fs, e->bar, g_ni_hp_h, g_ni_hp_col, 7, 1, 0.0f, 0.0004f + g_ni_hp_y);   /* BOTTOM of text -> TOP of bar */
-    else fs_style(e->fs, e->bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y);                         /* CENTER -> CENTER */
+    u32 col = e->col ? e->col : g_ni_hp_col;
+    if (g_ni_hp_above) fs_style(e->fs, e->bar, g_ni_hp_h, col, 7, 1, 0.0f, 0.0004f + g_ni_hp_y);   /* BOTTOM of text -> TOP of bar */
+    else fs_style(e->fs, e->bar, g_ni_hp_h, col, 4, 4, 0.0f, g_ni_hp_y);                         /* CENTER -> CENTER */
 }
 static void hp_tick(void) {
     int restyle = g_nat_restyle & 1, made = 0;
@@ -1279,9 +1324,14 @@ static void hp_tick(void) {
         if (!e || !e->fs) {
             if (made >= 48) continue;                                    /* spread creation spikes over ticks */
             if (!e) { if (g_nhp >= NHP) continue; e = &g_hp[g_nhp++]; e->bar = bar; }
-            e->fs = fs_new(bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y, 3); e->last = -2; made++; g_nat_hp_created++;
+            e->fs = fs_new(bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y, 3); e->last = -2; e->col = 0; e->unit = 0; made++; g_nat_hp_created++;
             if (!e->fs) continue;
             if (g_ni_hp_above) hp_style(e);
+        }
+        if (!e->col || e->unit != unit || ((g_hp_sweep + (u32)(e - g_hp)) & 15) == 0) {
+            u32 c = hpc_color(unit);
+            e->unit = unit;
+            if (c != e->col) { e->col = c; n_setcolor((void *)e->fs, &c); }
         }
         pl = ((nvflife_t)RD(RD(unit) + o_vflife))((void *)unit, &tmp);
         v = (pl && *pl > 0.405f) ? (int)(*pl + 0.5f) : -1;
@@ -1559,7 +1609,7 @@ static int hk_load(const char *why) {
     wchar_t path[MAX_PATH]; char *buf, *line, *next; FILE *f; long n;
     hkbind nb[HK_NSLOT]; int on = 1, qc = 1, cms = 30, qms = 35, mv = 1, si = 1, cn = 1, cnt = 0, sec = 0, i;
     int virtual_mode = 0;
-    int ihp = 1, icd = 1, iab = 0; float ihh = 0.0095f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFFF66u;
+    int ihp = 1, icd = 1, iab = 0; float ihh = 0.0095f, ihy = 0.0f, ich = 0.0155f; u32 ihc = 0xFFFFFFFFu, icc = 0xFFFFFF66u; int ipc = 1;
     memset(nb, 0, sizeof nb);
     for (i = 8; i < 12; i++) nb[i].qc = 1;          /* [QuickCast] defaults: Slot8..Slot11 = 1, others 0 */
     if (!GetModuleFileNameW(g_self, path, MAX_PATH)) return -1;
@@ -1622,6 +1672,7 @@ static int hk_load(const char *why) {
             else if (!_stricmp(key, "HpOffsetY")) ihy = fv < -0.05f ? -0.05f : (fv > 0.05f ? 0.05f : fv);
             else if (!_stricmp(key, "HpPosition")) iab = !_stricmp(val, "above");
             else if (!_stricmp(key, "HpColor")) ihc = (u32)strtoul(val, NULL, 16);
+            else if (!_stricmp(key, "HpPlayerColor")) ipc = atoi(val) != 0;
             else if (!_stricmp(key, "CdFontSize")) ich = fv < 0.006f ? 0.006f : (fv > 0.04f ? 0.04f : fv);
             else if (!_stricmp(key, "CdColor")) icc = (u32)strtoul(val, NULL, 16);
         } else if (sec == 3 && !_stricmp(key, "ExtraMode")) {
@@ -1652,10 +1703,11 @@ static int hk_load(const char *why) {
     g_click_native = cn; g_ni_hp = ihp; g_ni_cd = icd; g_ni_hp_above = iab; g_ni_hp_h = ihh; g_ni_hp_y = ihy; g_ni_cd_h = ich;
     if ((ihc >> 24) == 0) ihc |= 0xFF000000u;
     if ((icc >> 24) == 0) icc |= 0xFF000000u;
-    g_ni_hp_col = ihc; g_ni_cd_col = icc; g_nat_restyle = 3;
+    g_ni_hp_col = ihc; g_ni_cd_col = icc; g_ni_hp_pcol = ipc; g_nat_restyle = 3;
+    for (int i = 0; i < g_nhp; i++) g_hp[i].col = 0;   /* re-pick every text colour on the next tick */
     LeaveCriticalSection(&g_hkcs);
     L("[hotkeys] %s: %d bindings, Enabled=%d QuickCast=%d ClickDelayMs=%d QuickCastDelayMs=%d MoveCursor=%d ClickMode=%s", why, cnt, on, qc, cms, qms, mv, cn ? "native" : (si ? "mouse" : "post"));
-    L("[native] INI: HpText=%d CooldownText=%d HpFontSize=%.4f HpOffsetY=%.4f HpPosition=%s HpColor=%08X CdFontSize=%.4f CdColor=%08X", ihp, icd, ihh, ihy, iab ? "above" : "center", (unsigned)ihc, ich, (unsigned)icc);
+    L("[native] INI: HpText=%d CooldownText=%d HpFontSize=%.4f HpOffsetY=%.4f HpPosition=%s HpColor=%08X HpPlayerColor=%d CdFontSize=%.4f CdColor=%08X", ihp, icd, ihh, ihy, iab ? "above" : "center", (unsigned)ihc, ipc, ich, (unsigned)icc);
     return cnt;
 }
 static int hk_ini_conflict(WORD vk, BYTE mods) {
@@ -1702,7 +1754,7 @@ static int hk_jass_code(u32 s) {
     case 78021: g_nat_hp_jass = 1; break;
     case 78030: g_nat_cd_jass = 0; break;
     case 78031: g_nat_cd_jass = 1; break;
-    case 78040: g_nat_forget_req = 1; break;
+    case 78040: g_nat_forget_req = 1; hpc_forget(); break;
     default:
         if (s >= 780000 && s <= 784095) { g_hk_imm = (LONG)(s - 780000); break; }
         return 0;
@@ -2062,7 +2114,8 @@ static u32 CD h_UnitRemoveItemFromSlot(u32 u, u32 s) { SYNC();
     return unstash(u, e, s - 6, 1);
 }
 static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
-    if (u && !it && s >= HV_CODE && s <= HV_CODE + HV_MAX) return hv_apply(u, s - HV_CODE);   /* v8.35 / v8.36 harvest rates (multiplier) */
+    if (u && !it && s >= HV_CODE && s <= HV_CODE + HV_MAX) return hv_apply(u, s - HV_CODE);
+    if (u && !it && s >= HPC_CODE && s < HPC_CODE + HPC_SLOTS * 64) return hpc_cmd(u, s - HPC_CODE);   /* v8.39 HP text colour by owner */   /* v8.35 / v8.36 harvest rates (multiplier) */
     if (!it && ((u && (s == FB_ADD || s == FB_DEL || (s >= FB_PON && s < FB_POFF + 16))) || (!u && (s == FB_CLEAR || s == FB_REFRESH)))) return fb_cmd(u, s);   /* v8.36 fast build / research / train */
     if (u && !it && s == 7811) {
         extra_probe(u);
@@ -2593,7 +2646,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.38 (v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.39 (v8.39: native HP number colour by owner (local player HpColor, others their player colour, JASS 7823000+); v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);

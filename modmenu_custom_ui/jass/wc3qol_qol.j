@@ -1175,6 +1175,44 @@ function wc3qol_NativeApply takes nothing returns nothing
     endif
 endfunction
 
+// v8.39: so mau native: quan cua minh mau trang (HpColor), quan phe khac theo mau nguoi choi do. Chi hien thi, cuc bo tung may.
+// Moi nhip gui 1 o (0 .. bj_MAX_PLAYER_SLOTS - 1, gom ca trung lap thu dich / bi dong): UnitDropItemSlot(unit cua o do, null,
+// 7823000 + o * 64 + (la minh ? 32 : 0) + chi so mau). DLL tu doi unit -> nguoi choi trong engine va to chu theo chu cua tung unit.
+function wc3qol_HpColSync takes nothing returns nothing
+    local integer i = wc3qol_hcIdx
+    local player p = Player(i)
+    local unit u
+    local unit pick = null
+    local integer c
+    set wc3qol_hcIdx = i + 1
+    if wc3qol_hcIdx >= bj_MAX_PLAYER_SLOTS then
+        set wc3qol_hcIdx = 0
+    endif
+    call GroupEnumUnitsOfPlayer(wc3qol_hcG, p, null)
+    loop
+        set u = FirstOfGroup(wc3qol_hcG)
+        exitwhen u == null or pick != null
+        call GroupRemoveUnit(wc3qol_hcG, u)
+        if GetUnitTypeId(u) != 0 and not IsUnitType(u, UNIT_TYPE_DEAD) then
+            set pick = u
+        endif
+    endloop
+    call GroupClear(wc3qol_hcG)
+    if pick != null then
+        set c = GetHandleId(GetPlayerColor(p))
+        if c < 0 or c > 31 then
+            set c = 0
+        endif
+        if p == GetLocalPlayer() then
+            set c = c + 32
+        endif
+        call UnitDropItemSlot(pick, null, 7823000 + i * 64 + c)
+    endif
+    set p = null
+    set u = null
+    set pick = null
+endfunction
+
 function wc3qol_NativeTick takes nothing returns nothing
     local integer r
     local integer m = 0
@@ -1197,6 +1235,9 @@ function wc3qol_NativeTick takes nothing returns nothing
         call wc3qol_DllSendState()
     endif
     set r = wc3qol_DllCall(7801)
+    if wc3qol_natHpOn then
+        call wc3qol_HpColSync()
+    endif
     // v8.29: phim tat F5 (bat phim / chuc nang da bam)
     call wc3qol_HkPoll()
     if r >= 1000 and r <= 1007 then

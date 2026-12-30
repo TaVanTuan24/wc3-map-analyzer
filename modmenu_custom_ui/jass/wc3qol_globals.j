@@ -40,6 +40,9 @@
     boolean wc3qol_natCleared = false
     boolean wc3qol_natHpOn = false
     boolean wc3qol_natCdOn = false
+    // v8.39: mau so mau native theo chu (cuc bo): moi nhip 0.03 s gui DLL 1 o nguoi choi (unit bat ky + mau GetPlayerColor + co phai minh)
+    integer wc3qol_hcIdx = 0
+    group wc3qol_hcG = CreateGroup()
     // v8.26: giu (an) so mau / so cooldown JASS du phong trong luc cho DLL luc vao tran va sau khi tai save (toi da 20 x 0.25 s = 5 s)
     constant integer wc3qol_FB_HOLD_TICKS = 20
     boolean wc3qol_fbHold = false
