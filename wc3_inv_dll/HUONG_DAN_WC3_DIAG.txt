@@ -1,0 +1,26 @@
+HUONG DAN CHAN DOAN "Chon 24 unit" khong bat duoc (WC3 1.31.1 x86)
+================================================================
+
+File wc3_diag.exe chi DOC thong tin (read-only), KHONG sua gi vao game, KHONG co attach.
+
+MUC DICH: tim xem vi sao tren may ban vung code (.text) cua game lai o dang MEM_MAPPED
+(khong phai IMAGE chuan) nen khong the ghi .text (select-24 / xay nhanh bi loi 87).
+
+CACH CHAY:
+1) Mo Warcraft III nhu BINH THUONG (chay toi man hinh chinh HOAC vao 1 tran). De game dang chay.
+2) Chay wc3_diag.exe (nhay doi chuot). Neu bao "Khong thay tien trinh" thi mo game truoc roi chay lai.
+   (Neu bao OpenProcess loi, thu bam chuot phai -> Run as administrator.)
+3) No tao file wc3_diag_report.txt ngay canh wc3_diag.exe. GUI file do cho nguoi ho tro.
+
+NEU BAN CO 2 BAN CAI GAME:
+  - D:\Games\Warcraft-3-131\x86\Warcraft III.exe  (ban dang loi)
+  - D:\Games\FullW3Upload\Warcraft III\x86\Warcraft III.exe
+  Hay lam lan luot: mo ban 1 -> chay diag -> doi ten report thanh report_1.txt -> dong game.
+  Roi mo ban 2 -> chay diag -> report_2.txt. Gui ca 2 file.
+  Ban nao bao "MEM_IMAGE -> mapping CHUAN" thi ban DO select-24 se chay duoc.
+
+DOC NHANH report: tim khoi "VUNG BO NHO cua Warcraft III.exe":
+  - cot Type = IMAGE va cot max = WCX  => mapping chuan, ghi .text duoc.
+  - cot Type = MAPPED va cot max = R-X  => day la truong hop loi; cot cuoi cho biet file nao
+    dang "backing" vung code (vd \Device\...\Warcraft III.exe = exe bi map kieu file thuong
+    => do launcher/repack cua ban map, khong phai Windows).
