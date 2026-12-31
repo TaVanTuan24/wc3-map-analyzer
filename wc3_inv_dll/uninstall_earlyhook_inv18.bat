@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   WC3 Inv18 v8.49 - GO BAN THU NGHIEM "early hook" ^(x86\ClientSdk.dll^)
+echo   WC3 Inv18 v8.50 - GO BAN THU NGHIEM "early hook" ^(x86\ClientSdk.dll^)
 echo ============================================================
 echo.
 set "ROOT="

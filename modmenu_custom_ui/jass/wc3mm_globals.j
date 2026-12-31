@@ -299,6 +299,8 @@
     timer wc3mm_nfTimer = null
     // ---- wc3mm_ v8.43: Chon toi da 24 unit (wc3_inv18.dll doi gioi han engine 12 -> 24); selOff false = BAT ----
     boolean array wc3mm_selOff
+    integer array wc3mm_selLim
+    integer wc3mm_selDllLim = 12
     boolean wc3mm_selDllOn = false
     boolean wc3mm_selDllOk = false
     boolean wc3mm_selWarned = false

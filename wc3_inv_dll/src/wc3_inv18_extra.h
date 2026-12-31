@@ -1002,7 +1002,9 @@ static void nf_end(void) {
 #define SEL_ON 7825000u
 #define SEL_OFF 7825001u
 #define SEL_STATE 7825002u
-#define SEL_N 24
+#define SEL_MAX 48
+static int sel_limit = 12;   /* gioi han chon dang ap: 12 (tat) / 24 / 36 / 48 */
+static int sel_valid(int n) { return n == 12 || n == 24 || n == 36 || n == 48; }
 #define SEL_CHUNK 12
 static const struct { u32 va; unsigned char n, k; unsigned char b[7]; } sel_imm[] = {
     { 0x0D2890Cu, 4, 3, { 0x83, 0x7B, 0x10, 0x0C } },
@@ -1102,7 +1104,7 @@ static int sel_check(void) {
         uintptr_t a = FB_VA(sel_imm[j].va);
         if (!rd(a, cur, sel_imm[j].n)) { L("[sel] diag: khong doc duoc %08X (RVA %07X)", (unsigned)a, FB_RVA(sel_imm[j].va)); return -1 - j; }
         if (memcmp(cur, sel_imm[j].b, sel_imm[j].k) || memcmp(cur + sel_imm[j].k + 1, sel_imm[j].b + sel_imm[j].k + 1, sel_imm[j].n - sel_imm[j].k - 1) ||
-            (cur[sel_imm[j].k] != 0x0C && cur[sel_imm[j].k] != SEL_N)) {
+            (cur[sel_imm[j].k] != 0x0C && cur[sel_imm[j].k] != 24 && cur[sel_imm[j].k] != 36 && cur[sel_imm[j].k] != 48)) {
             L("[sel] byte khac o %08X (RVA %07X): %02X %02X %02X %02X -> khong patch", (unsigned)a, FB_RVA(sel_imm[j].va), cur[0], cur[1], cur[2], cur[3]);
             return -1 - j;
         }
@@ -1153,9 +1155,9 @@ static int sel_detour(uintptr_t at, int len, void *to, unsigned char *tr, unsign
     return sel_wr(at, j, len, err);
 }
 /* doi 19 hang so; loi giua chung khi BAT -> tra lai cac cho da doi (khong de nua 12 nua 24) */
-static int sel_imm_set(int on) {
+static int sel_imm_set(int n) {
     DWORD err = 0;
-    unsigned char v = on ? SEL_N : 0x0C, back = 0x0C;
+    unsigned char v = (unsigned char)n, back = 0x0C;   /* n==12 -> 0x0C = tra lai byte goc */
     int ok = 1;
     for (int j = 0; j < SEL_NIMM; j++) {
         uintptr_t a = FB_VA(sel_imm[j].va) + sel_imm[j].k;
@@ -1163,14 +1165,14 @@ static int sel_imm_set(int on) {
         if (!sel_wr(a, &v, 1, &err)) {
             L("[sel] ghi %08X THAT BAI (loi %lu / %lu)", (unsigned)a, err >> 16, err & 0xFFFF);
             ok = 0;
-            if (on) {
+            if (n > 12) {
                 for (int i = 0; i < j; i++) { uintptr_t b = FB_VA(sel_imm[i].va) + sel_imm[i].k; if (*(volatile unsigned char *)b != back && !sel_wr(b, &back, 1, &err)) L("[sel] CANH BAO: khong tra lai duoc %08X", (unsigned)b); }
-                sel_immon = 0;
+                sel_immon = 0; sel_limit = 12;
                 return 0;
             }
         }
     }
-    sel_immon = on;
+    sel_immon = (n > 12); sel_limit = n;
     return ok;
 }
 static void sel_unhook(const char *why) {
@@ -1216,19 +1218,28 @@ bad:
     sel_fail = 1;
     return 0;
 }
-static u32 sel_cmd(u32 s) {
-    if (s == SEL_STATE) return sel_on && sel_immon;
-    if (s == SEL_OFF) {
-        if (sel_immon) { sel_imm_set(0); L("[sel] tat: tra gioi han chon ve 12 (van giu bao ham lenh den het tran)"); }
-        sel_on = 0;
-        return 1;
+/* dat gioi han chon = n (12 tat / 24 / 36 / 48). Tra n neu OK, 0 neu khong ghi duoc code. */
+static int sel_set(int n) {
+    if (n <= 12) {
+        if (sel_immon) { sel_imm_set(12); L("[sel] tat: tra gioi han chon ve 12 (van giu bao ham lenh den het tran)"); }
+        sel_on = 0; sel_limit = 12;
+        return 12;
     }
     sel_on = 1;
     if (!sel_hook()) return 0;
-    if (!sel_immon) {
-        if (!sel_imm_set(1)) { sel_unhook("loi ghi gioi han"); sel_fail_diag("doi gioi han 12 -> 24"); sel_fail = 1; return 0; }
-        L("[sel] bat: chon toi da %d unit (%d cho)", SEL_N, SEL_NIMM);
+    if (sel_limit != n) {
+        if (!sel_imm_set(n)) { sel_unhook("loi ghi gioi han"); sel_fail_diag("doi gioi han chon"); sel_fail = 1; return 0; }
+        L("[sel] bat: chon toi da %d unit (%d cho, %d dot moi lenh)", n, SEL_NIMM, (n + SEL_CHUNK - 1) / SEL_CHUNK);
     }
-    return sel_immon;
+    return sel_immon ? sel_limit : 0;
 }
-static void sel_end(void) { sel_unhook("het tran"); sel_on = 0; sel_fail = 0; }
+static u32 sel_cmd(u32 s) {
+    int n;
+    if (s == SEL_STATE) return sel_immon ? (u32)sel_limit : 0;   /* trang thai: gioi han dang ap, 0 = tat/can bat lai (vd sau F10) */
+    if (s == SEL_OFF) return (u32)sel_set(12);
+    if (s == SEL_ON) n = 24;                                     /* 7825000 = 24 (tuong thich v8.43..v8.49) */
+    else n = (int)(s - SEL_ON);                                 /* 7825012/024/036/048 -> 12/24/36/48 */
+    if (!sel_valid(n)) return 0;
+    return (u32)sel_set(n);
+}
+static void sel_end(void) { sel_unhook("het tran"); sel_on = 0; sel_fail = 0; sel_limit = 12; }

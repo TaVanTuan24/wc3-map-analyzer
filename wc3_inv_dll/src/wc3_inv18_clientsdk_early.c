@@ -1,4 +1,4 @@
-/* WC3_Inv18 v8.49 OPT-IN "early hook" via ClientSdk.dll proxy (Warcraft III 1.31.1.12164 x86).
+/* WC3_Inv18 v8.50 OPT-IN "early hook" via ClientSdk.dll proxy (Warcraft III 1.31.1.12164 x86).
 
    WHY: the exe .text is encrypted/packed on disk; an obfuscated TLS callback decrypts it at startup,
    then the game SELF-REMAPS its image (RemapPE anti-tamper) into anonymous MEM_MAPPED views whose
@@ -117,7 +117,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
         real_init();
         wchar_t ev[8]; DWORD n = GetEnvironmentVariableW(L"WC3INV18_EARLY_HOOK", ev, 8);
         int on = (n == 1 && ev[0] == L'1');
-        L("[early] ClientSdk proxy v8.49 nap: ClientSdk_orig.dll=%s, WC3INV18_EARLY_HOOK=%s",
+        L("[early] ClientSdk proxy v8.50 nap: ClientSdk_orig.dll=%s, WC3INV18_EARLY_HOOK=%s",
           g_real ? "ok" : "MISSING!", on ? "1 (BAT thu nghiem)" : "0/khong dat (mac dinh: chi chuyen tiep, nhu v8.48)");
         if (on) install_hook();
     }
