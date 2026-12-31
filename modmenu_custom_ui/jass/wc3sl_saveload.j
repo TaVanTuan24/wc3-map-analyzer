@@ -23,6 +23,8 @@ endfunction
 
 function wc3sl_OnSave takes nothing returns nothing
     set wc3mm_uiReady = false
+    // v8.56: khong de framehandle vao file save (handle cu sau khi tai = con tro treo -> crash); NfTick lay lai sau 1s
+    set wc3mm_nfSupplyF = null
     set wc3mm_saveGen = wc3mm_loadCount
     call TimerStart(CreateTimer(), 0.00, false, function wc3sl_SaveResume)
 endfunction
@@ -58,6 +60,9 @@ function wc3sl_Rebuild takes nothing returns nothing
     endif
     if wc3mm_kcReady then
         call ExecuteFunc("wc3kc_BuildUI")
+    endif
+    if wc3hi_ready then
+        call ExecuteFunc("wc3hi_Rebuild")
     endif
 
     call ExecuteFunc("wc3mm_InvDraw")
@@ -106,6 +111,10 @@ function wc3sl_OnLoaded takes nothing returns nothing
     // v8.45: Kho chung
     if wc3mm_kcReady then
         call ExecuteFunc("wc3sl_ResetKC")
+    endif
+    // v8.56: bang tim do an F11 (truoc day khong reset -> cham frame cu sau khi tai save)
+    if wc3hi_ready then
+        call ExecuteFunc("wc3sl_ResetHI")
     endif
 
     if wc3mm_uiRebuildTimer != null then

@@ -743,6 +743,10 @@ endfunction
 // 0.10 s (dong bo): dong trang phim tat khi menu khac mo; ve lai trang thai DLL
 function wc3qol_HkTick takes nothing returns nothing
     local integer i = 0
+    // v8.56: timer luu trong save -> khong cham frame F5 truoc khi UI dung lai sau khi tai
+    if not wc3mm_uiReady then
+        return
+    endif
     loop
         exitwhen i >= bj_MAX_PLAYERS
         if wc3qol_hkOpen[i] then

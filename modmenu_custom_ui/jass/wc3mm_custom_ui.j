@@ -2082,7 +2082,7 @@ function wc3mm_NfHud takes nothing returns nothing
     local string want
     local integer cap
     local integer ceil
-    if f == null or not wc3mm_NfHuman(pid) then
+    if f == null or not wc3mm_uiReady or not wc3mm_NfHuman(pid) then
         return
     endif
     if not wc3mm_nfOff[pid] then
@@ -2107,7 +2107,7 @@ endfunction
 function wc3mm_NfTick takes nothing returns nothing
     local integer i = 0
     // v8.51: lay frame (moi may deu chay NfTick -> dong bo handle, khong lech)
-    if wc3mm_nfSupplyF == null then
+    if wc3mm_nfSupplyF == null and wc3mm_uiReady then
         set wc3mm_nfSupplyF = BlzGetFrameByName("ResourceBarSupplyText", 0)
     endif
     loop
@@ -6483,6 +6483,8 @@ endfunction
 
 function wc3sl_ResetMM takes nothing returns nothing
     local integer i
+    // v8.56: framehandle cu (luu trong save) khong dung duoc sau khi tai -> crash ACCESS_VIOLATION o NfHud 0.03s
+    set wc3mm_nfSupplyF = null
     if wc3mm_uiMenuTimer != null then
         call DestroyTimer(wc3mm_uiMenuTimer)
         set wc3mm_uiMenuTimer = null

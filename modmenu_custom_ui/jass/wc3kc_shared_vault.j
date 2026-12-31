@@ -1988,6 +1988,10 @@ endfunction
 // dong Kho chung khi F7 / F8 / Balo / Kho Unit cua map mo
 function wc3kc_Tick takes nothing returns nothing
     local integer i = 0
+    // v8.56: khong cham frame Kho chung truoc khi UI dung lai sau khi tai save
+    if not wc3mm_uiReady then
+        return
+    endif
     loop
         exitwhen i >= bj_MAX_PLAYERS
         if wc3kc_open[i] and (wc3mm_open[i] or wc3mm_bpOpen[i] or wc3uv_open[i] or wc3mm_cgOpen[i] or not wc3mm_kcOn[i]) then

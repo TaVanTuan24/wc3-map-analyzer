@@ -16,6 +16,7 @@
     integer wc3hi_n = 0
     integer wc3hi_status = 0
     integer wc3hi_loadIdx = 0
+    integer wc3hi_retry = 0
     boolean wc3hi_loading = false
     boolean wc3hi_loaded = false
     integer array wc3hi_srcKind
@@ -94,3 +95,5 @@
     framehandle wc3hi_selName = null
     framehandle wc3hi_selInfo = null
     framehandle wc3hi_body = null
+    // v8.56: module da khoi tao (wc3hi_Init) -> save/load reset + dung lai UI giong cac bang khac
+    boolean wc3hi_ready = false

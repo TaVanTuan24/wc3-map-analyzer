@@ -304,7 +304,7 @@ function wc3hi_RenderDetail takes nothing returns nothing
     call BlzFrameSetTexture(wc3hi_selIcon, wc3hi_Icon(wc3hi_itemRaw[rec]), 0, true)
     call BlzFrameSetVisible(wc3hi_selIcon, true)
     call BlzFrameSetText(wc3hi_selName, "|cffffd700" + GetObjectName(wc3hi_itemRaw[rec]) + "|r")
-    set info = "Nguồn: |cffffffff" + GetObjectName(wc3hi_srcRaw[rec]) + "|r · Cách " + I2S(R2I(SquareRoot(dx * dx + dy * dy)))
+    set info = "Nguồn: |cffffffff" + GetObjectName(wc3hi_srcRaw[rec]) + "|r · Cách " + I2S(R2I(SquareRoot(dx * dx + dy * dy) / 128.0))
     if dead then
         set info = info + "  |cffff5050(đã phá)|r"
     endif
@@ -315,6 +315,9 @@ endfunction
 
 function wc3hi_HideRows takes integer from returns nothing
     local integer k = from
+    if not wc3hi_uiBuilt then
+        return
+    endif
     loop
         exitwhen k >= wc3hi_SLOTS
         call BlzFrameSetVisible(wc3hi_sIcon[k], false)
@@ -473,6 +476,10 @@ function wc3hi_OnClick takes nothing returns nothing
     local framehandle f = BlzGetTriggerFrame()
     local integer act = LoadInteger(wc3mm_ht, GetHandleId(f), 1)
     local integer rec
+    if not wc3hi_uiBuilt then
+        set f = null
+        return
+    endif
     call BlzFrameSetEnable(f, false)
     call BlzFrameSetEnable(f, true)
     if act == 1 then
@@ -568,6 +575,30 @@ function wc3hi_BuildUI takes nothing returns nothing
     set wc3hi_uiBuilt = true
 endfunction
 
+// v8.56: dau van tay map cho DLL (khu vuc choi ban dau = SetCameraBounds trong main + start location 0) de DLL
+// chon dung chapter trong campaign .w3n va bo qua map khac dang mo. Gia tri + 2^23, gui 3 byte qua 7826200+b.
+function wc3hi_SendVal takes integer slot, real r returns nothing
+    local integer v = R2I(r) + 8388608
+    if v < 0 then
+        set v = 0
+    endif
+    call wc3hi_Bridge(7826101 + slot)
+    call wc3hi_Bridge(7826200 + v / 65536)
+    call wc3hi_Bridge(7826200 + ModuloInteger(v / 256, 256))
+    call wc3hi_Bridge(7826200 + ModuloInteger(v, 256))
+endfunction
+
+function wc3hi_SendFp takes nothing returns nothing
+    call wc3hi_Bridge(7826100)
+    call wc3hi_SendVal(0, GetRectMinX(bj_mapInitialPlayableArea))
+    call wc3hi_SendVal(1, GetRectMinY(bj_mapInitialPlayableArea))
+    call wc3hi_SendVal(2, GetRectMaxX(bj_mapInitialPlayableArea))
+    call wc3hi_SendVal(3, GetRectMaxY(bj_mapInitialPlayableArea))
+    call wc3hi_SendVal(4, GetStartLocationX(0))
+    call wc3hi_SendVal(5, GetStartLocationY(0))
+    call wc3hi_Bridge(7826110)
+endfunction
+
 function wc3hi_ReadChunk takes nothing returns nothing
     local integer st = wc3hi_Bridge(7826001)
     local integer i = 0
@@ -576,7 +607,20 @@ function wc3hi_ReadChunk takes nothing returns nothing
     if st == 1 then
         return
     endif
-    if st == 3 then
+    // v8.56: DLL chua bat (marker match den sau, vd ngay sau khi tai save) hoac vua reset tran -> gui lai dau van tay + lenh doc
+    if st == 0 and wc3hi_retry < 80 then
+        // DLL reset giua chung -> doc lai tu ban ghi 0
+        set wc3hi_loadIdx = 0
+        set wc3hi_retry = wc3hi_retry + 1
+        if ModuloInteger(wc3hi_retry, 10) == 0 then
+            call wc3hi_SendFp()
+            set wc3hi_status = wc3hi_Bridge(7826000)
+        endif
+        return
+    endif
+    // v8.56: het luot thu ma DLL van chua tra loi -> bao loi (status 3), khong coi la danh sach rong
+    if st == 3 or st == 0 then
+        set wc3hi_status = 3
         set wc3hi_loading = false
         set wc3hi_loaded = false
         call PauseTimer(wc3hi_loadTmr)
@@ -606,7 +650,9 @@ function wc3hi_ReadChunk takes nothing returns nothing
         set wc3hi_loaded = true
         set wc3hi_loading = false
         call PauseTimer(wc3hi_loadTmr)
-        call wc3hi_Render()
+        if wc3mm_uiReady then
+            call wc3hi_Render()
+        endif
     endif
 endfunction
 
@@ -616,6 +662,8 @@ function wc3hi_StartLoad takes nothing returns nothing
     endif
     set wc3hi_loading = true
     set wc3hi_loadIdx = 0
+    set wc3hi_retry = 0
+    call wc3hi_SendFp()
     set wc3hi_status = wc3hi_Bridge(7826000)
     if wc3hi_loadTmr == null then
         set wc3hi_loadTmr = CreateTimer()
@@ -628,13 +676,16 @@ function wc3hi_Toggle takes integer pid returns nothing
     if wc3hi_open[pid] then
         call wc3hi_StartLoad()
     endif
-    if GetLocalPlayer() == Player(pid) then
+    // v8.56: sau khi tai save, frame cu khong con -> chi cham frame khi UI da dung lai
+    if wc3hi_uiBuilt and wc3mm_uiReady and GetLocalPlayer() == Player(pid) then
         if not wc3hi_open[pid] then
             call wc3hi_HideRows(0)
         endif
         call BlzFrameSetVisible(wc3hi_panel, wc3hi_open[pid])
     endif
-    call wc3hi_Render()
+    if wc3mm_uiReady then
+        call wc3hi_Render()
+    endif
 endfunction
 
 function wc3hi_OnKey takes nothing returns nothing
@@ -687,6 +738,93 @@ function wc3hi_OnChat takes nothing returns nothing
 endfunction
 
 function wc3hi_RenderTick takes nothing returns nothing
+    // v8.56: timer duoc luu trong save -> sau khi tai co the chay truoc wc3sl_ResetHI; chi ve khi UI da dung lai
+    if not wc3mm_uiReady then
+        return
+    endif
+    call wc3hi_Render()
+endfunction
+
+function wc3hi_MkTrigs takes nothing returns nothing
+    set wc3hi_clickTrig = CreateTrigger()
+    set wc3hi_hoverTrig = CreateTrigger()
+    call TriggerAddAction(wc3hi_clickTrig, function wc3hi_OnClick)
+    call TriggerAddAction(wc3hi_hoverTrig, function wc3hi_OnHover)
+endfunction
+
+// v8.56: tai save -> frame cua bang F11 khong con (frame khong duoc luu trong save). Truoc day wc3hi khong nam trong
+// wc3sl_OnLoaded/wc3sl_Rebuild nen timer 0.75 s / F11 / re chuot cham framehandle cu ngay sau khi load.
+// Reset (goi trong wc3sl_OnLoaded) quen moi framehandle + trigger frame; wc3hi_Rebuild (trong wc3sl_Rebuild) dung lai.
+function wc3sl_ResetHI takes nothing returns nothing
+    local integer k = 0
+    set wc3hi_uiBuilt = false
+    if wc3hi_clickTrig != null then
+        call DestroyTrigger(wc3hi_clickTrig)
+        set wc3hi_clickTrig = null
+    endif
+    if wc3hi_hoverTrig != null then
+        call DestroyTrigger(wc3hi_hoverTrig)
+        set wc3hi_hoverTrig = null
+    endif
+    loop
+        exitwhen k >= wc3hi_SLOTS
+        set wc3hi_sBg[k] = null
+        set wc3hi_sIcon[k] = null
+        set wc3hi_sBtn[k] = null
+        set wc3hi_sSel[k] = null
+        set wc3hi_sDist[k] = null
+        set wc3hi_slotRec[k] = -1
+        set wc3hi_slotDead[k] = false
+        set k = k + 1
+    endloop
+    set wc3hi_hovSlot = -1
+    set wc3hi_tmpF = null
+    set wc3hi_par = null
+    set wc3hi_panel = null
+    set wc3hi_bg = null
+    set wc3hi_bg2 = null
+    set wc3hi_title = null
+    set wc3hi_hint = null
+    set wc3hi_hdrName = null
+    set wc3hi_hdrSrc = null
+    set wc3hi_hdrDist = null
+    set wc3hi_hdrLine = null
+    set wc3hi_msg = null
+    set wc3hi_info = null
+    set wc3hi_prevBtn = null
+    set wc3hi_nextBtn = null
+    set wc3hi_filterBtn = null
+    set wc3hi_sortBtn = null
+    set wc3hi_closeBtn = null
+    set wc3hi_selIcon = null
+    set wc3hi_selName = null
+    set wc3hi_selInfo = null
+    set wc3hi_body = null
+    // DLL bat dau tran moi sau khi tai: viec doc dang do (hoac loi) phai bat dau lai o lan mo F11 sau
+    if not wc3hi_loaded or wc3hi_status == 3 then
+        if wc3hi_loadTmr != null then
+            call PauseTimer(wc3hi_loadTmr)
+        endif
+        set wc3hi_loading = false
+        set wc3hi_loaded = false
+        set wc3hi_status = 0
+        set wc3hi_loadIdx = 0
+    endif
+endfunction
+
+function wc3hi_Rebuild takes nothing returns nothing
+    local integer pid = GetPlayerId(GetLocalPlayer())
+    if wc3hi_uiBuilt then
+        return
+    endif
+    call wc3hi_MkTrigs()
+    call wc3hi_BuildUI()
+    if wc3hi_open[pid] then
+        call BlzFrameSetVisible(wc3hi_panel, true)
+        if not wc3hi_loaded then
+            call wc3hi_StartLoad()
+        endif
+    endif
     call wc3hi_Render()
 endfunction
 
@@ -694,12 +832,9 @@ function wc3hi_Init takes nothing returns nothing
     local trigger kk = CreateTrigger()
     local trigger cc = CreateTrigger()
     local integer i = 0
-    set wc3hi_clickTrig = CreateTrigger()
-    set wc3hi_hoverTrig = CreateTrigger()
+    call wc3hi_MkTrigs()
     set wc3hi_rc = Rect(0.0, 0.0, 1.0, 1.0)
     set wc3hi_grp = CreateGroup()
-    call TriggerAddAction(wc3hi_clickTrig, function wc3hi_OnClick)
-    call TriggerAddAction(wc3hi_hoverTrig, function wc3hi_OnHover)
     loop
         exitwhen i >= bj_MAX_PLAYERS
         call BlzTriggerRegisterPlayerKeyEvent(kk, Player(i), OSKEY_F11, 0, true)
@@ -721,6 +856,7 @@ function wc3hi_Init takes nothing returns nothing
     call TriggerAddAction(kk, function wc3hi_OnKey)
     call TriggerAddAction(cc, function wc3hi_OnChat)
     call wc3hi_BuildUI()
+    set wc3hi_ready = true
     set wc3hi_rndTmr = CreateTimer()
     call TimerStart(wc3hi_rndTmr, 0.75, true, function wc3hi_RenderTick)
     set kk = null

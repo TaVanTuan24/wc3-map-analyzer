@@ -2019,80 +2019,182 @@ static HANDLE g_ds_th;
 static volatile LONG g_ds_started;
 static char g_ds_method = 'X';
 typedef DWORD (WINAPI *gfpnbh_t)(HANDLE, LPWSTR, DWORD, DWORD);
+static void scpy_ds(char *d, const char *s, size_t n){ size_t i=0; if(!n) return; for(; s[i] && i<n-1; i++) d[i]=s[i]; d[i]=0; }
 static void ds_wcpy(wchar_t *d, const wchar_t *s, int n){ int i=0; if(n<=0) return; for(; s[i] && i<n-1; i++) d[i]=s[i]; d[i]=0; }
-static int ds_read_file_w(const wchar_t *path, unsigned char **out, size_t *outlen){
-    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    LARGE_INTEGER sz; unsigned char *buf; DWORD got; size_t done = 0, total;
-    if (h == INVALID_HANDLE_VALUE) return 0;
-    if (!GetFileSizeEx(h, &sz) || sz.QuadPart <= 0 || sz.QuadPart > 0x10000000){ CloseHandle(h); return 0; }
-    total = (size_t)sz.QuadPart;
-    buf = (unsigned char*)malloc(total);
-    if (!buf){ CloseHandle(h); return 0; }
-    while (done < total){
-        DWORD want = (DWORD)((total - done > 0x100000) ? 0x100000 : (total - done));
-        if (!ReadFile(h, buf + done, want, &got, NULL) || got == 0){ free(buf); CloseHandle(h); return 0; }
-        done += got;
+static int ds_win_read(void *ctx, unsigned long long off, void *dst, unsigned n){
+    HANDLE h = (HANDLE)ctx; unsigned char *p = (unsigned char*)dst;
+    while (n){
+        OVERLAPPED ov; DWORD want = n > 0x400000 ? 0x400000 : n, got = 0;
+        memset(&ov, 0, sizeof ov); ov.Offset = (DWORD)off; ov.OffsetHigh = (DWORD)(off >> 32);
+        if (!ReadFile(h, p, want, &got, &ov) || got == 0) return 1;
+        p += got; off += got; n -= got;
     }
-    CloseHandle(h); *out = buf; *outlen = total; return 1;
+    return 0;
 }
-static int ds_path_is_map(const wchar_t *p){
+static int ds_path_ext(const wchar_t *p){   /* 1 = .w3x/.w3m map, 2 = .w3n campaign, 0 = other */
     const wchar_t *dot = wcsrchr(p, L'.');
-    return dot && (_wcsicmp(dot, L".w3x")==0 || _wcsicmp(dot, L".w3m")==0);
+    if (!dot) return 0;
+    if (_wcsicmp(dot, L".w3x")==0 || _wcsicmp(dot, L".w3m")==0) return 1;
+    if (_wcsicmp(dot, L".w3n")==0) return 2;
+    return 0;
 }
-static int ds_find_map_handleA(wchar_t *out, int cap){
+#define DS_MAXCAND 24
+static wchar_t g_ds_cand[DS_MAXCAND][MAX_PATH]; static char g_ds_cand_m[DS_MAXCAND]; static int g_ds_ncand;
+static void ds_cand_add(const wchar_t *p, char method){
+    int k; const wchar_t *q = p;
+    if (!p || !p[0] || !ds_path_ext(p) || g_ds_ncand >= DS_MAXCAND) return;
+    if (wcsncmp(q, L"\\\\?\\", 4) == 0) q += 4;
+    if (wcslen(q) >= MAX_PATH) return;
+    for (k = 0; k < g_ds_ncand; k++) if (_wcsicmp(g_ds_cand[k], q) == 0) return;
+    ds_wcpy(g_ds_cand[g_ds_ncand], q, MAX_PATH); g_ds_cand_m[g_ds_ncand] = method; g_ds_ncand++;
+}
+static void ds_find_handles(void){
     static gfpnbh_t gf; static int tried; DWORD_PTR hv;
     if (!tried){ tried=1; { HMODULE k=GetModuleHandleW(L"kernel32.dll"); gf = k ? (gfpnbh_t)(void*)GetProcAddress(k, "GetFinalPathNameByHandleW") : NULL; } }
-    if (!gf) return 0;
+    if (!gf) return;
     for (hv = 4; hv < 0x10000; hv += 4){
         HANDLE h = (HANDLE)hv; wchar_t p[1024]; DWORD n;
         if (GetFileType(h) != FILE_TYPE_DISK) continue;
         n = gf(h, p, 1023, 0);
         if (n == 0 || n >= 1023) continue;
-        if (ds_path_is_map(p)){ ds_wcpy(out, p, cap); return 1; }
+        ds_cand_add(p, ds_path_ext(p) == 2 ? 'N' : 'A');
     }
-    return 0;
 }
-static int ds_find_map_cmdline(wchar_t *out, int cap){
-    const wchar_t *cl = GetCommandLineW(); const wchar_t *q;
-    if (!cl) return 0;
-    q = wcsstr(cl, L"-loadfile"); if (!q) return 0;
+static void ds_find_cmdline(void){
+    wchar_t out[MAX_PATH]; const wchar_t *cl = GetCommandLineW(); const wchar_t *q;
+    if (!cl) return;
+    q = wcsstr(cl, L"-loadfile"); if (!q) return;
     q += 9; while (*q==L' '||*q==L'\t') q++;
-    if (*q==L'"'){ const wchar_t *e; q++; e=wcschr(q, L'"'); if(!e) return 0; { int len=(int)(e-q); if(len<=0||len>=cap) return 0; { int i; for(i=0;i<len;i++) out[i]=q[i]; out[len]=0; } } }
-    else { int i=0; while (q[i] && q[i]!=L' ' && i<cap-1){ out[i]=q[i]; i++; } out[i]=0; if(i==0) return 0; }
-    return ds_path_is_map(out);
+    if (*q==L'"'){ const wchar_t *e; q++; e=wcschr(q, L'"'); if(!e) return; { int len=(int)(e-q), i; if(len<=0||len>=MAX_PATH) return; for(i=0;i<len;i++) out[i]=q[i]; out[len]=0; } }
+    else { int i=0; while (q[i] && q[i]!=L' ' && i<MAX_PATH-1){ out[i]=q[i]; i++; } out[i]=0; if(i==0) return; }
+    if (out[0] && out[1] != L':' && out[0] != L'\\'){   /* relative to the game root (x86\..) */
+        wchar_t full[MAX_PATH], *sl; GetModuleFileNameW(NULL, full, MAX_PATH);
+        sl = wcsrchr(full, L'\\'); if (sl) *sl = 0; sl = wcsrchr(full, L'\\'); if (sl) *sl = 0;
+        if (wcslen(full) + wcslen(out) + 2 < MAX_PATH){ wcscat(full, L"\\"); wcscat(full, out); ds_cand_add(full, 'B'); }
+        GetModuleFileNameW(NULL, full, MAX_PATH); sl = wcsrchr(full, L'\\'); if (sl) *sl = 0;
+        if (wcslen(full) + wcslen(out) + 2 < MAX_PATH){ wcscat(full, L"\\"); wcscat(full, out); ds_cand_add(full, 'B'); }
+    } else ds_cand_add(out, 'B');
 }
-static DWORD WINAPI ds_worker(LPVOID unused){
-    wchar_t path[1024]; unsigned char *buf=NULL; size_t blen=0; char *j=NULL; size_t n=0;
-    ds_record *recs=NULL; int cnt=0, nf=0, ns=0, rc, got;
-    (void)unused;
-    got = ds_find_map_handleA(path, 1024); if (got) g_ds_method='A';
-    if (!got){ got = ds_find_map_cmdline(path, 1024); if (got) g_ds_method='B'; }
-    if (!got){ g_ds_method='X'; g_ds_status=3; L("[dropscan] map path not found (A+B) -> unreadable"); return 0; }
-    if (!ds_read_file_w(path, &buf, &blen)){ g_ds_status=3; L("[dropscan] method=%c cannot open map file -> unreadable", g_ds_method); return 0; }
-    rc = ds_extract_j_from_mpq(buf, blen, &j, &n); free(buf);
-    if (rc){ g_ds_status=3; L("[dropscan] method=%c war3map.j extract rc=%d -> unreadable", g_ds_method, rc); return 0; }
+static void ds_scan_dir(const wchar_t *dir){
+    wchar_t pat[MAX_PATH]; WIN32_FIND_DATAW fd; HANDLE fh;
+    if (wcslen(dir) + 8 >= MAX_PATH) return;
+    _snwprintf(pat, MAX_PATH - 1, L"%ls\\*.w3n", dir); pat[MAX_PATH - 1] = 0;
+    fh = FindFirstFileW(pat, &fd); if (fh == INVALID_HANDLE_VALUE) return;
+    do { wchar_t full[MAX_PATH]; if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+         if (wcslen(dir) + wcslen(fd.cFileName) + 2 >= MAX_PATH) continue;
+         _snwprintf(full, MAX_PATH - 1, L"%ls\\%ls", dir, fd.cFileName); full[MAX_PATH - 1] = 0; ds_cand_add(full, 'C');
+    } while (FindNextFileW(fh, &fd));
+    FindClose(fh);
+}
+static void ds_find_campaign_dirs(void){
+    typedef HRESULT (WINAPI *sgkfp2_t)(const GUID *, DWORD, HANDLE, PWSTR *);
+    static const GUID docs_id = {0xFDD39AD0, 0x238F, 0x46AF, {0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7}};
+    wchar_t d[MAX_PATH], *sl; HMODULE sh = LoadLibraryW(L"shell32.dll");
+    if (sh){ sgkfp2_t f = (sgkfp2_t)(void*)GetProcAddress(sh, "SHGetKnownFolderPath"); PWSTR p = NULL;
+        if (f && f(&docs_id, 0, NULL, &p) == S_OK && p){ if (wcslen(p) + 32 < MAX_PATH){ _snwprintf(d, MAX_PATH - 1, L"%ls\\Warcraft III\\Campaigns", p); d[MAX_PATH-1]=0; ds_scan_dir(d); }
+            { HMODULE ole = LoadLibraryW(L"ole32.dll"); typedef void (WINAPI *ctf_t)(LPVOID); ctf_t ctf = ole ? (ctf_t)(void*)GetProcAddress(ole, "CoTaskMemFree") : NULL; if (ctf) ctf(p); } } }
+    GetModuleFileNameW(NULL, d, MAX_PATH); sl = wcsrchr(d, L'\\'); if (sl) *sl = 0;
+    if (wcslen(d) + 12 < MAX_PATH){ wchar_t x[MAX_PATH]; _snwprintf(x, MAX_PATH - 1, L"%ls\\Campaigns", d); x[MAX_PATH-1]=0; ds_scan_dir(x); }
+    sl = wcsrchr(d, L'\\'); if (sl){ *sl = 0; if (wcslen(d) + 12 < MAX_PATH){ wchar_t x[MAX_PATH]; _snwprintf(x, MAX_PATH - 1, L"%ls\\Campaigns", d); x[MAX_PATH-1]=0; ds_scan_dir(x); } }
+}
+/* v8.56 map fingerprint sent by JASS before 7826000 (initial playable area + start location 0) */
+static ds_fp g_ds_want; static volatile LONG g_ds_fp_ok; static int g_ds_slot = -1, g_ds_nb; static long g_ds_acc;
+static double g_ds_slots[6]; static int g_ds_slotset[6];
+static volatile LONG g_ds_gen;
+static char g_ds_chosen[260];
+static int ds_try_candidate(int k, const ds_fp *want, char **j, size_t *n){
+    HANDLE h = CreateFileW(g_ds_cand[k], GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    LARGE_INTEGER sz; ds_reader r; int rc, kind = ds_path_ext(g_ds_cand[k]);
+    *j = NULL; *n = 0;
+    if (h == INVALID_HANDLE_VALUE){ L("[dropscan] cand %d (%c) cannot open (err %lu)", k, g_ds_cand_m[k], GetLastError()); return 1; }
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart <= 0){ CloseHandle(h); return 1; }
+    r.read = ds_win_read; r.ctx = (void*)h; r.base = 0; r.size = (unsigned long long)sz.QuadPart;
+    if (kind == 2){
+        int nm = 0, nmt = 0;
+        if (!want->have_bounds){ CloseHandle(h); L("[dropscan] cand %d (%c) campaign but no map fingerprint from JASS -> skip", k, g_ds_cand_m[k]); return 1; }
+        rc = ds_campaign_pick_j(&r, want, j, n, g_ds_chosen, sizeof g_ds_chosen, &nm, &nmt);
+        L("[dropscan] cand %d (%c) campaign %ls: %d maps, %d match -> rc=%d chapter '%s'", k, g_ds_cand_m[k], wcsrchr(g_ds_cand[k], L'\\') ? wcsrchr(g_ds_cand[k], L'\\') + 1 : g_ds_cand[k], nm, nmt, rc, g_ds_chosen);
+    } else {
+        ds_fp fp; rc = ds_archive_read_j(&r, j, n, &fp);
+        if (rc == 0 && want->have_bounds && !ds_fp_match(&fp, want)){
+            L("[dropscan] cand %d (%c) map %ls: fingerprint mismatch (map %.0f,%.0f..%.0f,%.0f) -> not the map being played", k, g_ds_cand_m[k], wcsrchr(g_ds_cand[k], L'\\') ? wcsrchr(g_ds_cand[k], L'\\') + 1 : g_ds_cand[k], fp.minx, fp.miny, fp.maxx, fp.maxy);
+            free(*j); *j = NULL; *n = 0; rc = 70;
+        } else if (rc) L("[dropscan] cand %d (%c) war3map.j extract rc=%d", k, g_ds_cand_m[k], rc);
+        else { char nm[260]; WideCharToMultiByte(CP_UTF8, 0, wcsrchr(g_ds_cand[k], L'\\') ? wcsrchr(g_ds_cand[k], L'\\') + 1 : g_ds_cand[k], -1, nm, sizeof nm, NULL, NULL); scpy_ds(g_ds_chosen, nm, sizeof g_ds_chosen); }
+    }
+    CloseHandle(h);
+    return rc;
+}
+static DWORD WINAPI ds_worker(LPVOID param){
+    LONG gen = (LONG)(LONG_PTR)param; char *j = NULL; size_t n = 0; ds_record *recs = NULL;
+    int cnt = 0, nf = 0, ns = 0, rc = 1, k, used = -1; ds_fp want; DWORD t0 = GetTickCount();
+    want = g_ds_want; if (!g_ds_fp_ok) memset(&want, 0, sizeof want);
+    g_ds_ncand = 0; g_ds_chosen[0] = 0;
+    ds_find_handles();
+    ds_find_cmdline();
+    if (want.have_bounds) ds_find_campaign_dirs();   /* save loaded from the menu: campaign file may not be open */
+    if (want.have_bounds) L("[dropscan] fingerprint %.0f,%.0f..%.0f,%.0f start0 %s%.0f,%.0f; %d candidate file(s)", want.minx, want.miny, want.maxx, want.maxy, want.have_start ? "" : "(none) ", want.sx, want.sy, g_ds_ncand);
+    else L("[dropscan] no fingerprint from JASS; %d candidate file(s)", g_ds_ncand);
+    /* open .w3x/.w3m handles first, then open .w3n, then -loadfile, then campaign folders */
+    { static const char order[4] = {'A','N','B','C'}; int o;
+      for (o = 0; o < 4 && used < 0; o++) for (k = 0; k < g_ds_ncand && used < 0; k++){
+          if (g_ds_cand_m[k] != order[o]) continue;
+          if (ds_try_candidate(k, &want, &j, &n) == 0) used = k;
+      } }
+    if (used < 0){
+        if (gen == g_ds_gen){ g_ds_method = 'X'; g_ds_status = 3; }
+        L("[dropscan] map not found among %d candidate(s) -> unreadable (%lu ms)", g_ds_ncand, GetTickCount() - t0); return 0;
+    }
     rc = ds_parse_j(j, n, &recs, &cnt, &nf, &ns); free(j);
-    if (rc){ if (recs) ds_free(recs); g_ds_status=3; L("[dropscan] parse rc=%d -> unreadable", rc); return 0; }
+    if (rc){ if (recs) ds_free(recs); if (gen == g_ds_gen) g_ds_status = 3; L("[dropscan] parse rc=%d -> unreadable", rc); return 0; }
+    if (gen != g_ds_gen){ ds_free(recs); L("[dropscan] result dropped (match changed while scanning)"); return 0; }
+    g_ds_method = g_ds_cand_m[used];
     g_ds_recs = recs; MemoryBarrier(); g_ds_count = cnt; MemoryBarrier();
     g_ds_status = (cnt > 0) ? 2 : 4;
-    L("[dropscan] method=%c ok: fns=%d sources=%d exact=%d", g_ds_method, nf, ns, cnt);
+    L("[dropscan] method=%c ok: map '%s' fns=%d sources=%d exact=%d (%lu ms)", g_ds_method, g_ds_chosen, nf, ns, cnt, GetTickCount() - t0);
     return 0;
 }
 static void ds_start(void){
     if (InterlockedCompareExchange(&g_ds_started, 1, 0) != 0) return;
+    if (g_ds_th){ CloseHandle(g_ds_th); g_ds_th = NULL; }
     g_ds_cursor = 0; g_ds_status = 1; MemoryBarrier();
-    g_ds_th = CreateThread(NULL, 0, ds_worker, NULL, 0, NULL);
+    g_ds_th = CreateThread(NULL, 0, ds_worker, (LPVOID)(LONG_PTR)g_ds_gen, 0, NULL);
     if (!g_ds_th){ g_ds_status = 3; }
 }
-static void ds_match_begin(void){ g_ds_started=0; g_ds_status=0; g_ds_cursor=0; g_ds_count=0; g_ds_method='X'; }
+static void crash_rearm(void);   /* v8.56b */
+static void crash_unarm(void);   /* v8.56b: go VEH truoc khi DLL unload */
+static void ds_match_begin(void){ InterlockedIncrement(&g_ds_gen); g_ds_started=0; g_ds_status=0; g_ds_cursor=0; g_ds_count=0; g_ds_method='X'; g_ds_fp_ok=0; g_ds_slot=-1; }
 static void ds_end(void){
-    if (g_ds_th){ WaitForSingleObject(g_ds_th, 3000); CloseHandle(g_ds_th); g_ds_th = NULL; }
-    if (g_ds_recs){ ds_free(g_ds_recs); g_ds_recs = NULL; }
-    g_ds_count=0; g_ds_cursor=0; g_ds_status=0; g_ds_started=0;
+    InterlockedIncrement(&g_ds_gen);
+    if (g_ds_th){ if (WaitForSingleObject(g_ds_th, 3000) != WAIT_OBJECT_0) L("[dropscan] worker still busy at match end (result will be discarded)"); CloseHandle(g_ds_th); g_ds_th = NULL; }
+    if (g_ds_recs){ ds_record *r = g_ds_recs; g_ds_count = 0; g_ds_recs = NULL; MemoryBarrier(); ds_free(r); }
+    g_ds_count=0; g_ds_cursor=0; g_ds_status=0; g_ds_started=0; g_ds_fp_ok=0;
+}
+/* JASS -> DLL fingerprint: 7826100 reset, 7826101..106 select slot, 7826200+b push byte (3 bytes, value + 2^23), 7826110 commit */
+static u32 ds_fp_code(u32 code){
+    /* v8.56: lan doc truoc loi (status 3) -> cho phep 7826000 chay lai voi dau van tay moi */
+    if (code == 7826100 && g_ds_status == 3 && (!g_ds_th || WaitForSingleObject(g_ds_th, 0) == WAIT_OBJECT_0)) g_ds_started = 0;
+    if (code == 7826100){ int i; for (i = 0; i < 6; i++){ g_ds_slotset[i] = 0; g_ds_slots[i] = 0; } g_ds_slot = -1; g_ds_fp_ok = 0; return 1u; }
+    if (code >= 7826101 && code <= 7826106){ g_ds_slot = (int)(code - 7826101); g_ds_acc = 0; g_ds_nb = 0; return 1u; }
+    if (code >= 7826200 && code <= 7826455){
+        if (g_ds_slot < 0) return 0u;
+        g_ds_acc = g_ds_acc * 256 + (long)(code - 7826200); g_ds_nb++;
+        if (g_ds_nb == 3){ g_ds_slots[g_ds_slot] = (double)(g_ds_acc - 8388608L); g_ds_slotset[g_ds_slot] = 1; g_ds_slot = -1; }
+        return 1u;
+    }
+    if (code == 7826110){
+        ds_fp f; memset(&f, 0, sizeof f);
+        if (g_ds_slotset[0] && g_ds_slotset[1] && g_ds_slotset[2] && g_ds_slotset[3]){ f.have_bounds = 1; f.minx = g_ds_slots[0]; f.miny = g_ds_slots[1]; f.maxx = g_ds_slots[2]; f.maxy = g_ds_slots[3]; }
+        if (g_ds_slotset[4] && g_ds_slotset[5]){ f.have_start = 1; f.sx = g_ds_slots[4]; f.sy = g_ds_slots[5]; }
+        if (g_ds_started && g_ds_status == 1) return 0u;   /* worker already running with the old value */
+        g_ds_want = f; MemoryBarrier(); g_ds_fp_ok = f.have_bounds; return (u32)f.have_bounds;
+    }
+    return 0u;
 }
 static u32 ds_fourcc(const char *r){ return ((u32)(unsigned char)r[0]<<24)|((u32)(unsigned char)r[1]<<16)|((u32)(unsigned char)r[2]<<8)|(u32)(unsigned char)r[3]; }
 static u32 ds_bridge(u32 code){
     LONG c = g_ds_cursor, n = g_ds_count, st = g_ds_status;
+    if (code >= 7826100) return ds_fp_code(code);
     switch (code){
         case 7826000: ds_start(); return (u32)g_ds_status;
         case 7826001: return (u32)st;
@@ -2121,7 +2223,7 @@ static u32 ds_bridge(u32 code){
 
 static u32 bridge_query(LONG mode) {
     POINT pt; int W = 0, H = 0;
-    if (mode >= 7826000 && mode <= 7826099) return ds_bridge((u32)mode);
+    if (mode >= 7826000 && mode <= 7826499) return ds_bridge((u32)mode);   /* v8.56: + fingerprint codes */
     if (mode == BR_PING) return 8500;
     if (mode == BR_RCARD) return rcard_poll();
     if (mode == BR_LCARD) return lcard_poll();
@@ -2263,7 +2365,7 @@ static u32 CD h_UnitDropItemSlot(u32 u, u32 it, u32 s) { SYNC();
         return e && e->mode == 1;
     }
     if (!u && it && s == 7810) { price_query(it); g_mouse_poll_armed = BR_PRICE; return 0; }   /* v8.22 item sell price bridge */
-    if (!u && !it && s >= 7826000 && s <= 7826099) { g_mouse_poll_armed = (LONG)s; return 0; }   /* v8.53 hidden-item drop scanner bridge */
+    if (!u && !it && s >= 7826000 && s <= 7826499) { g_mouse_poll_armed = (LONG)s; return 0; }   /* v8.53 hidden-item drop scanner bridge; v8.56: + fingerprint 7826100..7826499 (truoc chi toi 7826099 -> JASS gui dau van tay bi bo qua) */
     if (!u && !it && s == 7771) { g_mouse_poll_armed = 1; return 0; }
     if (!u && !it && s >= 7771 && s <= 7799) g_hk_last_jass = GetTickCount();   /* v8.13: JASS alive (in a match) -> hotkeys may fire */
     if (!u && !it && s >= 7790 && s <= 7794) { g_mouse_poll_armed = BR_CURSOR + (LONG)(s - 7790); return 0; }   /* v8.5 cursor bridge; v8.10 7793 = right-click, v8.12 7794 = left-click on command card */
@@ -2631,6 +2733,7 @@ static int activate_match(uintptr_t ui, const char *why) {
     MemoryBarrier();
     g_match_active = 1;
     ds_match_begin();   /* v8.53 */
+    crash_rearm();      /* v8.56b */
     g_act_tick = GetTickCount(); MemoryBarrier(); g_first_tick_logged = 0;
     return 1;
 }
@@ -2712,6 +2815,7 @@ static unsigned long long marker_mtime(void) {
 }
 
 static void unload_self(const char *why) {
+    crash_unarm();
     L("[unload] %s -> FreeLibraryAndExitThread (nothing of wc3_inv18 stays in the game until the next match marker)", why);
     EnterCriticalSection(&g_lcs); if (g_log) { fclose(g_log); g_log = NULL; } LeaveCriticalSection(&g_lcs);
     FreeLibraryAndExitThread(g_self, 0);
@@ -2791,7 +2895,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.55 (v8.55: DLL = v8.54, bang tim do an F11 giao dien kieu Balo: luoi o item + cot chi tiet, re chuot = chi so item (JASS); v8.54: sua nhay so mau khi re chuot vao unit: engine danh dau an moi thanh mau 1-2 nhip khi dung lai danh sach preselect nhung van ve -> giu nguyen chu (truoc xoa trang = chop); thanh mau doi unit -> ve ngay so + mau cua unit moi thay vi de trong 1 nhip; v8.53: bang tim do an (Hidden Item Finder): DLL doc war3map.j tu file .w3x cua tran (MPQ, giai nen zlib) luc vao tran, parse bang roi do cua vat pha huy / don vi (toa do + ma item + %) bo drop ngau nhien (ChooseRandomItemEx), chay tren luong rieng, tra JASS qua cau 7826000+ (UnitDropItemSlot + UnitInventorySize); lay duong dan map bang (A) liet ke handle file .w3x dang mo cua tien trinh + (B) -loadfile; map ma hoa/khong doc duoc -> danh sach rong + bao loi, khong crash; [dropscan] method=; JASS panel F11 / -timdo: icon/ten/%/nguon/khoang cach, sap theo khoang cach, loc nguon da chet, bam dong -> lia camera + ping (cuc bo, an toan desync); v8.52: sua loi doi gioi han chon unit bao loi khi thoat mission roi vao lai dung map (het tran tra 19 hang so gioi han chon ve 0x00 thay vi byte goc 0x0C -> lan vao sau sel_check thay khac -> tu tat + bao loi); nay tra dung 0x0C va chan tuyet doi ghi gia tri < 12 vao code game; v8.51: sua nhay so mau tren dau unit (bam nham so/mau unit khac khi re/chon chuot do engine tai dung thanh mau; chi ve khi thanh mau gan on dinh dung unit, con lai tam de trong) + sua nhay HUD food (cap nhat lien tuc chi hien so dang dung); v8.50: doi so unit chon toi da trong tran giua 12 / 24 / 36 / 48 (nut F7 Tien ich xoay vong 12->24->36->48->12 + chat -sel 12|24|36|48, giu -sel24 tuong thich; JASS 7825000=24 / 7825001=tat / 7825002=trang thai / 7825012|024|036|048 = dat gioi han; DLL ghi 19 hang so engine theo gioi han va chay moi lenh theo dot 12 unit, so dot = ceil(gioi han/12); gioi han hieu luc = max cua cac nguoi choi that); mac dinh 24; khung chan dung van 12; v8.49: tuy chon thu nghiem 'early hook' (WC3INV18_EARLY_HOOK=1, mac dinh TAT = giong v8.48): proxy ClientSdk.dll nap truoc khi game tu remap .text, hook ntdll!NtCreateSection de bo co SEC_NO_CHANGE va noi rong max-protect cua section anh-sao-ma (size = SizeOfImage) len PAGE_EXECUTE_READWRITE, nho do code_wr cua select-24 / xay nhanh ghi duoc .text tren Windows that; KHONG bat lai remap nguy hiem cua v8.47; v8.48: remap .text disabled by default (v8.47 remapped .text crashed at match start: after remap .text is no longer IMAGE memory so DEP / RtlIsValidHandler reject SEH handlers); select-24 cleanly falls back to 12 with an in-game message when .text cannot be written; remap only with WC3INV18_REMAP=1 as a logged step-by-step experiment; v8.47: when the exe .text is a MEM_MAPPED view with max protect EXECUTE_READ (manual loader/packer) so no VirtualProtect can make it writable (error 87 / STATUS_SECTION_PROTECTION), remap that view to a private pagefile PAGE_EXECUTE_READWRITE section at the same base (suspend threads, copy, NtCreateSection/NtUnmapViewOfSection/NtMapViewOfSection, restore per-region protects) so select-24 / fast build / any .text patch can be written; per-method code_wr diagnostics; v8.46: DLL = v8.44, Kho chung JASS; v8.44: robust .text code writer - on Windows that refuse PAGE_EXECUTE_READWRITE (STATUS_SECTION_PROTECTION 0xC0000045 -> error 87) try TARGETS_NO_UPDATE / WRITECOPY / NtProtectVirtualMemory / PAGE_READWRITE before giving up and log which worked, shared by select-24 and fast build; v8.43: select up to 24 units - 19 engine selection constants 12 -> 24 + 6 order handlers run in batches of 12 via detours, JASS 7825000..7825002, write probe first, clean rollback + [sel] diag when code cannot be written, restored at match end; v8.42: no food limit - global food ceiling 0x1EAF2B0 -> 10000 on JASS request 7824000..7824002, restored when off / match end; v8.41: F5 action 9 = store selected units in Kho Unit (ACT_N 10); v8.40: Kho Unit carried across campaign chapters (JASS only); v8.39: native HP number colour by owner (local player HpColor, others their player colour, JASS 7823000+); v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.56 (v8.56: sua crash khi tai save (JASS: framehandle HUD food cu trong save -> NfHud 0.03s cham con tro treo; DLL khong lien quan), cau JASS->DLL nhan dau van tay 7826100..7826499, [crash] VEH dat lai dau chuoi moi tran; dropscan doc chapter trong campaign .w3n theo dau van tay map (camera bounds ban dau + start location 0 do JASS gui qua 7826100..7826455), ca khi load save tu menu (tim .w3n trong thu muc Campaigns), bo qua map khac dang mo (sai dau van tay), doc file MPQ ma hoa / scripts\\war3map.j, khong nap ca file; log [crash] (VEH chi ghi) + dong [exit] khi thoat binh thuong; v8.55: DLL = v8.54, bang tim do an F11 giao dien kieu Balo: luoi o item + cot chi tiet, re chuot = chi so item (JASS); v8.54: sua nhay so mau khi re chuot vao unit: engine danh dau an moi thanh mau 1-2 nhip khi dung lai danh sach preselect nhung van ve -> giu nguyen chu (truoc xoa trang = chop); thanh mau doi unit -> ve ngay so + mau cua unit moi thay vi de trong 1 nhip; v8.53: bang tim do an (Hidden Item Finder): DLL doc war3map.j tu file .w3x cua tran (MPQ, giai nen zlib) luc vao tran, parse bang roi do cua vat pha huy / don vi (toa do + ma item + %) bo drop ngau nhien (ChooseRandomItemEx), chay tren luong rieng, tra JASS qua cau 7826000+ (UnitDropItemSlot + UnitInventorySize); lay duong dan map bang (A) liet ke handle file .w3x dang mo cua tien trinh + (B) -loadfile; map ma hoa/khong doc duoc -> danh sach rong + bao loi, khong crash; [dropscan] method=; JASS panel F11 / -timdo: icon/ten/%/nguon/khoang cach, sap theo khoang cach, loc nguon da chet, bam dong -> lia camera + ping (cuc bo, an toan desync); v8.52: sua loi doi gioi han chon unit bao loi khi thoat mission roi vao lai dung map (het tran tra 19 hang so gioi han chon ve 0x00 thay vi byte goc 0x0C -> lan vao sau sel_check thay khac -> tu tat + bao loi); nay tra dung 0x0C va chan tuyet doi ghi gia tri < 12 vao code game; v8.51: sua nhay so mau tren dau unit (bam nham so/mau unit khac khi re/chon chuot do engine tai dung thanh mau; chi ve khi thanh mau gan on dinh dung unit, con lai tam de trong) + sua nhay HUD food (cap nhat lien tuc chi hien so dang dung); v8.50: doi so unit chon toi da trong tran giua 12 / 24 / 36 / 48 (nut F7 Tien ich xoay vong 12->24->36->48->12 + chat -sel 12|24|36|48, giu -sel24 tuong thich; JASS 7825000=24 / 7825001=tat / 7825002=trang thai / 7825012|024|036|048 = dat gioi han; DLL ghi 19 hang so engine theo gioi han va chay moi lenh theo dot 12 unit, so dot = ceil(gioi han/12); gioi han hieu luc = max cua cac nguoi choi that); mac dinh 24; khung chan dung van 12; v8.49: tuy chon thu nghiem 'early hook' (WC3INV18_EARLY_HOOK=1, mac dinh TAT = giong v8.48): proxy ClientSdk.dll nap truoc khi game tu remap .text, hook ntdll!NtCreateSection de bo co SEC_NO_CHANGE va noi rong max-protect cua section anh-sao-ma (size = SizeOfImage) len PAGE_EXECUTE_READWRITE, nho do code_wr cua select-24 / xay nhanh ghi duoc .text tren Windows that; KHONG bat lai remap nguy hiem cua v8.47; v8.48: remap .text disabled by default (v8.47 remapped .text crashed at match start: after remap .text is no longer IMAGE memory so DEP / RtlIsValidHandler reject SEH handlers); select-24 cleanly falls back to 12 with an in-game message when .text cannot be written; remap only with WC3INV18_REMAP=1 as a logged step-by-step experiment; v8.47: when the exe .text is a MEM_MAPPED view with max protect EXECUTE_READ (manual loader/packer) so no VirtualProtect can make it writable (error 87 / STATUS_SECTION_PROTECTION), remap that view to a private pagefile PAGE_EXECUTE_READWRITE section at the same base (suspend threads, copy, NtCreateSection/NtUnmapViewOfSection/NtMapViewOfSection, restore per-region protects) so select-24 / fast build / any .text patch can be written; per-method code_wr diagnostics; v8.46: DLL = v8.44, Kho chung JASS; v8.44: robust .text code writer - on Windows that refuse PAGE_EXECUTE_READWRITE (STATUS_SECTION_PROTECTION 0xC0000045 -> error 87) try TARGETS_NO_UPDATE / WRITECOPY / NtProtectVirtualMemory / PAGE_READWRITE before giving up and log which worked, shared by select-24 and fast build; v8.43: select up to 24 units - 19 engine selection constants 12 -> 24 + 6 order handlers run in batches of 12 via detours, JASS 7825000..7825002, write probe first, clean rollback + [sel] diag when code cannot be written, restored at match end; v8.42: no food limit - global food ceiling 0x1EAF2B0 -> 10000 on JASS request 7824000..7824002, restored when off / match end; v8.41: F5 action 9 = store selected units in Kho Unit (ACT_N 10); v8.40: Kho Unit carried across campaign chapters (JASS only); v8.39: native HP number colour by owner (local player HpColor, others their player colour, JASS 7823000+); v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
@@ -2834,6 +2938,44 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     return 0;
 }
 
+
+/* v8.56: crash breadcrumbs. Silent exits (no Errors\*.txt) left nothing in this log. A last-chance-style vectored
+   handler (added LAST, only logs, never handles) records the first fatal-looking exceptions with module + RVA,
+   and DLL_PROCESS_DETACH writes a 'process exit' line, so a log without that line = the process was killed / crashed. */
+static volatile LONG g_crash_busy, g_crash_n;
+static uintptr_t g_crash_exe; static PVOID g_crash_h;
+static LONG CALLBACK crash_veh(PEXCEPTION_POINTERS ep);
+/* v8.56b: dat lai crash_veh len DAU chuoi VEH (game / crash reporter dang ky sau DLL se chay truoc neu khong) */
+static void crash_rearm(void){
+    PVOID h = AddVectoredExceptionHandler(1, crash_veh);
+    if (h){ PVOID old = g_crash_h; g_crash_h = h; if (old) RemoveVectoredExceptionHandler(old); }
+    g_crash_n = 0;   /* toi da 16 dong / tran (first-chance luc khoi dong khong an het han muc) */
+}
+static void crash_unarm(void){ PVOID h = g_crash_h; g_crash_h = NULL; if (h) RemoveVectoredExceptionHandler(h); }
+static LONG CALLBACK crash_veh(PEXCEPTION_POINTERS ep){
+    DWORD c = ep && ep->ExceptionRecord ? ep->ExceptionRecord->ExceptionCode : 0;
+    /* v8.56b: bo C000001D / C0000096 (CPU probe luc khoi dong cua ClientSdk / exe, khong phai crash) */
+    if (c != 0xC0000005 && c != 0xC0000094 && c != 0xC0000409 && c != 0xC0000374 && c != 0xC0000008)
+        return EXCEPTION_CONTINUE_SEARCH;
+    if (g_crash_n >= 16 || InterlockedCompareExchange(&g_crash_busy, 1, 0) != 0) return EXCEPTION_CONTINUE_SEARCH;
+    g_crash_n++;
+    {
+        /* v8.56b: VirtualQuery thay cho GetModuleHandleEx/GetModuleFileName (khong lay loader lock trong VEH) */
+        uintptr_t ip = (uintptr_t)ep->ExceptionRecord->ExceptionAddress; uintptr_t m = 0; MEMORY_BASIC_INFORMATION mbi; const char *mod = "?";
+        if (VirtualQuery((LPCVOID)ip, &mbi, sizeof mbi) == sizeof mbi){
+            m = (uintptr_t)mbi.AllocationBase;
+            mod = (m == g_crash_exe) ? "exe" : (m == (uintptr_t)g_self ? "wc3_inv18" : (mbi.Type == MEM_IMAGE ? "dll" : "mem"));
+        }
+        L("[crash] exception %08lX at %08X (%s+%X) info %08lX/%08lX thread %lu match %d (first-chance; game may still handle it)",
+          (unsigned long)c, (unsigned)ip, mod, (unsigned)(m ? ip - (uintptr_t)m : 0),
+          (unsigned long)(ep->ExceptionRecord->NumberParameters > 0 ? ep->ExceptionRecord->ExceptionInformation[0] : 0),
+          (unsigned long)(ep->ExceptionRecord->NumberParameters > 1 ? ep->ExceptionRecord->ExceptionInformation[1] : 0),
+          (unsigned long)GetCurrentThreadId(), (int)g_match_active);
+    }
+    g_crash_busy = 0;
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
     (void)r;
     if (reason == DLL_PROCESS_ATTACH) {
@@ -2846,9 +2988,18 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
         { wchar_t ev[8]; DWORD n = GetEnvironmentVariableW(L"WC3INV18_RESIDENT", ev, 8); g_resident = (n == 1 && ev[0] == L'1'); }
         InitializeCriticalSection(&g_hkcs);
         g_hk_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
+        g_crash_exe = (uintptr_t)GetModuleHandleW(NULL);
+        crash_rearm();   /* v8.56: log only (v8.56b: dau chuoi, dat lai moi lan vao tran) */
         HANDLE th = CreateThread(NULL, 0, init_thread, NULL, 0, NULL);
         if (th) CloseHandle(th);
         /* v8.20: the hotkey thread (wc3_hotkeys.ini + QuickCast) is started by activate_match() and stopped at match end */
+    } else if (reason == DLL_PROCESS_DETACH) {
+        /* v8.56: normal exit marker (never block: the lock may belong to a thread that was already killed) */
+        if (g_log && TryEnterCriticalSection(&g_lcs)) {
+            SYSTEMTIME lt; GetLocalTime(&lt);
+            fprintf(g_log, "[%02d:%02d:%02d.%03d] [exit] process exit (normal unload, match %d)\n", lt.wHour, lt.wMinute, lt.wSecond, lt.wMilliseconds, (int)g_match_active);
+            fflush(g_log); LeaveCriticalSection(&g_lcs);
+        }
     }
     return TRUE;
 }
