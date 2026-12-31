@@ -78,3 +78,19 @@
     constant string wc3hi_LINETEX = "ReplaceableTextures\\TeamColor\\TeamColor04.blp"
     constant string wc3hi_STRIPETEX = "ReplaceableTextures\\TeamColor\\TeamColor08.blp"
     constant string wc3hi_HOVTEX = "ReplaceableTextures\\TeamColor\\TeamColor04.blp"
+    // v8.55: giao dien kieu Balo (luoi o item 6 x 5 + cot chi tiet ben phai, re chuot = chi so item)
+    constant integer wc3hi_SLOTS = 30
+    constant integer wc3hi_COLS = 6
+    framehandle array wc3hi_sBg
+    framehandle array wc3hi_sIcon
+    framehandle array wc3hi_sBtn
+    framehandle array wc3hi_sSel
+    framehandle array wc3hi_sDist
+    integer array wc3hi_slotRec
+    boolean array wc3hi_slotDead
+    integer wc3hi_hovSlot = -1
+    integer array wc3hi_selRec
+    framehandle wc3hi_selIcon = null
+    framehandle wc3hi_selName = null
+    framehandle wc3hi_selInfo = null
+    framehandle wc3hi_body = null

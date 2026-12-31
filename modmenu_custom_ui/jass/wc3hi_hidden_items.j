@@ -1,5 +1,5 @@
 // ============================================================================
-// wc3hi - Bang Tim Do An (Hidden Item Finder) - v8.54 (UI: nen duc, cot ro, co gian theo so dong, hover)
+// wc3hi - Bang Tim Do An (Hidden Item Finder) - v8.55 (UI kieu Balo: luoi o item + cot chi tiet, re chuot = chi so item)
 // DLL (wc3_inv18.dll) doc war3map.j tu file .w3x cua tran (MPQ), parse bang roi do
 // cua tung vat pha huy / don vi, tra ve JASS qua cau 7826000+ (UnitDropItemSlot + UnitInventorySize).
 // Panel chi la UI + camera/ping cuc bo (GetLocalPlayer) -> an toan desync, khong doi gameplay.
@@ -169,33 +169,179 @@ function wc3hi_ShowHeader takes boolean b returns nothing
     call BlzFrameSetVisible(wc3hi_hdrLine, b)
 endfunction
 
+// ---------------------------------------------------------------------------
+// v8.55: giao dien kieu Balo (cung khung WC3MM_Panel 0.62 x 0.40, cung vi tri, cung o item 0.040 / buoc 0.044,
+// cung nut WC3MM_ActionButton / WC3MM_CloseButton, cung cot chi tiet ben phai). Toa do (x, y) tinh tu goc
+// tren-trai panel, y duong = di xuong (wc3hi_PlaceT). Khong co wc3mm.toc -> frame thuong (giong Balo).
+// ---------------------------------------------------------------------------
+function wc3hi_Txt takes string tpl, string txt, real x, real y, real w, real h returns framehandle
+    local framehandle f
+    if wc3mm_custom then
+        set f = BlzCreateFrame(tpl, wc3hi_panel, 0, 0)
+    else
+        set f = BlzCreateFrameByType("TEXT", "wc3hiText", wc3hi_panel, "", 0)
+        if tpl == "WC3MM_LabelCenter" then
+            call BlzFrameSetTextAlignment(f, TEXT_JUSTIFY_MIDDLE, TEXT_JUSTIFY_CENTER)
+        elseif tpl == "WC3MM_TooltipBody" then
+            call BlzFrameSetTextAlignment(f, TEXT_JUSTIFY_TOP, TEXT_JUSTIFY_LEFT)
+        else
+            call BlzFrameSetTextAlignment(f, TEXT_JUSTIFY_MIDDLE, TEXT_JUSTIFY_LEFT)
+        endif
+    endif
+    call wc3hi_PlaceT(f, x, y, w, h)
+    call BlzFrameSetEnable(f, false)
+    call BlzFrameSetText(f, txt)
+    set wc3hi_tmpF = f
+    set f = null
+    return wc3hi_tmpF
+endfunction
+
+function wc3hi_Btn takes string tpl, string txt, real x, real y, real w, real h, integer act returns framehandle
+    local framehandle f
+    if wc3mm_custom then
+        set f = BlzCreateFrame(tpl, wc3hi_panel, 0, 0)
+    else
+        set f = BlzCreateFrame("ScriptDialogButton", wc3hi_panel, 0, 0)
+    endif
+    call wc3hi_PlaceT(f, x, y, w, h)
+    call BlzFrameSetText(f, txt)
+    call BlzTriggerRegisterFrameEvent(wc3hi_clickTrig, f, FRAMEEVENT_CONTROL_CLICK)
+    call SaveInteger(wc3mm_ht, GetHandleId(f), 1, act)
+    set wc3hi_tmpF = f
+    set f = null
+    return wc3hi_tmpF
+endfunction
+
+// 1 o item giong wc3bp_MkSlot: nen o + icon + nut trong suot (bam / re chuot) + vien sang + so khoang cach.
+function wc3hi_MkSlot takes integer k, real x, real y, real sz returns nothing
+    local integer ctx = 7600 + k
+    if wc3mm_custom then
+        set wc3hi_sBg[k] = BlzCreateFrame("WC3MM_SlotBackdrop", wc3hi_panel, 0, ctx)
+        set wc3hi_sIcon[k] = BlzCreateFrame("WC3MM_SlotBackdrop", wc3hi_panel, 0, ctx + 1000)
+        set wc3hi_sBtn[k] = BlzCreateFrame("WC3MM_InvHit", wc3hi_panel, 0, ctx)
+        set wc3hi_sSel[k] = BlzCreateFrame("WC3MM_SlotBackdrop", wc3hi_panel, 0, ctx + 2000)
+    else
+        set wc3hi_sBg[k] = BlzCreateFrameByType("BACKDROP", "wc3hiBg", wc3hi_panel, "EscMenuBackdrop", 0)
+        set wc3hi_sIcon[k] = BlzCreateFrameByType("BACKDROP", "wc3hiIcon", wc3hi_panel, "", 0)
+        set wc3hi_sBtn[k] = BlzCreateFrameByType("GLUETEXTBUTTON", "wc3hiSlot", wc3hi_panel, "ScriptDialogButton", 0)
+        call BlzFrameSetAlpha(wc3hi_sBtn[k], 0)
+        set wc3hi_sSel[k] = BlzCreateFrameByType("BACKDROP", "wc3hiSel", wc3hi_panel, "", 0)
+    endif
+    call wc3hi_PlaceT(wc3hi_sBg[k], x, y, sz, sz)
+    call BlzFrameSetEnable(wc3hi_sBg[k], false)
+    call BlzFrameSetPoint(wc3hi_sIcon[k], FRAMEPOINT_TOPLEFT, wc3hi_sBg[k], FRAMEPOINT_TOPLEFT, 0.002, -0.002)
+    call BlzFrameSetPoint(wc3hi_sIcon[k], FRAMEPOINT_BOTTOMRIGHT, wc3hi_sBg[k], FRAMEPOINT_BOTTOMRIGHT, -0.002, 0.002)
+    call BlzFrameSetEnable(wc3hi_sIcon[k], false)
+    call BlzFrameSetVisible(wc3hi_sIcon[k], false)
+    call BlzFrameSetAllPoints(wc3hi_sBtn[k], wc3hi_sBg[k])
+    call BlzFrameSetText(wc3hi_sBtn[k], "")
+    call BlzTriggerRegisterFrameEvent(wc3hi_clickTrig, wc3hi_sBtn[k], FRAMEEVENT_CONTROL_CLICK)
+    call BlzTriggerRegisterFrameEvent(wc3hi_hoverTrig, wc3hi_sBtn[k], FRAMEEVENT_MOUSE_ENTER)
+    call BlzTriggerRegisterFrameEvent(wc3hi_hoverTrig, wc3hi_sBtn[k], FRAMEEVENT_MOUSE_LEAVE)
+    call SaveInteger(wc3mm_ht, GetHandleId(wc3hi_sBtn[k]), 1, 100 + k)
+    call BlzFrameSetTexture(wc3hi_sSel[k], "UI\\wc3mm\\slot_hover.tga", 0, true)
+    call BlzFrameSetPoint(wc3hi_sSel[k], FRAMEPOINT_TOPLEFT, wc3hi_sBg[k], FRAMEPOINT_TOPLEFT, -0.002, 0.002)
+    call BlzFrameSetPoint(wc3hi_sSel[k], FRAMEPOINT_BOTTOMRIGHT, wc3hi_sBg[k], FRAMEPOINT_BOTTOMRIGHT, 0.002, -0.002)
+    call BlzFrameSetEnable(wc3hi_sSel[k], false)
+    call BlzFrameSetVisible(wc3hi_sSel[k], false)
+    set wc3hi_sDist[k] = BlzCreateFrameByType("TEXT", "wc3hiDist", wc3hi_panel, "", 0)
+    call BlzFrameSetPoint(wc3hi_sDist[k], FRAMEPOINT_BOTTOMRIGHT, wc3hi_sBg[k], FRAMEPOINT_BOTTOMRIGHT, -0.003, 0.003)
+    call BlzFrameSetSize(wc3hi_sDist[k], sz - 0.006, 0.011)
+    call BlzFrameSetTextAlignment(wc3hi_sDist[k], TEXT_JUSTIFY_BOTTOM, TEXT_JUSTIFY_RIGHT)
+    call BlzFrameSetEnable(wc3hi_sDist[k], false)
+    call BlzFrameSetText(wc3hi_sDist[k], "")
+    set wc3hi_slotRec[k] = -1
+    set wc3hi_slotDead[k] = false
+endfunction
+
+// Mo ta mo rong (Ubertip) theo ma item: doc thang object data, khong tao item (khong doi trang thai game).
+function wc3hi_Tip takes integer raw returns string
+    local string s = BlzGetAbilityExtendedTooltip(raw, 0)
+    if s == null or s == "" then
+        set s = BlzGetAbilityTooltip(raw, 0)
+    endif
+    if s == null or s == "" then
+        set s = "|cff808080(Map khong co mo ta cho mon nay)|r"
+    endif
+    return s
+endfunction
+
+// Cot chi tiet ben phai (giong Balo): o dang re chuot, khong thi o da bam gan nhat. Chi chay cuc bo.
+function wc3hi_RenderDetail takes nothing returns nothing
+    local integer pid = GetPlayerId(GetLocalPlayer())
+    local integer k = 0
+    local integer rec = -1
+    local integer hv = wc3hi_hovSlot
+    local boolean dead = false
+    local string info
+    local string body
+    local real dx
+    local real dy
+    if not wc3hi_uiBuilt then
+        return
+    endif
+    loop
+        exitwhen k >= wc3hi_SLOTS
+        call BlzFrameSetVisible(wc3hi_sSel[k], wc3hi_slotRec[k] >= 0 and (k == hv or wc3hi_slotRec[k] == wc3hi_selRec[pid]))
+        set k = k + 1
+    endloop
+    if hv >= 0 and hv < wc3hi_SLOTS and wc3hi_slotRec[hv] >= 0 then
+        set rec = wc3hi_slotRec[hv]
+        set dead = wc3hi_slotDead[hv]
+    elseif wc3hi_selRec[pid] >= 0 and wc3hi_selRec[pid] < wc3hi_n and wc3hi_loaded then
+        set rec = wc3hi_selRec[pid]
+        set dead = not wc3hi_IsAlive(wc3hi_srcKind[rec], wc3hi_srcRaw[rec], wc3hi_x[rec], wc3hi_y[rec])
+    endif
+    if rec < 0 then
+        call BlzFrameSetVisible(wc3hi_selIcon, false)
+        call BlzFrameSetText(wc3hi_selName, "|cffb8a27aChưa chọn món|r")
+        call BlzFrameSetText(wc3hi_selInfo, "")
+        call BlzFrameSetText(wc3hi_body, "Rê chuột vào 1 ô để xem chỉ số của món đồ.|nBấm ô = camera bay tới nguồn rơi.")
+        return
+    endif
+    set dx = wc3hi_x[rec] - GetCameraTargetPositionX()
+    set dy = wc3hi_y[rec] - GetCameraTargetPositionY()
+    call BlzFrameSetTexture(wc3hi_selIcon, wc3hi_Icon(wc3hi_itemRaw[rec]), 0, true)
+    call BlzFrameSetVisible(wc3hi_selIcon, true)
+    call BlzFrameSetText(wc3hi_selName, "|cffffd700" + GetObjectName(wc3hi_itemRaw[rec]) + "|r")
+    set info = "Nguồn: |cffffffff" + GetObjectName(wc3hi_srcRaw[rec]) + "|r · Cách " + I2S(R2I(SquareRoot(dx * dx + dy * dy)))
+    if dead then
+        set info = info + "  |cffff5050(đã phá)|r"
+    endif
+    call BlzFrameSetText(wc3hi_selInfo, "|cffb8a27a" + info + "|r")
+    set body = wc3mm_Fit(wc3hi_Tip(wc3hi_itemRaw[rec]), 60)
+    call BlzFrameSetText(wc3hi_body, "|cff80ff80Rơi chắc chắn 100% khi phá / giết nguồn.|r|n" + body)
+endfunction
+
 function wc3hi_HideRows takes integer from returns nothing
     local integer k = from
     loop
-        exitwhen k >= wc3hi_ROWS
-        call BlzFrameSetVisible(wc3hi_rowBtn[k], false)
-        call BlzFrameSetVisible(wc3hi_rowTxt[k], false)
-        call BlzFrameSetVisible(wc3hi_rowSrc[k], false)
-        call BlzFrameSetVisible(wc3hi_rowDist[k], false)
-        call BlzFrameSetVisible(wc3hi_rowIcon[k], false)
-        call BlzFrameSetVisible(wc3hi_rowBg[k], false)
-        call BlzFrameSetVisible(wc3hi_rowHi[k], false)
-        if wc3hi_hovRow == k then
-            set wc3hi_hovRow = -1
+        exitwhen k >= wc3hi_SLOTS
+        call BlzFrameSetVisible(wc3hi_sIcon[k], false)
+        call BlzFrameSetVisible(wc3hi_sSel[k], false)
+        call BlzFrameSetText(wc3hi_sDist[k], "")
+        if wc3hi_hovSlot == k then
+            set wc3hi_hovSlot = -1
         endif
-        set wc3hi_rowRec[k] = -1
+        set wc3hi_slotRec[k] = -1
+        set wc3hi_slotDead[k] = false
         set k = k + 1
     endloop
 endfunction
 
-// Trang thai khong co dong nao: thong bao nam giua vung danh sach, panel co ve MINROWS dong.
+// Trang thai khong co o nao: an luoi, thong bao nam giua vung luoi.
 function wc3hi_ShowMsg takes string s, string status returns nothing
+    local integer k = 0
     call wc3hi_HideRows(0)
-    call wc3hi_ShowHeader(false)
+    loop
+        exitwhen k >= wc3hi_SLOTS
+        call BlzFrameSetVisible(wc3hi_sBg[k], false)
+        set k = k + 1
+    endloop
     call BlzFrameSetText(wc3hi_msg, s)
     call BlzFrameSetVisible(wc3hi_msg, true)
     call BlzFrameSetText(wc3hi_info, status)
-    call wc3hi_SetRowsShown(wc3hi_MINROWS)
+    call wc3hi_RenderDetail()
 endfunction
 
 function wc3hi_Render takes nothing returns nothing
@@ -206,6 +352,8 @@ function wc3hi_Render takes nothing returns nothing
     local integer base
     local integer skipped = 0
     local integer shown = 0
+    local boolean more = false
+    local boolean alive
     local real cx
     local real cy
     local real d
@@ -213,34 +361,37 @@ function wc3hi_Render takes nothing returns nothing
         return
     endif
     if wc3hi_filterDead[pid] then
-        call BlzFrameSetText(wc3hi_filterBtn, "Loc: Con song")
+        call BlzFrameSetText(wc3hi_filterBtn, "Lọc: Còn sống")
     else
-        call BlzFrameSetText(wc3hi_filterBtn, "Loc: Tat ca")
+        call BlzFrameSetText(wc3hi_filterBtn, "Lọc: Tất cả")
     endif
     if wc3hi_sortFar[pid] then
-        call BlzFrameSetText(wc3hi_sortBtn, "Xa -> Gan")
+        call BlzFrameSetText(wc3hi_sortBtn, "Xa -> Gần")
     else
-        call BlzFrameSetText(wc3hi_sortBtn, "Gan -> Xa")
+        call BlzFrameSetText(wc3hi_sortBtn, "Gần -> Xa")
     endif
     if wc3hi_status == 1 then
-        call wc3hi_ShowMsg("|cffd0d0d0Dang doc bang roi do...|r", "")
+        call BlzFrameSetText(wc3hi_title, "Đồ ẩn |cffb8a27a(F11)|r")
+        call wc3hi_ShowMsg("|cffd0d0d0Đang đọc bảng rơi đồ...|r", "")
         return
     endif
     if wc3hi_status == 3 then
-        call wc3hi_ShowMsg("|cffff8080Map nay khong doc duoc bang roi do|r", "")
+        call BlzFrameSetText(wc3hi_title, "Đồ ẩn |cffb8a27a(F11)|r")
+        call wc3hi_ShowMsg("|cffff8080Map này không đọc được bảng rơi đồ|r", "")
         return
     endif
     if not wc3hi_loaded then
         return
     endif
+    call BlzFrameSetText(wc3hi_title, "Đồ ẩn |cffb8a27a(F11)|r  |cffffffff" + I2S(wc3hi_n) + " món|r")
     if wc3hi_n == 0 then
-        call wc3hi_ShowMsg("|cffffcc00Map nay khong co mon nao roi chac chan 100%|r", "|cffb0b0b00 mon|r")
+        call wc3hi_ShowMsg("|cffffcc00Map này không có món nào rơi chắc chắn 100%|r", "|cffb0b0b00 món|r")
         return
     endif
     call wc3hi_BuildOrder()
     set cx = GetCameraTargetPositionX()
     set cy = GetCameraTargetPositionY()
-    set base = wc3hi_page[pid] * wc3hi_ROWS
+    set base = wc3hi_page[pid] * wc3hi_SLOTS
     if wc3hi_sortFar[pid] then
         set oi = wc3hi_n - 1
         set step = -1
@@ -249,26 +400,29 @@ function wc3hi_Render takes nothing returns nothing
         set step = 1
     endif
     loop
-        exitwhen oi < 0 or oi >= wc3hi_n or shown >= wc3hi_ROWS
+        exitwhen oi < 0 or oi >= wc3hi_n or more
         set rec = wc3hi_order[oi]
         set oi = oi + step
-        if (not wc3hi_filterDead[pid]) or wc3hi_IsAlive(wc3hi_srcKind[rec], wc3hi_srcRaw[rec], wc3hi_x[rec], wc3hi_y[rec]) then
+        set alive = wc3hi_IsAlive(wc3hi_srcKind[rec], wc3hi_srcRaw[rec], wc3hi_x[rec], wc3hi_y[rec])
+        if alive or not wc3hi_filterDead[pid] then
             if skipped < base then
                 set skipped = skipped + 1
+            elseif shown >= wc3hi_SLOTS then
+                set more = true
             else
                 set d = SquareRoot((wc3hi_x[rec] - cx) * (wc3hi_x[rec] - cx) + (wc3hi_y[rec] - cy) * (wc3hi_y[rec] - cy))
-                call BlzFrameSetTexture(wc3hi_rowIcon[shown], wc3hi_Icon(wc3hi_itemRaw[rec]), 0, true)
-                call BlzFrameSetText(wc3hi_rowTxt[shown], "|cffffd700" + GetObjectName(wc3hi_itemRaw[rec]) + "|r")
-                call BlzFrameSetText(wc3hi_rowSrc[shown], "|cffc8c8c8" + GetObjectName(wc3hi_srcRaw[rec]) + "|r")
-                call BlzFrameSetText(wc3hi_rowDist[shown], "|cff8fc0e8" + I2S(R2I(d / 128.0)) + "|r")
-                call BlzFrameSetVisible(wc3hi_rowBg[shown], ModuloInteger(shown, 2) == 1)
-                call BlzFrameSetVisible(wc3hi_rowHi[shown], wc3hi_hovRow == shown)
-                call BlzFrameSetVisible(wc3hi_rowIcon[shown], true)
-                call BlzFrameSetVisible(wc3hi_rowTxt[shown], true)
-                call BlzFrameSetVisible(wc3hi_rowSrc[shown], true)
-                call BlzFrameSetVisible(wc3hi_rowDist[shown], true)
-                call BlzFrameSetVisible(wc3hi_rowBtn[shown], true)
-                set wc3hi_rowRec[shown] = rec
+                call BlzFrameSetTexture(wc3hi_sIcon[shown], wc3hi_Icon(wc3hi_itemRaw[rec]), 0, true)
+                if alive then
+                    call BlzFrameSetAlpha(wc3hi_sIcon[shown], 255)
+                    call BlzFrameSetText(wc3hi_sDist[shown], I2S(R2I(d / 128.0)))
+                else
+                    call BlzFrameSetAlpha(wc3hi_sIcon[shown], 90)
+                    call BlzFrameSetText(wc3hi_sDist[shown], "|cffff5050x|r")
+                endif
+                call BlzFrameSetVisible(wc3hi_sBg[shown], true)
+                call BlzFrameSetVisible(wc3hi_sIcon[shown], true)
+                set wc3hi_slotRec[shown] = rec
+                set wc3hi_slotDead[shown] = not alive
                 set shown = shown + 1
             endif
         endif
@@ -276,39 +430,42 @@ function wc3hi_Render takes nothing returns nothing
     call wc3hi_HideRows(shown)
     if shown == 0 then
         if wc3hi_page[pid] > 0 then
-            call wc3hi_ShowMsg("|cffd0d0d0Het danh sach - bam < Truoc|r", "Trang " + I2S(wc3hi_page[pid] + 1) + "  -  " + I2S(wc3hi_n) + " mon")
+            call wc3hi_ShowMsg("|cffd0d0d0Hết danh sách - bấm < Trước|r", "Trang " + I2S(wc3hi_page[pid] + 1))
         else
-            call wc3hi_ShowMsg("|cffd0d0d0Khong con nguon nao song|r", "|cffb0b0b0Bam 'Loc' de xem tat ca|r")
+            call wc3hi_ShowMsg("|cffd0d0d0Không còn nguồn nào chưa phá|r", "|cffb0b0b0Bấm 'Lọc' để xem tất cả|r")
         endif
         return
     endif
+    set oi = shown
+    loop
+        exitwhen oi >= wc3hi_SLOTS
+        call BlzFrameSetVisible(wc3hi_sBg[oi], true)
+        set oi = oi + 1
+    endloop
     call BlzFrameSetVisible(wc3hi_msg, false)
-    call wc3hi_ShowHeader(true)
-    call wc3hi_SetRowsShown(shown)
-    call BlzFrameSetText(wc3hi_info, "Trang " + I2S(wc3hi_page[pid] + 1) + "  -  " + I2S(wc3hi_n) + " mon   |cffb0b0b0(bam dong de toi vi tri)|r")
+    if more then
+        call BlzFrameSetText(wc3hi_info, "Trang " + I2S(wc3hi_page[pid] + 1) + " · còn trang sau (Sau >) · " + I2S(wc3hi_n) + " món trong map")
+    else
+        call BlzFrameSetText(wc3hi_info, "Trang " + I2S(wc3hi_page[pid] + 1) + " · " + I2S(wc3hi_n) + " món trong map")
+    endif
+    call wc3hi_RenderDetail()
 endfunction
 
-// Hover: chi doi hien thi o may cua nguoi dang re chuot.
+// Hover: chi doi hien thi o may cua nguoi dang re chuot (vien sang + cot chi tiet).
 function wc3hi_OnHover takes nothing returns nothing
     local framehandle f = BlzGetTriggerFrame()
     local integer k = LoadInteger(wc3mm_ht, GetHandleId(f), 1) - 100
     local boolean enter = BlzGetTriggerFrameEvent() == FRAMEEVENT_MOUSE_ENTER
     set f = null
-    if k < 0 or k >= wc3hi_ROWS or GetLocalPlayer() != GetTriggerPlayer() then
+    if k < 0 or k >= wc3hi_SLOTS or GetLocalPlayer() != GetTriggerPlayer() then
         return
     endif
-    if enter and wc3hi_rowRec[k] >= 0 then
-        if wc3hi_hovRow >= 0 and wc3hi_hovRow != k then
-            call BlzFrameSetVisible(wc3hi_rowHi[wc3hi_hovRow], false)
-        endif
-        set wc3hi_hovRow = k
-        call BlzFrameSetVisible(wc3hi_rowHi[k], true)
-    else
-        if wc3hi_hovRow == k then
-            set wc3hi_hovRow = -1
-        endif
-        call BlzFrameSetVisible(wc3hi_rowHi[k], false)
+    if enter then
+        set wc3hi_hovSlot = k
+    elseif wc3hi_hovSlot == k then
+        set wc3hi_hovSlot = -1
     endif
+    call wc3hi_RenderDetail()
 endfunction
 
 function wc3hi_OnClick takes nothing returns nothing
@@ -321,6 +478,7 @@ function wc3hi_OnClick takes nothing returns nothing
     if act == 1 then
         set wc3hi_open[pid] = false
         if GetLocalPlayer() == Player(pid) then
+            call wc3hi_HideRows(0)
             call BlzFrameSetVisible(wc3hi_panel, false)
         endif
     elseif act == 2 then
@@ -335,107 +493,78 @@ function wc3hi_OnClick takes nothing returns nothing
     elseif act == 5 then
         set wc3hi_sortFar[pid] = not wc3hi_sortFar[pid]
         set wc3hi_page[pid] = 0
-    elseif act >= 100 then
-        set rec = wc3hi_rowRec[act - 100]
-        if rec >= 0 and GetLocalPlayer() == Player(pid) then
-            call PanCameraToTimed(wc3hi_x[rec], wc3hi_y[rec], 0.5)
-            call PingMinimapEx(wc3hi_x[rec], wc3hi_y[rec], 3.0, 255, 220, 40, false)
+    elseif act >= 100 and act < 100 + wc3hi_SLOTS then
+        // slotRec chi co nghia o may nguoi bam (sap theo camera cuc bo) -> moi xu ly trong khoi cuc bo.
+        if GetLocalPlayer() == Player(pid) then
+            set rec = wc3hi_slotRec[act - 100]
+            if rec >= 0 then
+                set wc3hi_selRec[pid] = rec
+                call PanCameraToTimed(wc3hi_x[rec], wc3hi_y[rec], 0.5)
+                call PingMinimapEx(wc3hi_x[rec], wc3hi_y[rec], 3.0, 255, 220, 40, false)
+            endif
         endif
     endif
     set f = null
     call wc3hi_Render()
 endfunction
 
+// v8.55: bo cuc giong Balo (wc3bp_BuildUI): panel 0.62 x 0.40 tai (0.09, 0.585), tieu de + nut tren hang dau,
+// luoi 6 x 5 o 0.040 (buoc 0.044) ben trai, cot chi tiet ben phai, goi y + trang thai ben duoi.
 function wc3hi_BuildUI takes nothing returns nothing
-    local integer i = 0
-    local real ry
-    local real cw = wc3hi_W - 2.0 * wc3hi_PAD
-    local real xName = wc3hi_PAD + 0.032
-    local real xSrc = wc3hi_PAD + 0.220
-    local real xDist = wc3hi_PAD + 0.356
-    local framehandle f
+    local integer k = 0
+    local framehandle h
     if wc3hi_uiBuilt then
         return
     endif
+    if not wc3mm_custom then
+        set wc3mm_custom = BlzLoadTOCFile("UI\\wc3mm.toc")
+    endif
+    if wc3mm_ht == null then
+        set wc3mm_ht = InitHashtable()
+    endif
     set wc3hi_par = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)
-    set wc3hi_panel = BlzCreateFrame("EscMenuBackdrop", wc3hi_par, 0, 0)
-    call BlzFrameSetAbsPoint(wc3hi_panel, FRAMEPOINT_TOP, 0.4, wc3hi_TOPY)
-    call BlzFrameSetSize(wc3hi_panel, wc3hi_W, wc3hi_LISTTOP + wc3hi_MINROWS * wc3hi_RH + wc3hi_FOOT)
-    // Nen duc: tao truoc tien de nam duoi moi frame con khac; neo 2 goc nen tu co gian theo panel.
-    set wc3hi_bg = wc3hi_MkFill("wc3hiBg", 0, wc3hi_BGTEX1, 255)
-    call BlzFrameSetPoint(wc3hi_bg, FRAMEPOINT_TOPLEFT, wc3hi_panel, FRAMEPOINT_TOPLEFT, wc3hi_INSET, -wc3hi_INSET)
-    call BlzFrameSetPoint(wc3hi_bg, FRAMEPOINT_BOTTOMRIGHT, wc3hi_panel, FRAMEPOINT_BOTTOMRIGHT, -wc3hi_INSET, wc3hi_INSET)
-    set wc3hi_bg2 = wc3hi_MkFill("wc3hiBg2", 0, wc3hi_BGTEX2, 255)
-    call BlzFrameSetPoint(wc3hi_bg2, FRAMEPOINT_TOPLEFT, wc3hi_panel, FRAMEPOINT_TOPLEFT, wc3hi_INSET, -wc3hi_INSET)
-    call BlzFrameSetPoint(wc3hi_bg2, FRAMEPOINT_BOTTOMRIGHT, wc3hi_panel, FRAMEPOINT_BOTTOMRIGHT, -wc3hi_INSET, wc3hi_INSET)
-    // Tieu de: chu to, rieng 1 hang, khong chong len danh sach
-    set wc3hi_title = wc3hi_MkText("wc3hiTitle", 0, 1.45, TEXT_JUSTIFY_LEFT)
-    call wc3hi_PlaceT(wc3hi_title, wc3hi_PAD, 0.016, 0.240, 0.030)
-    call BlzFrameSetText(wc3hi_title, "|cffffcc00Do an trong map|r")
-    set wc3hi_hint = wc3hi_MkText("wc3hiHint", 0, 1.0, TEXT_JUSTIFY_RIGHT)
-    call wc3hi_PlaceT(wc3hi_hint, wc3hi_W - wc3hi_PAD - 0.040 - 0.130, 0.016, 0.124, 0.030)
-    call BlzFrameSetText(wc3hi_hint, "|cff8a7a5aF11 / -timdo|r")
-    set wc3hi_closeBtn = wc3hi_MkBtn("X", 1)
-    call wc3hi_PlaceT(wc3hi_closeBtn, wc3hi_W - wc3hi_PAD - 0.034, 0.016, 0.034, 0.030)
-    // Hang tieu de cot + vach ke
-    set wc3hi_hdrName = wc3hi_MkText("wc3hiHdr", 0, 1.0, TEXT_JUSTIFY_LEFT)
-    call wc3hi_PlaceT(wc3hi_hdrName, xName, 0.052, 0.180, 0.016)
-    call BlzFrameSetText(wc3hi_hdrName, "|cffb8a27aMon do|r")
-    set wc3hi_hdrSrc = wc3hi_MkText("wc3hiHdr", 1, 1.0, TEXT_JUSTIFY_LEFT)
-    call wc3hi_PlaceT(wc3hi_hdrSrc, xSrc, 0.052, 0.130, 0.016)
-    call BlzFrameSetText(wc3hi_hdrSrc, "|cffb8a27aNguon roi|r")
-    set wc3hi_hdrDist = wc3hi_MkText("wc3hiHdr", 2, 1.0, TEXT_JUSTIFY_RIGHT)
-    call wc3hi_PlaceT(wc3hi_hdrDist, xDist, 0.052, wc3hi_PAD + cw - 0.006 - xDist, 0.016)
-    call BlzFrameSetText(wc3hi_hdrDist, "|cffb8a27aCach|r")
-    set wc3hi_hdrLine = wc3hi_MkFill("wc3hiLine", 0, wc3hi_LINETEX, 110)
-    call wc3hi_PlaceT(wc3hi_hdrLine, wc3hi_PAD, wc3hi_LISTTOP - 0.004, cw, 0.0015)
-    // Cac dong: soc nen | hover | icon | ten | nguon | khoang cach | nut vo hinh (tao sau cung = tren cung)
+    if wc3mm_custom then
+        set wc3hi_panel = BlzCreateFrame("WC3MM_Panel", wc3hi_par, 0, 0)
+    else
+        set wc3hi_panel = BlzCreateFrameByType("BACKDROP", "wc3hiPanel", wc3hi_par, "EscMenuBackdrop", 0)
+    endif
+    call BlzFrameSetAbsPoint(wc3hi_panel, FRAMEPOINT_TOPLEFT, 0.09, 0.585)
+    call BlzFrameSetSize(wc3hi_panel, 0.62, 0.40)
+    // ---- tieu de: Do an (F11) N mon | < Truoc | Sau > | Gan -> Xa | Loc | X
+    if wc3mm_custom then
+        set h = BlzCreateFrame("WC3MM_Header", wc3hi_panel, 0, 0)
+        call wc3hi_PlaceT(h, 0.014, 0.014, 0.592, 0.032)
+        call BlzFrameSetEnable(h, false)
+    endif
+    set wc3hi_title = wc3hi_Txt("WC3MM_Title", "Đồ ẩn |cffb8a27a(F11)|r", 0.026, 0.019, 0.150, 0.022)
+    set wc3hi_prevBtn = wc3hi_Btn("WC3MM_ActionButton", "< Trước", 0.184, 0.017, 0.062, 0.026, 2)
+    set wc3hi_nextBtn = wc3hi_Btn("WC3MM_ActionButton", "Sau >", 0.250, 0.017, 0.062, 0.026, 3)
+    set wc3hi_sortBtn = wc3hi_Btn("WC3MM_ActionButton", "Gần -> Xa", 0.316, 0.017, 0.080, 0.026, 5)
+    set wc3hi_filterBtn = wc3hi_Btn("WC3MM_ActionButton", "Lọc: Còn sống", 0.400, 0.017, 0.106, 0.026, 4)
+    set wc3hi_closeBtn = wc3hi_Btn("WC3MM_CloseButton", "X", 0.566, 0.016, 0.030, 0.028, 1)
+    // ---- luoi 6 cot x 5 hang (30 o / trang), giong luoi Balo
     loop
-        exitwhen i >= wc3hi_ROWS
-        set ry = wc3hi_LISTTOP + i * wc3hi_RH
-        set wc3hi_rowBg[i] = wc3hi_MkFill("wc3hiRowBg", i, wc3hi_STRIPETEX, 28)
-        call wc3hi_PlaceT(wc3hi_rowBg[i], wc3hi_PAD, ry, cw, wc3hi_RH)
-        // ScriptDialogButton that (giong ban cu) de click an; GLUETEXTBUTTON alpha 0 bi xuyen chuot.
-        set f = BlzCreateFrame("ScriptDialogButton", wc3hi_panel, 0, i)
-        call BlzFrameSetText(f, "")
-        call wc3hi_PlaceT(f, wc3hi_PAD, ry, cw, wc3hi_RH)
-        call BlzTriggerRegisterFrameEvent(wc3hi_clickTrig, f, FRAMEEVENT_CONTROL_CLICK)
-        call BlzTriggerRegisterFrameEvent(wc3hi_hoverTrig, f, FRAMEEVENT_MOUSE_ENTER)
-        call BlzTriggerRegisterFrameEvent(wc3hi_hoverTrig, f, FRAMEEVENT_MOUSE_LEAVE)
-        call SaveInteger(wc3mm_ht, GetHandleId(f), 1, 100 + i)
-        set wc3hi_rowBtn[i] = f
-        set wc3hi_rowHi[i] = wc3hi_MkFill("wc3hiRowHi", i, wc3hi_HOVTEX, 60)
-        call wc3hi_PlaceT(wc3hi_rowHi[i], wc3hi_PAD, ry, cw, wc3hi_RH)
-        set wc3hi_rowIcon[i] = BlzCreateFrameByType("BACKDROP", "wc3hiIcon", wc3hi_panel, "", i)
-        call wc3hi_PlaceT(wc3hi_rowIcon[i], wc3hi_PAD + 0.004, ry + 0.003, wc3hi_RH - 0.006, wc3hi_RH - 0.006)
-        call BlzFrameSetEnable(wc3hi_rowIcon[i], false)
-        set wc3hi_rowTxt[i] = wc3hi_MkText("wc3hiRowTxt", i, 1.0, TEXT_JUSTIFY_LEFT)
-        call wc3hi_PlaceT(wc3hi_rowTxt[i], xName, ry, xSrc - xName - 0.008, wc3hi_RH)
-        set wc3hi_rowSrc[i] = wc3hi_MkText("wc3hiRowSrc", i, 1.0, TEXT_JUSTIFY_LEFT)
-        call wc3hi_PlaceT(wc3hi_rowSrc[i], xSrc, ry, xDist - xSrc - 0.004, wc3hi_RH)
-        set wc3hi_rowDist[i] = wc3hi_MkText("wc3hiRowDist", i, 1.0, TEXT_JUSTIFY_RIGHT)
-        call wc3hi_PlaceT(wc3hi_rowDist[i], xDist, ry, wc3hi_PAD + cw - 0.006 - xDist, wc3hi_RH)
-        set wc3hi_rowRec[i] = -1
-        set i = i + 1
+        exitwhen k >= wc3hi_SLOTS
+        call wc3hi_MkSlot(k, 0.026 + (k - (k / wc3hi_COLS) * wc3hi_COLS) * 0.044, 0.054 + (k / wc3hi_COLS) * 0.044, 0.040)
+        set k = k + 1
     endloop
-    // Thong bao trang thai (rong / dang doc / loi): giua vung danh sach
-    set wc3hi_msg = wc3hi_MkText("wc3hiMsg", 0, 1.3, TEXT_JUSTIFY_CENTER)
-    call wc3hi_PlaceT(wc3hi_msg, wc3hi_PAD, wc3hi_LISTTOP, cw, wc3hi_MINROWS * wc3hi_RH)
+    // ---- cot phai: chi tiet mon dang re chuot / da chon (icon, ten, nguon + khoang cach, chi so)
+    set wc3hi_selIcon = BlzCreateFrameByType("BACKDROP", "wc3hiSelIcon", wc3hi_panel, "", 0)
+    call wc3hi_PlaceT(wc3hi_selIcon, 0.300, 0.054, 0.036, 0.036)
+    call BlzFrameSetEnable(wc3hi_selIcon, false)
+    call BlzFrameSetVisible(wc3hi_selIcon, false)
+    set wc3hi_selName = wc3hi_Txt("WC3MM_Label", "", 0.342, 0.054, 0.254, 0.018)
+    set wc3hi_selInfo = wc3hi_Txt("WC3MM_Label", "", 0.342, 0.072, 0.254, 0.018)
+    set wc3hi_body = wc3hi_Txt("WC3MM_TooltipBody", "", 0.300, 0.096, 0.296, 0.174)
+    // ---- thong bao (dang doc / map rong / het danh sach): giua vung luoi
+    set wc3hi_msg = wc3hi_Txt("WC3MM_LabelCenter", "", 0.026, 0.054, 0.260, 0.216)
     call BlzFrameSetVisible(wc3hi_msg, false)
-    // Chan trang (neo mep duoi): dong trang thai rieng 1 hang, ben duoi la hang nut
-    set wc3hi_info = wc3hi_MkText("wc3hiInfo", 0, 1.15, TEXT_JUSTIFY_CENTER)
-    call wc3hi_PlaceB(wc3hi_info, wc3hi_PAD, 0.056, cw, 0.020)
-    set wc3hi_prevBtn = wc3hi_MkBtn("< Truoc", 2)
-    call wc3hi_PlaceB(wc3hi_prevBtn, wc3hi_PAD, 0.022, 0.076, 0.030)
-    set wc3hi_nextBtn = wc3hi_MkBtn("Sau >", 3)
-    call wc3hi_PlaceB(wc3hi_nextBtn, wc3hi_PAD + 0.082, 0.022, 0.076, 0.030)
-    set wc3hi_sortBtn = wc3hi_MkBtn("Gan -> Xa", 5)
-    call wc3hi_PlaceB(wc3hi_sortBtn, wc3hi_W - wc3hi_PAD - 0.096, 0.022, 0.096, 0.030)
-    set wc3hi_filterBtn = wc3hi_MkBtn("Loc: Con song", 4)
-    call wc3hi_PlaceB(wc3hi_filterBtn, wc3hi_W - wc3hi_PAD - 0.096 - 0.006 - 0.122, 0.022, 0.122, 0.030)
+    // ---- goi y + dong trang thai (cung vi tri hang duoi cua Balo)
+    set wc3hi_hint = wc3hi_Txt("WC3MM_TooltipBody", "|cffe8c46aRê chuột vào ô:|r xem chỉ số món đồ (cột bên phải).|n|cffe8c46aBấm ô:|r camera bay tới nguồn rơi + ping minimap (chỉ trên máy bạn).|n|cffe8c46aSố nhỏ trên ô:|r khoảng cách tới tâm camera (1 = 128). Ô mờ + x đỏ = nguồn đã phá.", 0.026, 0.286, 0.570, 0.076)
+    set wc3hi_info = wc3hi_Txt("WC3MM_Label", "", 0.026, 0.376, 0.570, 0.016)
     call wc3hi_HideRows(0)
     call BlzFrameSetVisible(wc3hi_panel, false)
-    set f = null
+    set h = null
     set wc3hi_uiBuilt = true
 endfunction
 
@@ -586,6 +715,7 @@ function wc3hi_Init takes nothing returns nothing
         set wc3hi_page[i] = 0
         set wc3hi_filterDead[i] = true
         set wc3hi_sortFar[i] = false
+        set wc3hi_selRec[i] = -1
         set i = i + 1
     endloop
     call TriggerAddAction(kk, function wc3hi_OnKey)
