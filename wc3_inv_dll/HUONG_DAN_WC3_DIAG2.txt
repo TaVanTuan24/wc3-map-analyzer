@@ -1,0 +1,29 @@
+HUONG DAN wc3_diag2.exe (read-only) + CACH THU SUA "Chon 24 unit"
+================================================================
+
+wc3_diag2.exe chi DOC thong tin, KHONG sua gi vao game, KHONG attach.
+
+== PHAT HIEN QUAN TRONG ==
+Tren may ban, vung code (.text) cua Warcraft III.exe KHONG duoc nap dang IMAGE chuan,
+ma la 3 vung MAPPED (bo nho rieng, khong co file backing), max quyen = R-X.
+Vi vay khong cach nao ghi .text (select-24 / xay nhanh bi loi 87).
+
+Dieu nay xay ra o CA 2 ban cai va CA khi khong bat mod => KHONG phai do repack, do loader
+hay do mod cua minh. Nghi manh la do **Memory Integrity (Core Isolation)** cua Windows dang BAT
+(may ban: HVCI=1, VBS=1, Windows build 26300). Tinh nang nay lam Windows nap file exe x86 kieu cu
+thanh ban sao rieng trong bo nho, nen khong vá code duoc.
+
+== CACH THU SUA (QUAN TRONG - lam thu 1 lan) ==
+1) Mo "Windows Security" (Bao mat Windows) -> "Device security" (Bao mat thiet bi)
+   -> "Core isolation" (Cach ly loi) -> TAT "Memory integrity" (Toan ven bo nho).
+2) Khoi dong lai may.
+3) Mo game, chay wc3_diag2.exe.
+   - Neu bao "CO MEM_IMAGE: mapping CHUAN" => da sua duoc! Bat lai mod, select-24/xay nhanh se chay.
+   - Neu van "KHONG co IMAGE" => gui lai report, minh tim huong khac.
+(Neu ban khong muon tat Memory integrity vi ly do bao mat, cu bao minh; khi do select-24 se khong
+ chay duoc tren may nay, nhung cac tinh năng khac (food, kho chung, HP mau...) van dung binh thuong.)
+
+== CACH CHAY ==
+- Mo game (toi menu hoac vao tran), roi chay wc3_diag2.exe. No tao wc3_diag2_report.txt canh file.
+- Neu bao OpenProcess loi -> chuot phai -> Run as administrator.
+- Gui file wc3_diag2_report.txt cho nguoi ho tro (nhat la phan "SECTION handle" va "VUNG BO NHO").
