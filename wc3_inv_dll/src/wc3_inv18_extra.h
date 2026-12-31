@@ -651,9 +651,13 @@ enum { CW_XRW, CW_XRW_TNU, CW_XWC, CW_NTP, CW_RW, CW_WPM, CW_NMETH };
 static const char *const cw_name[CW_NMETH] = {
     "PAGE_EXECUTE_READWRITE", "PAGE_EXECUTE_READWRITE|TARGETS_NO_UPDATE", "PAGE_EXECUTE_WRITECOPY",
     "NtProtectVirtualMemory truc tiep", "PAGE_READWRITE (bo execute)", "WriteProcessMemory" };
+static const char *const cw_abbr[CW_NMETH] = { "XRW", "XRW+TNU", "XWC", "NtP", "RW", "WPM" };
 static int cw_method = -1, cw_logged = -1;
 static long cw_skip = -1;   /* WC3INV18_CW_SKIP=n (test tren Wine): gia lap n phuong an dau that bai */
+static int cw_remap_test = -1, cw_no_remap = -1;   /* WC3INV18_REMAP_TEST=1 / WC3INV18_NO_REMAP=1 */
+static char cw_detail[256];     /* "XRW=87 XRW+TNU=87 XWC=87 NtP=87 RW=87 WPM=998" cho dong diag */
 typedef LONG (NTAPI *cw_ntpvm_t)(HANDLE, PVOID *, PSIZE_T, ULONG, PULONG);
+static int cw_env1(const wchar_t *name) { wchar_t v[4]; DWORD k = GetEnvironmentVariableW(name, v, 4); return k == 1 && v[0] == L'1'; }
 static int cw_vp(uintptr_t a, size_t n, DWORD prot, DWORD *old) {
     if (prot == 0xFFFFFFFFu) {
         static cw_ntpvm_t ntp; HMODULE nt = GetModuleHandleW(L"ntdll.dll");
@@ -666,7 +670,7 @@ static int cw_vp(uintptr_t a, size_t n, DWORD prot, DWORD *old) {
     }
     return VirtualProtect((void *)a, n, prot, old);
 }
-static int cw_try(int m, uintptr_t a, const void *src, size_t n, DWORD *vperr) {
+static int cw_raw(uintptr_t a, const void *src, size_t n, int m, DWORD *vperr) {
     DWORD old = 0, prot, tmp;
     switch (m) {
         case CW_XRW: prot = PAGE_EXECUTE_READWRITE; break;
@@ -679,24 +683,138 @@ static int cw_try(int m, uintptr_t a, const void *src, size_t n, DWORD *vperr) {
     if (!cw_vp(a, n, prot, &old)) { *vperr = GetLastError(); return 0; }
     memcpy((void *)a, src, n);
     cw_vp(a, n, old, &tmp);   /* tra lai protect goc */
+    FlushInstructionCache(GetCurrentProcess(), (void *)a, n);
+    if (memcmp((const void *)a, src, n)) { *vperr = 0; return 0; }
     return 1;
 }
-static int code_wr(uintptr_t a, const void *src, size_t n, DWORD *vperr, DWORD *wpmerr) {
-    if (cw_skip < 0) { wchar_t v[8]; DWORD k = GetEnvironmentVariableW(L"WC3INV18_CW_SKIP", v, 8); cw_skip = (k == 1 && v[0] >= L'0' && v[0] <= L'5') ? (v[0] - L'0') : 0; }
-    *vperr = 0; *wpmerr = 0;
-    for (int m = 0; m < CW_NMETH - 1; m++) {
-        if (m < cw_skip) continue;
-        DWORD e = 0;
-        if (cw_try(m, a, src, n, &e)) { FlushInstructionCache(GetCurrentProcess(), (void *)a, n); if (!memcmp((const void *)a, src, n)) { cw_method = m; return 1; } }
-        else if (!*vperr) *vperr = e;
+
+/* ====== v8.47: remap mot view MEM_MAPPED (exe duoc loader/packer map thu cong section-by-section)
+   sang section pagefile PAGE_EXECUTE_READWRITE cua rieng minh, tai DUNG base, de .text ghi duoc.
+   Chi dung khi trang la MEM_MAPPED va moi cach ghi khac deu that bai (section goc tao voi max protect
+   EXECUTE_READ -> khong VirtualProtect nao nang duoc). Rui ro: neu map lai tai base that bai -> process
+   chet. Da tien kiem (map thu o scratch truoc), chi unmap base ngay truoc khi map lai, log chi tiet. */
+typedef LONG (NTAPI *cw_ntcs_t)(PHANDLE, ACCESS_MASK, void *, PLARGE_INTEGER, ULONG, ULONG, HANDLE);
+typedef LONG (NTAPI *cw_ntmv_t)(HANDLE, HANDLE, PVOID *, ULONG_PTR, SIZE_T, PLARGE_INTEGER, PSIZE_T, DWORD, ULONG, ULONG);
+typedef LONG (NTAPI *cw_ntuv_t)(HANDLE, PVOID);
+static int cw_nremap; static uintptr_t cw_remap_base[8];
+static int cw_remap_done_for(uintptr_t base) { for (int i = 0; i < cw_nremap && i < 8; i++) if (cw_remap_base[i] == base) return 1; return 0; }
+static int cw_remap(const char *tg, uintptr_t addr) {
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!VirtualQuery((void *)addr, &mbi, sizeof mbi)) { L("%s remap: VirtualQuery loi %lu", tg, GetLastError()); return 0; }
+    uintptr_t base = (uintptr_t)mbi.AllocationBase;
+    if (!base || cw_remap_done_for(base)) { L("%s remap: base %08X khong hop le / da remap", tg, (unsigned)base); return 0; }
+    /* kich thuoc + protect tung vung cua toan view */
+    struct { uintptr_t off; SIZE_T sz; DWORD prot; DWORD state; } reg[96]; int nreg = 0;
+    SIZE_T total = 0; uintptr_t p = base; MEMORY_BASIC_INFORMATION m2;
+    for (;;) {
+        if (!VirtualQuery((void *)p, &m2, sizeof m2) || (uintptr_t)m2.AllocationBase != base) break;
+        if (nreg < 96) { reg[nreg].off = p - base; reg[nreg].sz = m2.RegionSize; reg[nreg].prot = m2.Protect; reg[nreg].state = m2.State; nreg++; }
+        total += m2.RegionSize; p += m2.RegionSize;
+        if (total > 0x4000000u) { L("%s remap: view qua lon (%u) -> huy", tg, (unsigned)total); return 0; }
     }
-    SIZE_T w = 0;
-    if (WriteProcessMemory(GetCurrentProcess(), (void *)a, src, n, &w) && w == n) { FlushInstructionCache(GetCurrentProcess(), (void *)a, n); if (!memcmp((const void *)a, src, n)) { cw_method = CW_WPM; return 1; } }
-    else *wpmerr = GetLastError();
+    if (total < 0x1000u || (uintptr_t)(addr - base) >= total) { L("%s remap: size view bat thuong (%u) -> huy", tg, (unsigned)total); return 0; }
+    /* AN TOAN: chi remap view thuan code (chi doc / thuc thi). Neu view co vung ghi duoc thi rat co the
+       chua du lieu song (.data) -> khong remap de tranh hong trang thai game (vd Wine map ca exe 1 view). */
+    for (int i = 0; i < nreg; i++) {
+        if (reg[i].state == MEM_COMMIT && (reg[i].prot & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
+            L("%s remap: view %08X co vung ghi duoc (off %X prot %lX, co the chua du lieu song) -> KHONG remap (an toan)", tg, (unsigned)base, (unsigned)reg[i].off, reg[i].prot);
+            return 0;
+        }
+    }
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    cw_ntcs_t NtCreateSection = (cw_ntcs_t)(void *)GetProcAddress(nt, "NtCreateSection");
+    cw_ntmv_t NtMapViewOfSection = (cw_ntmv_t)(void *)GetProcAddress(nt, "NtMapViewOfSection");
+    cw_ntuv_t NtUnmapViewOfSection = (cw_ntuv_t)(void *)GetProcAddress(nt, "NtUnmapViewOfSection");
+    if (!NtCreateSection || !NtMapViewOfSection || !NtUnmapViewOfSection) { L("%s remap: thieu ntdll API -> huy", tg); return 0; }
+    L("%s remap: view %08X size %u, %d vung (addr %08X, Type=%lX) - bat dau", tg, (unsigned)base, (unsigned)total, nreg, (unsigned)addr, mbi.Type);
+    void *buf = VirtualAlloc(NULL, total, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!buf) { L("%s remap: VirtualAlloc %u loi %lu -> huy", tg, (unsigned)total, GetLastError()); return 0; }
+    memcpy(buf, (void *)base, total);
+    HANDLE sec = NULL; LARGE_INTEGER sz; sz.QuadPart = (LONGLONG)total;
+    LONG st = NtCreateSection(&sec, SECTION_ALL_ACCESS, NULL, &sz, PAGE_EXECUTE_READWRITE, SEC_COMMIT, NULL);
+    if (st < 0 || !sec) { L("%s remap: NtCreateSection st=%08lX -> huy", tg, (unsigned long)st); VirtualFree(buf, 0, MEM_RELEASE); return 0; }
+    PVOID scratch = NULL; SIZE_T vs = 0;
+    st = NtMapViewOfSection(sec, GetCurrentProcess(), &scratch, 0, 0, NULL, &vs, 2 /*ViewUnmap*/, 0, PAGE_EXECUTE_READWRITE);
+    if (st < 0 || !scratch) { L("%s remap: map thu (scratch) st=%08lX -> huy (chua dong cham base)", tg, (unsigned long)st); CloseHandle(sec); VirtualFree(buf, 0, MEM_RELEASE); return 0; }
+    memcpy(scratch, buf, total); NtUnmapViewOfSection(GetCurrentProcess(), scratch);   /* noi dung giu trong backing */
+    /* suspend moi thread khac */
+    HANDLE susp[256]; int ns = 0, nsusp = 0, nfail = 0, inregion = 0;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    DWORD mypid = GetCurrentProcessId(), mytid = GetCurrentThreadId();
+    if (snap != INVALID_HANDLE_VALUE) {
+        THREADENTRY32 te; te.dwSize = sizeof te;
+        if (Thread32First(snap, &te)) do {
+            if (te.th32OwnerProcessID != mypid || te.th32ThreadID == mytid) continue;
+            HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, te.th32ThreadID);
+            if (!th) { nfail++; continue; }
+            if (SuspendThread(th) == (DWORD)-1) { nfail++; CloseHandle(th); continue; }
+            CONTEXT ctx; ctx.ContextFlags = CONTEXT_CONTROL;
+            if (GetThreadContext(th, &ctx) && ctx.Eip >= base && ctx.Eip < base + total) inregion++;
+            if (ns < 256) susp[ns++] = th; else CloseHandle(th);
+            nsusp++;
+        } while (Thread32Next(snap, &te));
+        CloseHandle(snap);
+    }
+    L("%s remap: suspend %d thread (%d loi, %d dang o trong view - base khong doi nen on)", tg, nsusp, nfail, inregion);
+    int ok = 0;
+    st = NtUnmapViewOfSection(GetCurrentProcess(), (PVOID)base);
+    if (st < 0) {
+        L("%s remap: unmap base %08X st=%08lX -> huy (view cu CON NGUYEN, an toan)", tg, (unsigned)base, (unsigned long)st);
+    } else {
+        PVOID want = (PVOID)base; SIZE_T vs2 = 0;
+        st = NtMapViewOfSection(sec, GetCurrentProcess(), &want, 0, 0, NULL, &vs2, 2, 0, PAGE_EXECUTE_READWRITE);
+        if (st < 0 || want != (PVOID)base) {
+            L("%s remap: map lai tai base st=%08lX got=%08X - PROCESS SAP CHET (bao user gui log nay)", tg, (unsigned long)st, (unsigned)(uintptr_t)want);
+        } else {
+            memcpy((void *)base, buf, total);
+            FlushInstructionCache(GetCurrentProcess(), (void *)base, total);
+            for (int i = 0; i < nreg; i++) { if (reg[i].state == MEM_COMMIT && reg[i].prot && reg[i].prot != PAGE_EXECUTE_READWRITE) { DWORD o2; VirtualProtect((void *)(base + reg[i].off), reg[i].sz, reg[i].prot, &o2); } }
+            ok = 1;
+        }
+    }
+    for (int i = 0; i < ns; i++) { ResumeThread(susp[i]); CloseHandle(susp[i]); }
+    VirtualFree(buf, 0, MEM_RELEASE); CloseHandle(sec);
+    if (ok) { if (cw_nremap < 8) cw_remap_base[cw_nremap] = base; cw_nremap++; L("%s remap: THANH CONG view %08X -> section RWX rieng (tu gio VirtualProtect ghi duoc)", tg, (unsigned)base); }
+    return ok;
+}
+
+static int code_wr(const char *tg, uintptr_t a, const void *src, size_t n, DWORD *vperr, DWORD *wpmerr) {
+    if (cw_skip < 0) { wchar_t v[8]; DWORD k = GetEnvironmentVariableW(L"WC3INV18_CW_SKIP", v, 8); cw_skip = (k == 1 && v[0] >= L'0' && v[0] <= L'5') ? (v[0] - L'0') : 0; }
+    if (cw_remap_test < 0) cw_remap_test = cw_env1(L"WC3INV18_REMAP_TEST");
+    if (cw_no_remap < 0) cw_no_remap = cw_env1(L"WC3INV18_NO_REMAP");
+    *vperr = 0; *wpmerr = 0; int off = 0; cw_detail[0] = 0;
+    for (int m = 0; m < CW_NMETH - 1; m++) {
+        if (m < cw_skip || cw_remap_test) { off += wsprintfA(cw_detail + off, "%s%s=skip", off ? " " : "", cw_abbr[m]); continue; }
+        DWORD e = 0;
+        if (cw_raw(a, src, n, m, &e)) { cw_method = m; return 1; }
+        off += wsprintfA(cw_detail + off, "%s%s=%lu", off ? " " : "", cw_abbr[m], e);
+        if (!*vperr) *vperr = e;
+    }
+    if (!cw_remap_test) {
+        SIZE_T w = 0;
+        if (WriteProcessMemory(GetCurrentProcess(), (void *)a, src, n, &w) && w == n) { FlushInstructionCache(GetCurrentProcess(), (void *)a, n); if (!memcmp((const void *)a, src, n)) { cw_method = CW_WPM; return 1; } *wpmerr = (DWORD)-1; }
+        else *wpmerr = GetLastError();
+        off += wsprintfA(cw_detail + off, "%s%s=%lu", off ? " " : "", cw_abbr[CW_WPM], *wpmerr);
+    } else { off += wsprintfA(cw_detail + off, "%s%s=skip", off ? " " : "", cw_abbr[CW_WPM]); }
+    /* chua ghi duoc: neu MEM_MAPPED (hoac REMAP_TEST tren MEM_IMAGE de mo phong) thi remap view roi ghi lai */
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!cw_no_remap && VirtualQuery((void *)a, &mbi, sizeof mbi) && mbi.State == MEM_COMMIT
+            && (mbi.Type == MEM_MAPPED || (cw_remap_test && mbi.Type == MEM_IMAGE))
+            && !cw_remap_done_for((uintptr_t)mbi.AllocationBase)) {
+        if (cw_remap(tg, a)) {
+            DWORD old = 0, tmp = 0;
+            if (cw_vp(a, n, PAGE_EXECUTE_READWRITE, &old)) {
+                memcpy((void *)a, src, n); cw_vp(a, n, old, &tmp);
+                FlushInstructionCache(GetCurrentProcess(), (void *)a, n);
+                if (!memcmp((const void *)a, src, n)) { cw_method = CW_XRW; return 1; }
+            }
+            L("%s remap: da remap nhung ghi lai van that bai (loi %lu)", tg, GetLastError());
+        }
+    }
     return 0;
 }
 static void cw_log_once(const char *tg) {
-    if (cw_method >= 0 && cw_method != cw_logged) { cw_logged = cw_method; L("%s ghi code thanh cong bang phuong an: %s%s", tg, cw_name[cw_method], cw_skip > 0 ? " (co mo phong WC3INV18_CW_SKIP)" : ""); }
+    if (cw_method >= 0 && cw_method != cw_logged) { cw_logged = cw_method; L("%s ghi code thanh cong bang phuong an: %s%s%s", tg, cw_name[cw_method], cw_nremap ? " (sau remap)" : "", (cw_skip > 0 || cw_remap_test > 0) ? " (co mo phong)" : ""); }
 }
 static void fb_diag(uintptr_t fn, DWORD vp_err, DWORD wpm_err) { hk_diag("[fast]", fn, vp_err, wpm_err); }
 static int fb_hook(void) {
@@ -720,7 +838,7 @@ static int fb_hook(void) {
     if (force_hw) L("[fast] WC3INV18_FB_HWBP=1 (test) -> code patch skipped");
     else {
         DWORD cvp = 0, cwpm = 0;
-        if (code_wr(fn, jmp, 5, &cvp, &cwpm)) patched = 1;
+        if (code_wr("[fast]", fn, jmp, 5, &cvp, &cwpm)) patched = 1;
         else { vp_err = cvp; wpm_err = cwpm; }
     }
     if (patched) {
@@ -734,6 +852,7 @@ static int fb_hook(void) {
     if (!force_hw) {
         L("[fast] could not patch %08X (RVA %07X) -> trying a hardware breakpoint", (unsigned)fn, FB_RVA(FB_FN));
         fb_diag(fn, vp_err, wpm_err);
+        L("[fast] diag: code_wr tung phuong an: %s", cw_detail);
     }
     fb_veh = AddVectoredExceptionHandler(1, fb_veh_fn);
     if (!fb_veh) { L("[fast] AddVectoredExceptionHandler failed (error %lu), fast build unavailable", GetLastError()); return 0; }
@@ -752,7 +871,7 @@ static int fb_hook(void) {
 /* match end: undo whatever fb_hook did (the DLL may unload or go dormant afterwards) */
 static void fb_unhook(void) {
     if (fb_hooked == 1) {
-        DWORD cvp = 0, cwpm = 0; int ok = code_wr(fb_fn_va, fb_saved, 5, &cvp, &cwpm);
+        DWORD cvp = 0, cwpm = 0; int ok = code_wr("[fast]", fb_fn_va, fb_saved, 5, &cvp, &cwpm);
         L("[fast] patch removed (%s)", ok ? "ok" : "FAILED");
     } else if (fb_hooked == 2) {
         fb_hw_job j;
@@ -931,7 +1050,7 @@ static int sel_wr(uintptr_t a, const void *src, size_t n, DWORD *err) {
         return 0;
     }
     DWORD vperr = 0, wpmerr = 0;
-    if (!code_wr(a, src, n, &vperr, &wpmerr)) { sel_vperr = vperr; sel_wpmerr = wpmerr; sel_erra = a; *err = (vperr << 16) | (wpmerr & 0xFFFF); return 0; }
+    if (!code_wr("[sel]", a, src, n, &vperr, &wpmerr)) { sel_vperr = vperr; sel_wpmerr = wpmerr; sel_erra = a; *err = (vperr << 16) | (wpmerr & 0xFFFF); return 0; }
     return 1;
 }
 static int sel_pass(void *u) {
@@ -997,6 +1116,7 @@ static void sel_fail_diag(const char *stage) {
     L("[sel] diag: ghi code that bai (%s) o %08X (RVA %07X): VirtualProtect loi %lu, WriteProcessMemory loi %lu",
       stage, (unsigned)sel_erra, sel_erra ? (unsigned)(sel_erra - g_base) : 0u, sel_vperr, sel_wpmerr);
     if (sel_erra) hk_diag("[sel]", sel_erra, sel_vperr, sel_wpmerr);
+    L("[sel] diag: code_wr tung phuong an: %s", cw_detail);
     L("[sel] diag: da tat chon 24 - %d/%d cho dang la byte goc cua game%s", sel_orig_ok(), SEL_NSITE, sel_orig_ok() == SEL_NSITE ? " (sach, khong va do)" : " (CANH BAO: con cho chua tra lai)");
 }
 /* thu ghi lai dung byte dang co o moi cho -> biet truoc co ghi duoc khong ma chua doi gi */
