@@ -619,7 +619,7 @@ static void hk_diag(const char *tg, uintptr_t fn, DWORD vp_err, DWORD wpm_err) {
     typedef BOOL (WINAPI *gpmp_t)(HANDLE, int, PVOID, SIZE_T);
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll"), nt = GetModuleHandleW(L"ntdll.dll");
     gpmp_t g = k32 ? (gpmp_t)(void *)GetProcAddress(k32, "GetProcessMitigationPolicy") : NULL;
-    static const struct { int id; const char *name; } pol[] = { { 2, "DynamicCode" }, { 3, "StrictHandleCheck" }, { 8, "Signature" } };
+    static const struct { int id; const char *name; } pol[] = { { 2, "DynamicCode" }, { 3, "StrictHandleCheck" }, { 7, "ControlFlowGuard" }, { 8, "Signature" } };
     for (unsigned i = 0; i < sizeof pol / sizeof pol[0]; i++) {
         DWORD v = 0;
         if (!g) { L("%s diag: GetProcessMitigationPolicy not available", tg); break; }
@@ -635,11 +635,72 @@ static void hk_diag(const char *tg, uintptr_t fn, DWORD vp_err, DWORD wpm_err) {
         L("%s diag: %s at %08X starts %02X %02X %02X %02X %02X %02X %02X %02X%s", tg, fns[i].name, (unsigned)(uintptr_t)b, x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7],
           (x[0] == 0xE9 || (x[0] == 0xFF && x[1] == 0x25)) ? "  <- jump at entry (hooked or a forwarding stub)" : "");
     }
+    {
+        unsigned e = 0; unsigned short dc = 0;
+        if (g_base && rd(g_base + 0x3C, &e, 4) && rd(g_base + e + 24 + 70, &dc, 2))
+            L("%s diag: exe DllCharacteristics=%04X (%s CFG)", tg, dc, (dc & 0x4000) ? "co" : "khong");
+    }
+}
+/* ====== v8.44: bo ghi code dung chung (sel + fast build + cac ban va .text khac) =============
+   Mot so may Windows 10/11 tu choi lam trang code (anh MEM_IMAGE) vua GHI vua THUC THI:
+   VirtualProtect(PAGE_EXECUTE_READWRITE) tra STATUS_SECTION_PROTECTION (0xC0000045) ->
+   ERROR_INVALID_PARAMETER (87), roi WriteProcessMemory loi 998. Thu lan luot nhieu cach, cuoi cung
+   tam ha xuong PAGE_READWRITE (bo EXECUTE) de ghi roi tra lai protect goc - ghi tu main thread, rat
+   nhanh, khong code nao chay tu trang do trong luc memcpy nen an toan. Log phuong an nao thanh cong. */
+enum { CW_XRW, CW_XRW_TNU, CW_XWC, CW_NTP, CW_RW, CW_WPM, CW_NMETH };
+static const char *const cw_name[CW_NMETH] = {
+    "PAGE_EXECUTE_READWRITE", "PAGE_EXECUTE_READWRITE|TARGETS_NO_UPDATE", "PAGE_EXECUTE_WRITECOPY",
+    "NtProtectVirtualMemory truc tiep", "PAGE_READWRITE (bo execute)", "WriteProcessMemory" };
+static int cw_method = -1, cw_logged = -1;
+static long cw_skip = -1;   /* WC3INV18_CW_SKIP=n (test tren Wine): gia lap n phuong an dau that bai */
+typedef LONG (NTAPI *cw_ntpvm_t)(HANDLE, PVOID *, PSIZE_T, ULONG, PULONG);
+static int cw_vp(uintptr_t a, size_t n, DWORD prot, DWORD *old) {
+    if (prot == 0xFFFFFFFFu) {
+        static cw_ntpvm_t ntp; HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        if (!ntp) ntp = nt ? (cw_ntpvm_t)(void *)GetProcAddress(nt, "NtProtectVirtualMemory") : NULL;
+        if (!ntp) { SetLastError(ERROR_PROC_NOT_FOUND); return 0; }
+        PVOID base = (PVOID)a; SIZE_T sz = n; ULONG o = 0;
+        LONG st = ntp(GetCurrentProcess(), &base, &sz, PAGE_EXECUTE_READWRITE, &o);
+        if (st < 0) { typedef ULONG (WINAPI *r_t)(LONG); static r_t r; if (!r) r = (r_t)(void *)GetProcAddress(nt, "RtlNtStatusToDosError"); SetLastError(r ? r(st) : ERROR_INVALID_PARAMETER); return 0; }
+        *old = (DWORD)o; return 1;
+    }
+    return VirtualProtect((void *)a, n, prot, old);
+}
+static int cw_try(int m, uintptr_t a, const void *src, size_t n, DWORD *vperr) {
+    DWORD old = 0, prot, tmp;
+    switch (m) {
+        case CW_XRW: prot = PAGE_EXECUTE_READWRITE; break;
+        case CW_XRW_TNU: prot = PAGE_EXECUTE_READWRITE | 0x40000000u; break;   /* PAGE_TARGETS_NO_UPDATE (CFG) */
+        case CW_XWC: prot = PAGE_EXECUTE_WRITECOPY; break;
+        case CW_NTP: prot = 0xFFFFFFFFu; break;
+        case CW_RW: prot = PAGE_READWRITE; break;
+        default: return 0;
+    }
+    if (!cw_vp(a, n, prot, &old)) { *vperr = GetLastError(); return 0; }
+    memcpy((void *)a, src, n);
+    cw_vp(a, n, old, &tmp);   /* tra lai protect goc */
+    return 1;
+}
+static int code_wr(uintptr_t a, const void *src, size_t n, DWORD *vperr, DWORD *wpmerr) {
+    if (cw_skip < 0) { wchar_t v[8]; DWORD k = GetEnvironmentVariableW(L"WC3INV18_CW_SKIP", v, 8); cw_skip = (k == 1 && v[0] >= L'0' && v[0] <= L'5') ? (v[0] - L'0') : 0; }
+    *vperr = 0; *wpmerr = 0;
+    for (int m = 0; m < CW_NMETH - 1; m++) {
+        if (m < cw_skip) continue;
+        DWORD e = 0;
+        if (cw_try(m, a, src, n, &e)) { FlushInstructionCache(GetCurrentProcess(), (void *)a, n); if (!memcmp((const void *)a, src, n)) { cw_method = m; return 1; } }
+        else if (!*vperr) *vperr = e;
+    }
+    SIZE_T w = 0;
+    if (WriteProcessMemory(GetCurrentProcess(), (void *)a, src, n, &w) && w == n) { FlushInstructionCache(GetCurrentProcess(), (void *)a, n); if (!memcmp((const void *)a, src, n)) { cw_method = CW_WPM; return 1; } }
+    else *wpmerr = GetLastError();
+    return 0;
+}
+static void cw_log_once(const char *tg) {
+    if (cw_method >= 0 && cw_method != cw_logged) { cw_logged = cw_method; L("%s ghi code thanh cong bang phuong an: %s%s", tg, cw_name[cw_method], cw_skip > 0 ? " (co mo phong WC3INV18_CW_SKIP)" : ""); }
 }
 static void fb_diag(uintptr_t fn, DWORD vp_err, DWORD wpm_err) { hk_diag("[fast]", fn, vp_err, wpm_err); }
 static int fb_hook(void) {
     unsigned char cur[16], want[16], jmp[5];
-    DWORD old;
     if (fb_hooked) return fb_hooked > 0;
     fb_hooked = -1;
     uintptr_t fn = FB_VA(FB_FN);
@@ -658,22 +719,16 @@ static int fb_hook(void) {
     int patched = 0, force_hw = fb_env_hwbp();
     if (force_hw) L("[fast] WC3INV18_FB_HWBP=1 (test) -> code patch skipped");
     else {
-        SIZE_T written = 0;
-        if (VirtualProtect((void *)fn, 5, PAGE_EXECUTE_READWRITE, &old)) {
-            memcpy((void *)fn, jmp, 5);
-            VirtualProtect((void *)fn, 5, old, &old);
-            patched = 1;
-        } else {
-            vp_err = GetLastError();
-            if (WriteProcessMemory(GetCurrentProcess(), (void *)fn, jmp, 5, &written) && written == 5) patched = 1;
-            else wpm_err = GetLastError();
-        }
+        DWORD cvp = 0, cwpm = 0;
+        if (code_wr(fn, jmp, 5, &cvp, &cwpm)) patched = 1;
+        else { vp_err = cvp; wpm_err = cwpm; }
     }
     if (patched) {
         FlushInstructionCache(GetCurrentProcess(), (void *)fn, 5);
         fb_hooked = 1;
         L("[fast] hooked (patch): rate factor %08X (RVA %07X, base %08X), x%.0f; owner %08X, refresh %08X", (unsigned)fn, FB_RVA(FB_FN),
           (unsigned)g_base, (double)FB_MULT, (unsigned)FB_VA(FB_OWNER_FN), (unsigned)FB_VA(FB_REFRESH_FN));
+        cw_log_once("[fast]");
         return 1;
     }
     if (!force_hw) {
@@ -697,10 +752,7 @@ static int fb_hook(void) {
 /* match end: undo whatever fb_hook did (the DLL may unload or go dormant afterwards) */
 static void fb_unhook(void) {
     if (fb_hooked == 1) {
-        DWORD old; SIZE_T w = 0; int ok = 0;
-        if (VirtualProtect((void *)fb_fn_va, 5, PAGE_EXECUTE_READWRITE, &old)) { memcpy((void *)fb_fn_va, fb_saved, 5); VirtualProtect((void *)fb_fn_va, 5, old, &old); ok = 1; }
-        else ok = WriteProcessMemory(GetCurrentProcess(), (void *)fb_fn_va, fb_saved, 5, &w) && w == 5;
-        FlushInstructionCache(GetCurrentProcess(), (void *)fb_fn_va, 5);
+        DWORD cvp = 0, cwpm = 0; int ok = code_wr(fb_fn_va, fb_saved, 5, &cvp, &cwpm);
         L("[fast] patch removed (%s)", ok ? "ok" : "FAILED");
     } else if (fb_hooked == 2) {
         fb_hw_job j;
@@ -872,24 +924,14 @@ static long sel_wrn, sel_failat;
 static DWORD sel_vperr, sel_wpmerr;
 static uintptr_t sel_erra;
 static int sel_wr(uintptr_t a, const void *src, size_t n, DWORD *err) {
-    DWORD old; SIZE_T w = 0;
     sel_wrn++;
     if (sel_failat > 0 && sel_wrn == sel_failat) {
-        sel_vperr = sel_wpmerr = ERROR_NOACCESS; sel_erra = a; *err = (ERROR_NOACCESS << 16) | ERROR_NOACCESS;
-        L("[sel] test: gia lap loi 998 o lan ghi %ld (%08X)", sel_wrn, (unsigned)a);
+        sel_vperr = ERROR_INVALID_PARAMETER; sel_wpmerr = ERROR_NOACCESS; sel_erra = a; *err = (sel_vperr << 16) | (sel_wpmerr & 0xFFFF);
+        L("[sel] test: gia lap loi 87/998 o lan ghi %ld (%08X)", sel_wrn, (unsigned)a);
         return 0;
     }
-    if (VirtualProtect((void *)a, n, PAGE_EXECUTE_READWRITE, &old)) {
-        memcpy((void *)a, src, n); VirtualProtect((void *)a, n, old, &old);
-    } else {
-        DWORD e1 = GetLastError();
-        if (!WriteProcessMemory(GetCurrentProcess(), (void *)a, src, n, &w) || w != n) {
-            sel_vperr = e1; sel_wpmerr = GetLastError(); sel_erra = a; *err = (e1 << 16) | (sel_wpmerr & 0xFFFF);
-            return 0;
-        }
-    }
-    FlushInstructionCache(GetCurrentProcess(), (void *)a, n);
-    if (memcmp((void *)a, src, n)) { sel_vperr = sel_wpmerr = 0; sel_erra = a; *err = 0; return 0; }
+    DWORD vperr = 0, wpmerr = 0;
+    if (!code_wr(a, src, n, &vperr, &wpmerr)) { sel_vperr = vperr; sel_wpmerr = wpmerr; sel_erra = a; *err = (vperr << 16) | (wpmerr & 0xFFFF); return 0; }
     return 1;
 }
 static int sel_pass(void *u) {
@@ -1032,6 +1074,7 @@ static int sel_hook(void) {
         if (!sel_detour(FB_VA(sel_hva[i]), 5, sel_hw[i], th, sel_hsave[i], &err)) { sel_horig[i] = 0; goto bad; }
     }
     L("[sel] bao 6 ham lenh + %d callback (base %08X, trampoline %08X)", SEL_NCB, (unsigned)g_base, (unsigned)(uintptr_t)sel_tramp);
+    cw_log_once("[sel]");
     return 1;
 bad:
     sel_unhook("loi ghi");
