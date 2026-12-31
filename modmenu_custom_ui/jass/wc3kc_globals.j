@@ -33,6 +33,8 @@
     unit wc3kc_dummy = null
     integer wc3kc_ibase = 0
     integer wc3kc_mDmg = 0
+    unit wc3kc_cuU = null
+    integer wc3kc_cuR = -1
     integer wc3kc_rdN = 0
     integer wc3kc_rdChk = 0
     integer wc3kc_rdGen = -1

@@ -15,6 +15,23 @@ function wc3kc_Msg takes integer pid, string s returns nothing
     call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Kho chung]|r " + s)
 endfunction
 
+// v8.46: ban ghi item trong tui unit (o kho chung s, o tui k) dung chung mang wc3kc_i* tai chi so 100 + s * 6 + k
+function wc3kc_UI takes integer s, integer k returns integer
+    return 100 + s * 6 + k
+endfunction
+
+function wc3kc_Pos takes string keys, string f returns integer
+    local integer i = 0
+    loop
+        exitwhen i >= StringLength(keys)
+        if SubString(keys, i, i + 1) == f then
+            return i
+        endif
+        set i = i + 1
+    endloop
+    return -1
+endfunction
+
 // chi 1 nguoi choi that dang choi
 function wc3kc_Solo takes nothing returns boolean
     local integer i = 0
@@ -73,6 +90,7 @@ endfunction
 
 function wc3kc_ClearU takes integer s returns nothing
     local integer k = 0
+    local integer i
     set wc3kc_uOn[s] = false
     set wc3kc_uRaw[s] = 0
     set wc3kc_uLvl[s] = 0
@@ -84,6 +102,16 @@ function wc3kc_ClearU takes integer s returns nothing
     loop
         exitwhen k >= 6
         set wc3kc_uItN[s * 6 + k] = ""
+        set i = wc3kc_UI(s, k)
+        set wc3kc_iOn[i] = false
+        set wc3kc_iRaw[i] = 0
+        set wc3kc_iChg[i] = 0
+        set wc3kc_iObj[i] = ""
+        set wc3kc_iName[i] = ""
+        set wc3kc_iIcon[i] = ""
+        set wc3kc_iTip[i] = ""
+        set wc3kc_iExt[i] = ""
+        set wc3kc_iNum[i] = ""
         set k = k + 1
     endloop
 endfunction
@@ -205,6 +233,16 @@ function wc3kc_Take takes nothing returns nothing
             set wc3kc_uName[sl] = wc3kc_uName[sl] + d
         elseif f == "c" then
             set wc3kc_uIcon[sl] = wc3kc_uIcon[sl] + d
+        elseif wc3kc_Pos("ghijkl", f) >= 0 then
+            set k = wc3kc_UI(sl, wc3kc_Pos("ghijkl", f))
+            set wc3kc_iOn[k] = true
+            set wc3kc_iNum[k] = wc3kc_iNum[k] + d
+        elseif wc3kc_Pos("pqrsuv", f) >= 0 then
+            set k = wc3kc_UI(sl, wc3kc_Pos("pqrsuv", f))
+            set wc3kc_iName[k] = wc3kc_iName[k] + d
+        elseif wc3kc_Pos("wxyzAB", f) >= 0 then
+            set k = wc3kc_UI(sl, wc3kc_Pos("wxyzAB", f))
+            set wc3kc_iIcon[k] = wc3kc_iIcon[k] + d
         else
             set k = S2I(f)
             if k >= 0 and k < 6 and (f == "0" or k > 0) then
@@ -232,6 +270,8 @@ endfunction
 // tach so cua 1 ban ghi (luong rieng: wc3kc_psIdx 0..89 unit, 90..179 item)
 function wc3kc_ParseOne takes nothing returns nothing
     local integer s = wc3kc_psIdx
+    local integer k
+    local integer i
     if s < wc3kc_SLOTS then
         if wc3kc_uOn[s] then
             call wc3kc_Csv(wc3kc_uNum[s])
@@ -239,6 +279,22 @@ function wc3kc_ParseOne takes nothing returns nothing
             set wc3kc_uLvl[s] = wc3kc_V(1)
             if wc3kc_uRaw[s] == 0 then
                 call wc3kc_ClearU(s)
+            else
+                set k = 0
+                loop
+                    exitwhen k >= 6
+                    set i = wc3kc_UI(s, k)
+                    if wc3kc_iOn[i] then
+                        call wc3kc_Csv(wc3kc_iNum[i])
+                        set wc3kc_iRaw[i] = wc3kc_V(0)
+                        set wc3kc_iChg[i] = wc3kc_V(1)
+                        set wc3kc_iObj[i] = wc3kc_uItN[s * 6 + k]
+                        if wc3kc_iRaw[i] == 0 then
+                            set wc3kc_iOn[i] = false
+                        endif
+                    endif
+                    set k = k + 1
+                endloop
             endif
         endif
     else
@@ -378,6 +434,11 @@ function wc3kc_WriteRec takes nothing returns nothing
         loop
             exitwhen k >= 6
             call wc3kc_Field(p + I2S(k), wc3kc_uItN[s * 6 + k])
+            if wc3kc_iOn[wc3kc_UI(s, k)] then
+                call wc3kc_Field(p + SubString("ghijkl", k, k + 1), wc3kc_iNum[wc3kc_UI(s, k)])
+                call wc3kc_Field(p + SubString("pqrsuv", k, k + 1), wc3kc_iName[wc3kc_UI(s, k)])
+                call wc3kc_Field(p + SubString("wxyzAB", k, k + 1), wc3kc_iIcon[wc3kc_UI(s, k)])
+            endif
             set k = k + 1
         endloop
     else
@@ -750,8 +811,7 @@ function wc3kc_PutUnit takes unit u returns integer
     return s
 endfunction
 
-function wc3kc_PutItem takes item it returns integer
-    local integer s = wc3kc_FreeI()
+function wc3kc_PutItemAt takes item it, integer s returns integer
     local integer hid = GetHandleId(it)
     local integer raw = GetItemTypeId(it)
     local string obj = GetObjectName(raw)
@@ -813,6 +873,39 @@ function wc3kc_PutItem takes item it returns integer
     set wc3kc_iExt[s] = ext
     set wc3kc_iNum[s] = I2S(raw) + "," + I2S(GetItemCharges(it)) + "," + I2S(GetItemLevel(it)) + "," + I2S(GetHandleId(GetItemType(it))) + "," + I2S(wc3kc_m[0]) + "," + I2S(wc3kc_m[1]) + "," + I2S(wc3kc_m[2]) + "," + I2S(wc3kc_m[3]) + "," + I2S(wc3kc_m[4]) + "," + I2S(wc3kc_m[5]) + "," + I2S(wc3kc_m[6]) + "," + I2S(dmg) + "," + I2S(asp)
     return s
+endfunction
+
+function wc3kc_PutItem takes item it returns integer
+    local integer s = wc3kc_FreeI()
+    if s < 0 then
+        return -1
+    endif
+    return wc3kc_PutItemAt(it, s)
+endfunction
+
+// v8.46: ban ghi day du (ten, icon, chi so) cho do trong tui unit -> lay ra o map khac: nguyen ban / vo / chan nhu item thuong
+function wc3kc_PutUnitItems takes unit u, integer s returns nothing
+    local integer k = 0
+    local item it
+    loop
+        exitwhen k >= 6
+        set it = UnitItemInSlot(u, k)
+        if it != null then
+            call wc3kc_PutItemAt(it, wc3kc_UI(s, k))
+            // ten loai goc da ghi o PutUnit (uItN), giu khop voi iObj
+            set wc3kc_iObj[wc3kc_UI(s, k)] = wc3kc_uItN[s * 6 + k]
+        endif
+        set k = k + 1
+    endloop
+    set it = null
+endfunction
+
+// 1 unit / 1 luong (do dac do trong tui ton op): wc3kc_cuU -> wc3kc_cuR (o kho chung hoac -1)
+function wc3kc_PutUnitX takes nothing returns nothing
+    set wc3kc_cuR = wc3kc_PutUnit(wc3kc_cuU)
+    if wc3kc_cuR >= 0 then
+        call wc3kc_PutUnitItems(wc3kc_cuU, wc3kc_cuR)
+    endif
 endfunction
 
 // ---------------------------------------------------------------- chi so cua item "vo": cong vao unit cam do (nhat), tru lai khi bo
@@ -1133,6 +1226,17 @@ function wc3kc_TakeItem takes integer pid, integer s returns nothing
     set h = null
 endfunction
 
+// v8.46: map / trigger co the cho unit 'AInv' cap 1 nhung 0 o (UnitInventorySize = 0, them lai bao false) -> go roi them lai
+function wc3kc_EnsureInv takes unit u returns nothing
+    if UnitInventorySize(u) > 0 then
+        return
+    endif
+    if GetUnitAbilityLevel(u, 'AInv') > 0 then
+        call UnitRemoveAbility(u, 'AInv')
+    endif
+    call UnitAddAbility(u, 'AInv')
+endfunction
+
 function wc3kc_TakeUnit takes integer pid, integer s returns nothing
     local unit h = wc3kc_HeroXY(pid)
     local unit u = null
@@ -1145,6 +1249,12 @@ function wc3kc_TakeUnit takes integer pid, integer s returns nothing
     local integer ic
     local integer shell = 0
     local item it
+    local integer array ra
+    local integer array rc
+    local integer ix
+    local integer nb = 0
+    local integer nv = 0
+    local string bl = ""
     if s < 0 or s >= wc3kc_SLOTS or not wc3kc_uOn[s] then
         call wc3kc_Msg(pid, "Chọn 1 ô có unit trước.")
         set h = null
@@ -1190,8 +1300,8 @@ function wc3kc_TakeUnit takes integer pid, integer s returns nothing
         if wc3kc_V(11) > 0 then
             call SetUnitMoveSpeed(u, I2R(wc3kc_V(11)))
         endif
-        if wc3kc_V(12) > 0 and UnitInventorySize(u) == 0 then
-            call UnitAddAbility(u, 'AInv')
+        if wc3kc_V(12) > 0 then
+            call wc3kc_EnsureInv(u)
         endif
         call SaveInteger(wc3kc_ht, GetHandleId(u), 1, wc3kc_uRaw[s])
         call SaveStr(wc3kc_ht, GetHandleId(u), 2, wc3kc_uObj[s])
@@ -1202,21 +1312,47 @@ function wc3kc_TakeUnit takes integer pid, integer s returns nothing
     endif
     call SetWidgetLife(u, RMaxBJ(1.0, I2R(BlzGetUnitMaxHP(u)) * I2R(wc3kc_V(4)) / 1000.0))
     call SetUnitState(u, UNIT_STATE_MANA, I2R(BlzGetUnitMaxMana(u)) * I2R(wc3kc_V(5)) / 1000.0)
-    // do trong tui: chi tao lai loai trung ten (nguyen ban)
+    // do trong tui: nguyen ban / vo (ban ghi v8.46) / chan (khac dinh nghia); ban ghi v8.45 chi co ma -> chi nguyen ban
     call wc3kc_Csv(wc3kc_uItm[s])
     loop
         exitwhen k >= 6
-        set ir = wc3kc_V(k * 2)
-        set ic = wc3kc_V(k * 2 + 1)
+        set ra[k] = wc3kc_V(k * 2)
+        set rc[k] = wc3kc_V(k * 2 + 1)
+        set k = k + 1
+    endloop
+    set k = 0
+    loop
+        exitwhen k >= 6
+        set ir = ra[k]
+        set ic = rc[k]
+        set ix = wc3kc_UI(s, k)
         if ir != 0 then
-            if UnitInventorySize(u) == 0 then
-                call UnitAddAbility(u, 'AInv')
-            endif
-            if wc3kc_State(ir, wc3kc_uItN[s * 6 + k]) == 0 and UnitAddItemToSlotById(u, ir, k) then
+            call wc3kc_EnsureInv(u)
+            if wc3kc_iOn[ix] then
+                if wc3kc_StateI(ix) == 2 then
+                    set nb = nb + 1
+                    set bl = bl + " \"" + wc3kc_iName[ix] + "\""
+                else
+                    set it = wc3kc_MakeItem(ix, GetUnitX(u), GetUnitY(u))
+                    if it == null then
+                        set skip = skip + 1
+                    else
+                        if LoadInteger(wc3kc_ht, GetHandleId(it), 1) != 0 then
+                            set nv = nv + 1
+                        endif
+                        if UnitAddItem(u, it) then
+                            call UnitDropItemSlot(u, it, k)
+                        endif
+                    endif
+                endif
+            elseif wc3kc_State(ir, wc3kc_uItN[s * 6 + k]) == 0 and UnitAddItemToSlotById(u, ir, k) then
                 set it = UnitItemInSlot(u, k)
                 if it != null and ic > 0 then
                     call SetItemCharges(it, ic)
                 endif
+            elseif wc3kc_State(ir, wc3kc_uItN[s * 6 + k]) == 2 then
+                set nb = nb + 1
+                set bl = bl + " \"" + wc3kc_uItN[s * 6 + k] + "\""
             else
                 set skip = skip + 1
             endif
@@ -1229,8 +1365,15 @@ function wc3kc_TakeUnit takes integer pid, integer s returns nothing
     else
         call wc3kc_Msg(pid, "Đã lấy bản sao \"" + wc3kc_uName[s] + "\" ra gần Hero (ô kho chung vẫn giữ).")
     endif
+    if nv > 0 then
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Kho chung]|r Túi đồ: " + I2S(nv) + " món ra |cff80c0ffbản vỏ|r (map này không có loại đó).")
+    endif
+    if nb > 0 then
+        set wc3kc_status[pid] = wc3kc_status[pid] + " |cffff4040Chặn " + I2S(nb) + " món khác định nghĩa:" + bl + "|r"
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 8.0, "|cffe8c46a[Kho chung]|r |cffff4040Không lấy " + I2S(nb) + " món trong túi (cùng mã nhưng khác định nghĩa):|r" + bl)
+    endif
     if skip > 0 then
-        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Kho chung]|r Bỏ qua " + I2S(skip) + " món trong túi unit (map này không có / khác định nghĩa).")
+        call DisplayTimedTextToPlayer(Player(pid), 0, 0, 6.0, "|cffe8c46a[Kho chung]|r Bỏ qua " + I2S(skip) + " món trong túi unit (map này không có loại đó và không có loại nền để làm vỏ).")
     endif
     set it = null
     set u = null
@@ -1303,6 +1446,7 @@ function wc3kc_CopyUnits takes integer pid, integer mode returns nothing
             set s = s + 1
         endloop
     endif
+    call wc3kc_DummyBegin()
     loop
         set u = FirstOfGroup(g)
         exitwhen u == null
@@ -1314,12 +1458,19 @@ function wc3kc_CopyUnits takes integer pid, integer mode returns nothing
             set n2 = n2 + 1
         elseif r != 0 then
             set n3 = n3 + 1
-        elseif wc3kc_PutUnit(u) >= 0 then
-            set n = n + 1
         else
-            set full = full + 1
+            set wc3kc_cuU = u
+            set wc3kc_cuR = -1
+            call ExecuteFunc("wc3kc_PutUnitX")
+            if wc3kc_cuR >= 0 then
+                set n = n + 1
+            else
+                set full = full + 1
+            endif
         endif
     endloop
+    set wc3kc_cuU = null
+    call wc3kc_DummyEnd()
     call DestroyGroup(g)
     set g = null
     if n > 0 then
@@ -1464,7 +1615,14 @@ function wc3kc_UnitInfo takes integer s returns string
             if its != "" then
                 set its = its + ", "
             endif
-            set its = its + wc3kc_uItN[s * 6 + k]
+            if wc3kc_iOn[wc3kc_UI(s, k)] and wc3kc_iName[wc3kc_UI(s, k)] != "" then
+                set its = its + wc3kc_iName[wc3kc_UI(s, k)]
+            else
+                set its = its + wc3kc_uItN[s * 6 + k]
+            endif
+            if wc3kc_iOn[wc3kc_UI(s, k)] and wc3kc_StateI(wc3kc_UI(s, k)) == 2 then
+                set its = its + " |cffff4040(X)|r"
+            endif
         endif
         set k = k + 1
     endloop
