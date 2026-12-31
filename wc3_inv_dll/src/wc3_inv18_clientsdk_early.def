@@ -1,0 +1,7 @@
+LIBRARY ClientSdk
+EXPORTS
+  Ord1 = proxy_ord0 @1 NONAME
+  Ord2 = proxy_ord1 @2 NONAME
+  Ord3 = proxy_ord2 @3 NONAME
+  Ord4 = proxy_ord3 @4 NONAME
+  Ord5 = proxy_ord4 @5 NONAME
