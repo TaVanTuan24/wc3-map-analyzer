@@ -655,6 +655,7 @@ static const char *const cw_abbr[CW_NMETH] = { "XRW", "XRW+TNU", "XWC", "NtP", "
 static int cw_method = -1, cw_logged = -1;
 static long cw_skip = -1;   /* WC3INV18_CW_SKIP=n (test tren Wine): gia lap n phuong an dau that bai */
 static int cw_remap_test = -1, cw_no_remap = -1;   /* WC3INV18_REMAP_TEST=1 / WC3INV18_NO_REMAP=1 */
+static int cw_remap_opt = -1;   /* v8.48: WC3INV18_REMAP=1 = opt-in thu nghiem remap .text (mac dinh TAT vi crash luc vao tran) */
 static char cw_detail[256];     /* "XRW=87 XRW+TNU=87 XWC=87 NtP=87 RW=87 WPM=998" cho dong diag */
 typedef LONG (NTAPI *cw_ntpvm_t)(HANDLE, PVOID *, PSIZE_T, ULONG, PULONG);
 static int cw_env1(const wchar_t *name) { wchar_t v[4]; DWORD k = GetEnvironmentVariableW(name, v, 4); return k == 1 && v[0] == L'1'; }
@@ -696,7 +697,7 @@ static int cw_raw(uintptr_t a, const void *src, size_t n, int m, DWORD *vperr) {
 typedef LONG (NTAPI *cw_ntcs_t)(PHANDLE, ACCESS_MASK, void *, PLARGE_INTEGER, ULONG, ULONG, HANDLE);
 typedef LONG (NTAPI *cw_ntmv_t)(HANDLE, HANDLE, PVOID *, ULONG_PTR, SIZE_T, PLARGE_INTEGER, PSIZE_T, DWORD, ULONG, ULONG);
 typedef LONG (NTAPI *cw_ntuv_t)(HANDLE, PVOID);
-static int cw_nremap; static uintptr_t cw_remap_base[8];
+static int cw_nremap; static uintptr_t cw_remap_base[8]; static int cw_remap_warned;
 static int cw_remap_done_for(uintptr_t base) { for (int i = 0; i < cw_nremap && i < 8; i++) if (cw_remap_base[i] == base) return 1; return 0; }
 static int cw_remap(const char *tg, uintptr_t addr) {
     MEMORY_BASIC_INFORMATION mbi;
@@ -757,6 +758,7 @@ static int cw_remap(const char *tg, uintptr_t addr) {
     }
     L("%s remap: suspend %d thread (%d loi, %d dang o trong view - base khong doi nen on)", tg, nsusp, nfail, inregion);
     int ok = 0;
+    L("%s remap: buoc cuoi - unmap base %08X roi map lai section RWX (DIEM RUI RO NHAT; neu log dung o day thi game chet tai buoc nay)", tg, (unsigned)base);
     st = NtUnmapViewOfSection(GetCurrentProcess(), (PVOID)base);
     if (st < 0) {
         L("%s remap: unmap base %08X st=%08lX -> huy (view cu CON NGUYEN, an toan)", tg, (unsigned)base, (unsigned long)st);
@@ -796,11 +798,23 @@ static int code_wr(const char *tg, uintptr_t a, const void *src, size_t n, DWORD
         else *wpmerr = GetLastError();
         off += wsprintfA(cw_detail + off, "%s%s=%lu", off ? " " : "", cw_abbr[CW_WPM], *wpmerr);
     } else { off += wsprintfA(cw_detail + off, "%s%s=skip", off ? " " : "", cw_abbr[CW_WPM]); }
-    /* chua ghi duoc: neu MEM_MAPPED (hoac REMAP_TEST tren MEM_IMAGE de mo phong) thi remap view roi ghi lai */
+    /* chua ghi duoc: neu MEM_MAPPED (hoac REMAP_TEST tren MEM_IMAGE de mo phong) thi remap view roi ghi lai.
+       v8.48: remap BI TAT MAC DINH - v8.47 remap lam game thoat luc vao tran (sau remap .text khong con la
+       vung IMAGE nen bo xu ly ngoai le / DEP (RtlIsValidHandler) tu choi handler trong bo nho khong-phai-image).
+       Chi thu remap khi nguoi dung bat ro WC3INV18_REMAP=1 (thu nghiem, rui ro cao). */
+    if (cw_remap_opt < 0) cw_remap_opt = cw_env1(L"WC3INV18_REMAP");
     MEMORY_BASIC_INFORMATION mbi;
-    if (!cw_no_remap && VirtualQuery((void *)a, &mbi, sizeof mbi) && mbi.State == MEM_COMMIT
+    if (VirtualQuery((void *)a, &mbi, sizeof mbi) && mbi.State == MEM_COMMIT
             && (mbi.Type == MEM_MAPPED || (cw_remap_test && mbi.Type == MEM_IMAGE))
             && !cw_remap_done_for((uintptr_t)mbi.AllocationBase)) {
+        if (cw_no_remap || !(cw_remap_opt || cw_remap_test)) {
+            if (!cw_remap_warned) {
+                cw_remap_warned = 1;
+                L("%s remap: view %08X MEM_MAPPED (quyen toi da chi doc), moi cach ghi .text that bai. REMAP BI TAT MAC DINH (v8.47 remap gay game thoat luc vao tran: .text sau remap khong con la IMAGE nen DEP/RtlIsValidHandler tu choi handler -> crash). Thu nghiem rui ro cao: dat WC3INV18_REMAP=1.", tg, (unsigned)(uintptr_t)mbi.AllocationBase);
+            }
+            return 0;
+        }
+        L("%s remap: WC3INV18_REMAP=1 opt-in -> thu remap (RUI RO CAO: co the crash luc vao tran)", tg);
         if (cw_remap(tg, a)) {
             DWORD old = 0, tmp = 0;
             if (cw_vp(a, n, PAGE_EXECUTE_READWRITE, &old)) {
