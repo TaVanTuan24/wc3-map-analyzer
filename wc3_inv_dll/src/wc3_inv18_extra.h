@@ -1157,6 +1157,7 @@ static int sel_detour(uintptr_t at, int len, void *to, unsigned char *tr, unsign
 /* doi 19 hang so; loi giua chung khi BAT -> tra lai cac cho da doi (khong de nua 12 nua 24) */
 static int sel_imm_set(int n) {
     DWORD err = 0;
+    if (n < 12) n = 12;                                 /* v8.52: an toan - khong bao gio ghi gia tri < 12 (vd 0) vao code game */
     unsigned char v = (unsigned char)n, back = 0x0C;   /* n==12 -> 0x0C = tra lai byte goc */
     int ok = 1;
     for (int j = 0; j < SEL_NIMM; j++) {
@@ -1177,7 +1178,7 @@ static int sel_imm_set(int n) {
 }
 static void sel_unhook(const char *why) {
     DWORD err = 0;
-    if (sel_immon) sel_imm_set(0);
+    if (sel_immon) sel_imm_set(12);   /* v8.52: tra 19 hang so ve byte goc 0x0C (truoc day sel_imm_set(0) ghi nham 0x00 -> vao lai map bao loi) */
     if (sel_hooked) {
         for (int i = 0; i < 6; i++) { if (sel_horig[i] && !sel_wr(FB_VA(sel_hva[i]), sel_hsave[i], 5, &err)) L("[sel] CANH BAO: khong tra lai duoc ham lenh %08X", (unsigned)FB_VA(sel_hva[i])); sel_horig[i] = 0; }
         for (int i = 0; i < SEL_NCB; i++) { if (sel_corig[i] && !sel_wr(FB_VA(sel_cb[i].va), sel_csave[i], sel_cb[i].n, &err)) L("[sel] CANH BAO: khong tra lai duoc callback %08X", (unsigned)FB_VA(sel_cb[i].va)); sel_corig[i] = 0; }

@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   WC3 Inv18 v8.51 - CAI THU NGHIEM "Chon 24 unit tren Windows that"
+echo   WC3 Inv18 v8.52 - CAI THU NGHIEM "Chon 24 unit tren Windows that"
 echo   (early hook: proxy ClientSdk.dll + bien moi truong WC3INV18_EARLY_HOOK=1)
 echo   Mac dinh game KHONG chay phan thu nghiem; chi bat sau khi chay file nay.
 echo ============================================================
@@ -63,7 +63,7 @@ if defined C_FAIL (
 )
 echo [OK] Da cai proxy x86\ClientSdk.dll ^(chuyen tiep sang ClientSdk_orig.dll^).
 setx WC3INV18_EARLY_HOOK 1 >nul
-> "%ROOT%\wc3_inv18\earlyhook_on.txt" echo x86\ClientSdk.dll + WC3INV18_EARLY_HOOK=1 do install_earlyhook_inv18.bat cai ^(WC3 Inv18 v8.51^). Go bang uninstall_earlyhook_inv18.bat.
+> "%ROOT%\wc3_inv18\earlyhook_on.txt" echo x86\ClientSdk.dll + WC3INV18_EARLY_HOOK=1 do install_earlyhook_inv18.bat cai ^(WC3 Inv18 v8.52^). Go bang uninstall_earlyhook_inv18.bat.
 echo [OK] Da dat bien moi truong WC3INV18_EARLY_HOOK=1 ^(cho tien trinh moi^).
 echo.
 echo   QUAN TRONG:
