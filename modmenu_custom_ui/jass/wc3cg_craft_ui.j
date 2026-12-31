@@ -2331,6 +2331,7 @@ function wc3cg_Init takes nothing returns nothing
     call TimerStart(CreateTimer(), 0.60, false, function wc3cg_SyncPing)
     // tu nap cong thuc sau ~1s de lan dau bam F8 da co san du lieu
     call TimerStart(CreateTimer(), 1.00, false, function wc3cg_AutoLoad)
+    call ExecuteFunc("wc3hi_Init")   // v8.53 hidden-item finder
     set k = null
     set c = null
     set sy = null
