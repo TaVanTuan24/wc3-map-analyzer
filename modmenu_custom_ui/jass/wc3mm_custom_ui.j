@@ -2078,18 +2078,19 @@ endfunction
 // HUD local: chi hien so food dang dung khi BAT; TAT -> tra lai "dang dung/toi da" (toi da = min(food cap, tran rieng))
 function wc3mm_NfHud takes nothing returns nothing
     local integer pid = GetPlayerId(GetLocalPlayer())
-    local framehandle f
+    local framehandle f = wc3mm_nfSupplyF
+    local string want
     local integer cap
     local integer ceil
-    if not wc3mm_NfHuman(pid) then
-        return
-    endif
-    set f = BlzGetFrameByName("ResourceBarSupplyText", 0)
-    if f == null then
+    if f == null or not wc3mm_NfHuman(pid) then
         return
     endif
     if not wc3mm_nfOff[pid] then
-        call BlzFrameSetText(f, I2S(GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_FOOD_USED)))
+        // v8.51: chay o timer nhanh (0.03s); chi ghi lai khi engine da ghi de thanh "x/y" -> HUD luon chi hien so dang dung
+        set want = I2S(GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_FOOD_USED))
+        if BlzFrameGetText(f) != want then
+            call BlzFrameSetText(f, want)
+        endif
         set wc3mm_nfHudDirty = true
     elseif wc3mm_nfHudDirty then
         set cap = GetPlayerState(Player(pid), PLAYER_STATE_RESOURCE_FOOD_CAP)
@@ -2105,6 +2106,10 @@ endfunction
 
 function wc3mm_NfTick takes nothing returns nothing
     local integer i = 0
+    // v8.51: lay frame (moi may deu chay NfTick -> dong bo handle, khong lech)
+    if wc3mm_nfSupplyF == null then
+        set wc3mm_nfSupplyF = BlzGetFrameByName("ResourceBarSupplyText", 0)
+    endif
     loop
         exitwhen i >= bj_MAX_PLAYERS
         call wc3mm_NfApply(i)
@@ -2146,6 +2151,8 @@ function wc3mm_NfInit takes nothing returns nothing
     call wc3mm_NfTick()
     set wc3mm_nfTimer = CreateTimer()
     call TimerStart(wc3mm_nfTimer, 1.00, true, function wc3mm_NfTick)
+    // v8.51: HUD food cap nhat lien tuc (chi hien thi cuc bo, BlzFrameSetText khong dong bo) -> het nhay "x/y"
+    call TimerStart(CreateTimer(), 0.03, true, function wc3mm_NfHud)
     set t = null
     set c = null
 endfunction

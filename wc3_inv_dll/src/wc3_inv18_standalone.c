@@ -1,4 +1,4 @@
-// wc3_inv18 v8.50 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
+// wc3_inv18 v8.51 (base v6) - 14-slot extended inventory for Warcraft III 1.31.1 x86 (12164 / 12173)
 // Proxy ClientSdk.dll (5 ordinals forwarded to ClientSdk_orig.dll by the .def file).
 // Technique: DATA-ONLY hooks. The JASS native table lives on the heap as records
 //   { char* name; void* func; uint32 argc; char* sig; ... }
@@ -1244,7 +1244,7 @@ static void fmt_cd(float r, char *o) {
 
 /* ---------------- 1) HP numbers on every visible native health bar */
 #define NHP 1536
-typedef struct { uintptr_t bar, fs; int last; uintptr_t unit; u32 col; } hpent;
+typedef struct { uintptr_t bar, fs; int last; uintptr_t unit; u32 col, seen; } hpent;
 /* v8.39 HP number colour by owner (display only, per client): units of the local player keep HpColor (white), every other
    player's units use that player's colour. JASS (local 0.03 s tick, one player slot per tick) sends
    UnitDropItemSlot(any unit of player i, null, HPC_CODE + i*64 + local*32 + GetPlayerColor index); the DLL turns the unit into
@@ -1282,12 +1282,16 @@ static u32 hpc_cmd(u32 u, u32 v) {
     return 1;
 }
 static void hpc_forget(void) { memset(g_hpc_pl, 0, sizeof g_hpc_pl); g_hpc_local = -1; }
+/* v8.51: return 0 = "undetermined, keep the last colour" for every non-definite case, so an other-player's HP number
+   never flips to white on a transient owner-read / slot-not-yet-synced. Definite colours only: feature off or local player = white. */
 static u32 hpc_color(uintptr_t unit) {
     typedef void *(__attribute__((thiscall)) *own_fn)(void *);
-    if (!g_ni_hp_pcol || g_hpc_local < 0) return g_ni_hp_col;
+    if (!g_ni_hp_pcol) return g_ni_hp_col;              /* feature off: every number white */
+    if (g_hpc_local < 0) return 0;                      /* local slot not known yet: keep last (text starts white) */
     uintptr_t p = (uintptr_t)((own_fn)FB_VA(FB_OWNER_FN))((void *)unit);
-    if (p) for (int i = 0; i < HPC_SLOTS; i++) if (g_hpc_pl[i] == p) return i == g_hpc_local ? g_ni_hp_col : g_hpc_col[i];
-    return g_ni_hp_col;
+    if (!p) return 0;                                   /* owner not readable this frame: keep last */
+    for (int i = 0; i < HPC_SLOTS; i++) if (g_hpc_pl[i] == p) return i == g_hpc_local ? g_ni_hp_col : g_hpc_col[i];
+    return 0;                                           /* owner known but its colour slot not synced yet: keep last */
 }
 static hpent g_hp[NHP]; static int g_nhp; static int g_hp_blank; static unsigned g_hp_diag, g_cd_diag;
 static unsigned g_hp_sweep;
@@ -1318,22 +1322,34 @@ static void hp_tick(void) {
         uintptr_t ps = RD(arr + 4 * i), bar, unit; hpent *e; int v; float tmp, *pl; char s[16];
         if (!pok(ps) || RD(ps) != g_vt[R_PRESEL]) continue;
         bar = RD(ps + 0xC); unit = RD(ps + 8);
-        if (!pok(bar) || !pok(unit) || RD(bar) != g_vt[R_STATBAR] || RD(unit + o_unitps) != ps) continue;
+        if (!pok(bar) || RD(bar) != g_vt[R_STATBAR]) continue;
         if (!RB(bar + 0x9D)) continue;                                   /* bar hidden: its child text is hidden too */
+        int bound = pok(unit) && RD(unit + o_unitps) == ps;             /* v8.51: is this preselect's unit<->bar binding consistent? */
         e = hp_find(bar);
         if (e && !fs_ok(e->fs, bar)) { e->fs = 0; }
         if (!e || !e->fs) {
             if (made >= 48) continue;                                    /* spread creation spikes over ticks */
             if (!e) { if (g_nhp >= NHP) continue; e = &g_hp[g_nhp++]; e->bar = bar; }
-            e->fs = fs_new(bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y, 3); e->last = -2; e->col = 0; e->unit = 0; made++; g_nat_hp_created++;
+            e->fs = fs_new(bar, g_ni_hp_h, g_ni_hp_col, 4, 4, 0.0f, g_ni_hp_y, 3); e->last = -2; e->col = 0; e->unit = 0; e->seen = 0; made++; g_nat_hp_created++;
             if (!e->fs) continue;
             if (g_ni_hp_above) hp_style(e);
         }
-        if (!e->col || e->unit != unit || ((g_hp_sweep + (u32)(e - g_hp)) & 15) == 0) {
-            u32 c = hpc_color(unit);
-            e->unit = unit;
-            if (c != e->col) { e->col = c; n_setcolor((void *)e->fs, &c); }
+        /* v8.51: the engine pools these status-bar objects and rebinds them to a different unit while the mouse
+           preselects / hovers; a freshly rebound bar still renders at its previous screen slot for a frame or two.
+           Draw a number only when the bar is bound to a unit AND the binding is the SAME as last tick, so a recycled
+           bar never shows another unit's HP value or colour - it simply blanks until the binding settles. */
+        if (!bound || e->unit != unit) {
+            e->unit = bound ? unit : 0;
+            e->col = 0;
+            if (e->last != -3) { n_settext((void *)e->fs, ""); e->last = -3; }
+            continue;
         }
+        e->seen = g_hp_sweep;                                            /* v8.51: binding confirmed this tick (generation marker) */
+        {
+            u32 c = hpc_color(unit);                                        /* binding stable: value and colour both come from THIS unit */
+            if (c && c != e->col) { e->col = c; n_setcolor((void *)e->fs, &c); }
+        }
+        if (!e->col) { if (e->last != -3) { n_settext((void *)e->fs, ""); e->last = -3; } continue; }  /* v8.51: owner colour not resolved yet -> blank, never draw with a stale colour */
         pl = ((nvflife_t)RD(RD(unit) + o_vflife))((void *)unit, &tmp);
         v = (pl && *pl > 0.405f) ? (int)(*pl + 0.5f) : -1;
         if (v == 0) v = 1;
@@ -1343,6 +1359,9 @@ static void hp_tick(void) {
         n_settext((void *)e->fs, s);
         if (g_hp_diag < 8) { g_hp_diag++; L("[native] hp#%u bar %08X fs %08X life %.1f text '%s' drawflag %u font %08X", g_hp_diag, (unsigned)bar, (unsigned)e->fs, pl ? (double)*pl : -1.0, s, (unsigned)(RD(e->fs + 0x88) & 1), (unsigned)RD(e->fs + 0x98)); }
     }
+    /* v8.51: blank any entry whose binding we did NOT confirm this tick (bar left the preselect list, hidden, or an
+       inconsistent/failed check) so a recycled or stale bar can never keep showing another unit's number/colour. */
+    for (int k = 0; k < g_nhp; k++) { hpent *e = &g_hp[k]; if (e->fs && e->last != -3 && e->seen != g_hp_sweep && fs_ok(e->fs, e->bar)) { n_settext((void *)e->fs, ""); e->last = -3; } }
 }
 static void hp_blank(void) {
     for (int i = 0; i < g_nhp; i++) if (g_hp[i].fs && g_hp[i].last != -3 && fs_ok(g_hp[i].fs, g_hp[i].bar)) { n_settext((void *)g_hp[i].fs, ""); g_hp[i].last = -3; }
@@ -2651,7 +2670,7 @@ static DWORD WINAPI init_thread(LPVOID unused) {
     if (!g_log) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); wcscat(t, L"wc3_inv18.log"); g_log = _wfopen(t, L"a"); }
     SYSTEMTIME st; GetLocalTime(&st);
     L("============================================================");
-    L("wc3_inv18 v8.50 (v8.50: doi so unit chon toi da trong tran giua 12 / 24 / 36 / 48 (nut F7 Tien ich xoay vong 12->24->36->48->12 + chat -sel 12|24|36|48, giu -sel24 tuong thich; JASS 7825000=24 / 7825001=tat / 7825002=trang thai / 7825012|024|036|048 = dat gioi han; DLL ghi 19 hang so engine theo gioi han va chay moi lenh theo dot 12 unit, so dot = ceil(gioi han/12); gioi han hieu luc = max cua cac nguoi choi that); mac dinh 24; khung chan dung van 12; v8.49: tuy chon thu nghiem 'early hook' (WC3INV18_EARLY_HOOK=1, mac dinh TAT = giong v8.48): proxy ClientSdk.dll nap truoc khi game tu remap .text, hook ntdll!NtCreateSection de bo co SEC_NO_CHANGE va noi rong max-protect cua section anh-sao-ma (size = SizeOfImage) len PAGE_EXECUTE_READWRITE, nho do code_wr cua select-24 / xay nhanh ghi duoc .text tren Windows that; KHONG bat lai remap nguy hiem cua v8.47; v8.48: remap .text disabled by default (v8.47 remapped .text crashed at match start: after remap .text is no longer IMAGE memory so DEP / RtlIsValidHandler reject SEH handlers); select-24 cleanly falls back to 12 with an in-game message when .text cannot be written; remap only with WC3INV18_REMAP=1 as a logged step-by-step experiment; v8.47: when the exe .text is a MEM_MAPPED view with max protect EXECUTE_READ (manual loader/packer) so no VirtualProtect can make it writable (error 87 / STATUS_SECTION_PROTECTION), remap that view to a private pagefile PAGE_EXECUTE_READWRITE section at the same base (suspend threads, copy, NtCreateSection/NtUnmapViewOfSection/NtMapViewOfSection, restore per-region protects) so select-24 / fast build / any .text patch can be written; per-method code_wr diagnostics; v8.46: DLL = v8.44, Kho chung JASS; v8.44: robust .text code writer - on Windows that refuse PAGE_EXECUTE_READWRITE (STATUS_SECTION_PROTECTION 0xC0000045 -> error 87) try TARGETS_NO_UPDATE / WRITECOPY / NtProtectVirtualMemory / PAGE_READWRITE before giving up and log which worked, shared by select-24 and fast build; v8.43: select up to 24 units - 19 engine selection constants 12 -> 24 + 6 order handlers run in batches of 12 via detours, JASS 7825000..7825002, write probe first, clean rollback + [sel] diag when code cannot be written, restored at match end; v8.42: no food limit - global food ceiling 0x1EAF2B0 -> 10000 on JASS request 7824000..7824002, restored when off / match end; v8.41: F5 action 9 = store selected units in Kho Unit (ACT_N 10); v8.40: Kho Unit carried across campaign chapters (JASS only); v8.39: native HP number colour by owner (local player HpColor, others their player colour, JASS 7823000+); v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    L("wc3_inv18 v8.51 (v8.51: sua nhay so mau tren dau unit (bam nham so/mau unit khac khi re/chon chuot do engine tai dung thanh mau; chi ve khi thanh mau gan on dinh dung unit, con lai tam de trong) + sua nhay HUD food (cap nhat lien tuc chi hien so dang dung); v8.50: doi so unit chon toi da trong tran giua 12 / 24 / 36 / 48 (nut F7 Tien ich xoay vong 12->24->36->48->12 + chat -sel 12|24|36|48, giu -sel24 tuong thich; JASS 7825000=24 / 7825001=tat / 7825002=trang thai / 7825012|024|036|048 = dat gioi han; DLL ghi 19 hang so engine theo gioi han va chay moi lenh theo dot 12 unit, so dot = ceil(gioi han/12); gioi han hieu luc = max cua cac nguoi choi that); mac dinh 24; khung chan dung van 12; v8.49: tuy chon thu nghiem 'early hook' (WC3INV18_EARLY_HOOK=1, mac dinh TAT = giong v8.48): proxy ClientSdk.dll nap truoc khi game tu remap .text, hook ntdll!NtCreateSection de bo co SEC_NO_CHANGE va noi rong max-protect cua section anh-sao-ma (size = SizeOfImage) len PAGE_EXECUTE_READWRITE, nho do code_wr cua select-24 / xay nhanh ghi duoc .text tren Windows that; KHONG bat lai remap nguy hiem cua v8.47; v8.48: remap .text disabled by default (v8.47 remapped .text crashed at match start: after remap .text is no longer IMAGE memory so DEP / RtlIsValidHandler reject SEH handlers); select-24 cleanly falls back to 12 with an in-game message when .text cannot be written; remap only with WC3INV18_REMAP=1 as a logged step-by-step experiment; v8.47: when the exe .text is a MEM_MAPPED view with max protect EXECUTE_READ (manual loader/packer) so no VirtualProtect can make it writable (error 87 / STATUS_SECTION_PROTECTION), remap that view to a private pagefile PAGE_EXECUTE_READWRITE section at the same base (suspend threads, copy, NtCreateSection/NtUnmapViewOfSection/NtMapViewOfSection, restore per-region protects) so select-24 / fast build / any .text patch can be written; per-method code_wr diagnostics; v8.46: DLL = v8.44, Kho chung JASS; v8.44: robust .text code writer - on Windows that refuse PAGE_EXECUTE_READWRITE (STATUS_SECTION_PROTECTION 0xC0000045 -> error 87) try TARGETS_NO_UPDATE / WRITECOPY / NtProtectVirtualMemory / PAGE_READWRITE before giving up and log which worked, shared by select-24 and fast build; v8.43: select up to 24 units - 19 engine selection constants 12 -> 24 + 6 order handlers run in batches of 12 via detours, JASS 7825000..7825002, write probe first, clean rollback + [sel] diag when code cannot be written, restored at match end; v8.42: no food limit - global food ceiling 0x1EAF2B0 -> 10000 on JASS request 7824000..7824002, restored when off / match end; v8.41: F5 action 9 = store selected units in Kho Unit (ACT_N 10); v8.40: Kho Unit carried across campaign chapters (JASS only); v8.39: native HP number colour by owner (local player HpColor, others their player colour, JASS 7823000+); v8.38: fast build falls back to a hardware breakpoint + vectored handler when the code page cannot be made writable, with diagnostics; v8.37: fast build addresses rebased for ASLR (VA - 0x400000 + exe base); v8.36: harvest multiplier for Ahar/Ahrl/Awha/Aegm/Abgm members + per-unit fast build/research/train via rate factor 0xFD94C0; v8.35: real harvest capacity per worker (CAbilityHarvest +0x198 / +0x19C, JASS code 7820000+n); v8.34: no DLL change (JASS harvest x10, F5 combat group); v8.33: no DLL change (JASS No Upkeep); v8.32: review fixes (no stat revert on a new match, HP-number table compaction); v8.31: Balo + extra slots carried across campaign chapters in JASS; v8.30: save/load F7 crash fix in JASS; F5 action hotkeys 8000000.. / key capture 8100000.. for the in-game hotkey editor; resident mode via optional version.dll proxy: dormant in menus, activates on the match marker, deactivates at match end without unloading; native extra inventories + virtual fallback; match-scoped: injected after the match marker, unloads at match end; native HP / cooldown / click: AOB + RTTI, main thread via JASS 7801) - base v8.5 (14-slot inventory: 6 native + 8 extended, data-only native hooks, zero .text writes; v8.5 pinned-HUD cursor bridge 7790..7792; v8.10 command-card right-click bridge 7793; v8.12 left-click bridge 7794; v8.13 wc3_hotkeys.ini hotkeys + QuickCast 7795..7799) %04d-%02d-%02d %02d:%02d:%02d local", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     g_base = (uintptr_t)GetModuleHandleW(NULL);
     IMAGE_DOS_HEADER dos; IMAGE_NT_HEADERS32 nt;
     rd(g_base, &dos, sizeof dos); rd(g_base + dos.e_lfanew, &nt, sizeof nt);
