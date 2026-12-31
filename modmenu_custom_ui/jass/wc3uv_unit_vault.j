@@ -507,6 +507,16 @@ function wc3uv_Open takes integer pid returns nothing
 endfunction
 
 function wc3uv_Toggle takes integer pid returns nothing
+    // v8.45: Kho chung BAT -> mo / dong tab Unit cua Kho chung (wc3kc nam sau -> ExecuteFunc)
+    if wc3mm_kcOn[pid] and wc3mm_kcReady then
+        if wc3uv_open[pid] then
+            call wc3uv_Close(pid)
+        endif
+        set wc3mm_kcReqPid = pid
+        set wc3mm_kcReqTab = 0
+        call ExecuteFunc("wc3kc_ToggleUI")
+        return
+    endif
     if wc3uv_open[pid] then
         call wc3uv_Close(pid)
     else
@@ -887,6 +897,8 @@ function wc3uv_Init takes nothing returns nothing
     // UI sau wc3bp_BuildUI (0.15s)
     set wc3mm_uiVaultTimer = CreateTimer()
     call TimerStart(wc3mm_uiVaultTimer, 0.20, false, function wc3uv_BuildUI)
+    // v8.45: Kho chung cho moi map
+    call ExecuteFunc("wc3kc_Init")
     set e = null
 endfunction
 

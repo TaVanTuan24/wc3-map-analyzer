@@ -1125,7 +1125,7 @@ def test_v815_native_show_and_defaults():
     assert ".?AVCSimpleGlueFrame@@" in csrc and ".?AVCSpriteFrame@@" in csrc
     assert "static float g_ni_hp_h = 0.0095f" in csrc and "ihh = 0.0095f" in csrc
     assert "g_ni_cd_h = 0.0155f" in csrc
-    assert 'L("wc3_inv18 v8.44 ' in csrc
+    assert 'L("wc3_inv18 v8.45 ' in csrc
     assert re.search(r"^HpFontSize=0\.0095\r?$", ini, re.M)
     assert re.search(r"^CdFontSize=0\.0155\r?$", ini, re.M)
     vp = os.path.join(ROOT, "wc3_inv_dll", "checks", "verify_offsets_v815.py")
@@ -1186,10 +1186,10 @@ def test_v818_auto_attach_and_rehook():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat; install_inv18.bat tu bat autoload x86\version.dll
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     ins = rd("install_inv18.bat")
-    assert "v8.44" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
+    assert "v8.45" in ins and "autoload_on.txt" in ins and "autoload\\version.dll" in ins
     assert "Play_WC3_Inv18.bat AutoAttach_WC3_Inv18.bat" in rd("uninstall_inv18.bat")
     csrc = rd("src", "wc3_inv18_standalone.c")
-    assert 'L("wc3_inv18 v8.44 ' in csrc
+    assert 'L("wc3_inv18 v8.45 ' in csrc
     it = csrc[csrc.index("static DWORD WINAPI init_thread"):]
     # monitor v8.18 (quet heap nen moi 0.5 s) da bi bo
     for old in ("hooks_still_valid", "same_records", "native table not ready yet", "---- monitor"):
@@ -1316,10 +1316,10 @@ def test_v821_explorer_launch():
     # v8.28: bo Play_WC3_Inv18.bat / AutoAttach_WC3_Inv18.bat / wc3_inv18_attach.exe khoi goi
     assert not os.path.exists(os.path.join(d, "Play_WC3_Inv18.bat")) and not os.path.exists(os.path.join(d, "AutoAttach_WC3_Inv18.bat"))
     assert "version_backup_truoc_inv18.dll" in rd("uninstall_inv18.bat")
-    assert "v8.44" in rd("install_inv18.bat")
+    assert "v8.45" in rd("install_inv18.bat")
     assert "wc3_inv18_launch.lnk" in rd("uninstall_inv18.bat")
     assert "THAY ĐỔI Ở BẢN v8.21" in rd("HUONG_DAN_CAI_DAT.txt")
-    assert 'L("wc3_inv18 v8.44 ' in rd("src", "wc3_inv18_standalone.c")
+    assert 'L("wc3_inv18 v8.45 ' in rd("src", "wc3_inv18_standalone.c")
     z = "/workspace/wc3_inv_dll/v7/WC3_Inv18_x86_v8.21.zip"
     if os.path.exists(z):
         import zipfile
@@ -1358,7 +1358,7 @@ def test_v822_extra_slot_stats_and_sell_price():
     assert "v8.22: x86 boolean natives return in AL" in csrc
     # gia ban: AOB PawnGold + cau noi 7810
     assert 'AOBDEF("PawnGold"' in csrc and "if (!u && it && s == 7810)" in csrc and "#define BR_PRICE 9" in csrc
-    assert 'L("wc3_inv18 v8.44 ' in csrc and csrc.startswith("// wc3_inv18 v8.44 ")
+    assert 'L("wc3_inv18 v8.45 ' in csrc and csrc.startswith("// wc3_inv18 v8.45 ")
     # JASS Balo: gia ban
     pr = fn(bp, "wc3bp_Price")
     assert "call UnitDropItemSlot(null, it, 7810)" in pr and "set v = UnitInventorySize(null)" in pr and "v >= 0x40000000" in pr

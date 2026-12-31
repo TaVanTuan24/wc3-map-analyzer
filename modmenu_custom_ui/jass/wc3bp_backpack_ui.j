@@ -2521,6 +2521,16 @@ function wc3bp_Open takes integer pid returns nothing
 endfunction
 
 function wc3bp_Toggle takes integer pid returns nothing
+    // v8.45: Kho chung BAT -> mo / dong tab Item cua Kho chung (wc3kc nam sau -> ExecuteFunc)
+    if wc3mm_kcOn[pid] and wc3mm_kcReady then
+        if wc3mm_bpOpen[pid] then
+            call wc3bp_Close(pid)
+        endif
+        set wc3mm_kcReqPid = pid
+        set wc3mm_kcReqTab = 1
+        call ExecuteFunc("wc3kc_ToggleUI")
+        return
+    endif
     if wc3mm_bpOpen[pid] then
         call wc3bp_Close(pid)
     else

@@ -306,4 +306,9 @@
     timer wc3mm_selTimer = null
     framehandle wc3mm_utilSelBtn = null
     framehandle wc3mm_utilNfBtn = null
+    boolean array wc3mm_kcOn
+    boolean wc3mm_kcReady = false
+    integer wc3mm_kcReqPid = 0
+    integer wc3mm_kcReqTab = 0
+    framehandle wc3mm_utilKcBtn = null
     // ===== end wc3mm =====

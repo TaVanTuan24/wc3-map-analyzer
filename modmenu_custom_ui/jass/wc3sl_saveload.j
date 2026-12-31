@@ -56,6 +56,9 @@ function wc3sl_Rebuild takes nothing returns nothing
         // v8.29: trang phim tat F5
         call ExecuteFunc("wc3qol_HkBuildUI")
     endif
+    if wc3mm_kcReady then
+        call ExecuteFunc("wc3kc_BuildUI")
+    endif
 
     call ExecuteFunc("wc3mm_InvDraw")
     // v8.33: HUD moi sau khi tai -> ghi lai chu "No Upkeep" (ti le upkeep da luu trong save)
@@ -99,6 +102,10 @@ function wc3sl_OnLoaded takes nothing returns nothing
     endif
     if wc3mm_qolReady then
         call ExecuteFunc("wc3sl_ResetQOL")
+    endif
+    // v8.45: Kho chung
+    if wc3mm_kcReady then
+        call ExecuteFunc("wc3sl_ResetKC")
     endif
 
     if wc3mm_uiRebuildTimer != null then

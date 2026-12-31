@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ============================================================
-echo   WC3 INV14 v8.44 - TUY CHON: TU DONG NAP MOD KHI MO GAME (x86\version.dll)
+echo   WC3 INV14 v8.45 - TUY CHON: TU DONG NAP MOD KHI MO GAME (x86\version.dll)
 echo   Mod duoc nap ngay khi mo Warcraft III.exe, ngu yen o Main Menu / Custom Game
 echo   ^(khong hook, khong quet bo nho^), kich hoat ngay khi tran bat dau.
 echo ============================================================
@@ -51,7 +51,7 @@ if defined V_FAIL (
   pause
   exit /b 1
 )
-> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_autoload_inv18.bat cai ^(WC3 Inv18 v8.44^). Go bang uninstall_autoload_inv18.bat.
+> "%ROOT%\wc3_inv18\autoload_on.txt" echo x86\version.dll do install_autoload_inv18.bat cai ^(WC3 Inv18 v8.45^). Go bang uninstall_autoload_inv18.bat.
 if exist "%ROOT%\wc3_inv18\proxy_off.txt" del /f /q "%ROOT%\wc3_inv18\proxy_off.txt"
 echo [OK] Da cai x86\version.dll ^(tu dong nap mod^).
 echo.

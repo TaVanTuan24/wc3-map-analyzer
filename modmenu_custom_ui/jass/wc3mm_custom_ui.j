@@ -1200,6 +1200,15 @@ function wc3mm_UtilRender takes integer pid returns nothing
     if wc3mm_utilSelBtn != null and GetLocalPlayer() == Player(pid) then
         call BlzFrameSetText(wc3mm_utilSelBtn, s)
     endif
+    // v8.45: Kho chung
+    if wc3mm_kcOn[pid] then
+        set s = "Kho chung: |cff00ff00BẬT|r"
+    else
+        set s = "Kho chung: |cffff4040TẮT|r"
+    endif
+    if wc3mm_utilKcBtn != null and GetLocalPlayer() == Player(pid) then
+        call BlzFrameSetText(wc3mm_utilKcBtn, s)
+    endif
     // v8.11: nut nho "Kho X/90" (Kho Unit) BAT / TAT
     if not wc3mm_uvBtnOff[pid] then
         set s = "Nút Kho Unit: |cff00ff00BẬT|r"
@@ -2347,6 +2356,12 @@ function wc3mm_UtilClick takes integer pid, integer act returns boolean
         if wc3mm_uvReady then
             set wc3mm_uvReqPid = pid
             call ExecuteFunc("wc3uv_BtnToggleReq")
+        endif
+    elseif act == 685 then
+        // v8.45: Kho chung (wc3kc nam SAU wc3mm) -> ExecuteFunc
+        if wc3mm_kcReady then
+            set wc3mm_kcReqPid = pid
+            call ExecuteFunc("wc3kc_ToggleReq")
         endif
     elseif act == 666 then
         // v8.12: wc3bp nam SAU wc3mm trong blizzard.j -> goi qua ExecuteFunc (luong dong bo cua su kien bam)
@@ -4718,7 +4733,9 @@ function wc3mm_UtilBuildUI takes nothing returns nothing
     call wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "+", 0.224, -0.134, 0.022, 0.026, 613)
     // ---- Kho đồ & nút nhanh (right) ----
     call wc3mm_MkText(wc3mm_utilBox, "WC3MM_Label", "|cffe8c46aKho đồ & nút nhanh|r", 0.254, -0.088, 0.220, 0.014)
-    set wc3mm_utilExtStatBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kho phụ +chỉ số: ON", 0.254, -0.105, 0.220, 0.026, 611)
+    set wc3mm_utilExtStatBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kho phụ +chỉ số: ON", 0.254, -0.105, 0.122, 0.026, 611)
+    // v8.45: Kho chung (dung chung moi map) BAT / TAT
+    set wc3mm_utilKcBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Kho chung: TẮT", 0.380, -0.105, 0.094, 0.026, 685)
     set wc3mm_utilBaloBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Balo: TẮT", 0.254, -0.134, 0.098, 0.026, 666)
     set wc3mm_utilKhoBtn = wc3mm_MkBtn(wc3mm_utilBox, "WC3MM_ActionButton", "Nút Kho Unit: TẮT", 0.356, -0.134, 0.118, 0.026, 665)
     // ---- Kéo quái ----
@@ -6499,6 +6516,7 @@ function wc3sl_ResetMM takes nothing returns nothing
     set wc3mm_utilHvAddTxt = null
     set wc3mm_utilFastBtn = null
     set wc3mm_utilNfBtn = null
+    set wc3mm_utilKcBtn = null
     set wc3mm_utilSelBtn = null
     set wc3mm_utilKhoBtn = null
     set wc3mm_utilBaloBtn = null
